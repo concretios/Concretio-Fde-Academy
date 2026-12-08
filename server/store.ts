@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { sanitize, type ProgressData } from '../shared/progress.js';
-import type { Course } from '../shared/courses.js';
+import type { Course, EnrollmentRecord } from '../shared/courses.js';
 import type { CertificateRecord } from '../shared/certificates.js';
 import type { DueRecord } from '../shared/due.js';
 import type { LearnEvent } from '../shared/insights.js';
@@ -74,6 +74,11 @@ export interface Store {
   getCourseBySlug(slug: string): Promise<Course | null>;
   /** Inserts or replaces the course with this id. */
   putCourse(c: Course): Promise<void>;
+  /** Puts people on a course's list. Anyone already on it keeps their first record. */
+  addEnrollments(list: EnrollmentRecord[]): Promise<void>;
+  listEnrollments(filter?: { userIds?: string[]; courseId?: string }): Promise<EnrollmentRecord[]>;
+  /** Takes one person off a course's list. False when they were not on it. */
+  deleteEnrollment(userId: string, courseId: string): Promise<boolean>;
   /** Issues a certificate unless this person already has one for this course; returns the one that is stored. */
   issueCertificate(c: CertificateRecord): Promise<{ cert: CertificateRecord; created: boolean }>;
   getCertificate(id: string): Promise<CertificateRecord | null>;
@@ -195,14 +200,23 @@ async function createPgStore(url: string): Promise<Store> {
       used_at BIGINT,
       created_at BIGINT NOT NULL,
       created_by TEXT REFERENCES academy_users(id) ON DELETE SET NULL
-    );`);
+    );
+    ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS access TEXT NOT NULL DEFAULT 'everyone';
+    CREATE TABLE IF NOT EXISTS academy_enrollments (
+      user_id TEXT NOT NULL REFERENCES academy_users(id) ON DELETE CASCADE,
+      course_id TEXT NOT NULL,
+      enrolled_by TEXT REFERENCES academy_users(id) ON DELETE SET NULL,
+      at BIGINT NOT NULL,
+      PRIMARY KEY (user_id, course_id)
+    );
+    CREATE INDEX IF NOT EXISTS academy_enrollments_course ON academy_enrollments (course_id);`);
   const event = (r: any): LearnEvent => ({ id: r.id, userId: r.user_id, course: r.course, lesson: r.lesson ?? null, seconds: Number(r.seconds), day: r.day, at: Number(r.at) });
   const cert = (r: any): CertificateRecord => ({
     id: r.id, userId: r.user_id, courseId: r.course_id, name: r.name, courseTitle: r.course_title, issuedAt: Number(r.issued_at),
     revokedAt: r.revoked_at == null ? null : Number(r.revoked_at), revokedBy: r.revoked_by ?? null,
   });
   const course = (r: any): Course => ({
-    id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, body: r.body,
+    id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', body: r.body,
     createdBy: r.created_by ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), publishedAt: r.published_at == null ? null : Number(r.published_at),
   });
   const invite = (r: any): InviteRecord => ({ email: r.email, role: isRole(r.role) ? r.role : 'learner', managerId: r.manager_id ?? null, invitedBy: r.invited_by ?? null, at: Number(r.at) });
@@ -292,10 +306,26 @@ async function createPgStore(url: string): Promise<Store> {
     async getCourseBySlug(slug) { const r = await pool.query('SELECT * FROM academy_courses WHERE slug = $1', [slug]); return r.rows[0] ? course(r.rows[0]) : null; },
     async putCourse(c) {
       await pool.query(
-        `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at, access) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
          ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, title = EXCLUDED.title, summary = EXCLUDED.summary, status = EXCLUDED.status, body = EXCLUDED.body,
-           updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at`,
-        [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt]);
+           updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access`,
+        [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone']);
+    },
+    async addEnrollments(list) {
+      for (const e of list) {
+        await pool.query('INSERT INTO academy_enrollments (user_id, course_id, enrolled_by, at) VALUES ($1,$2,$3,$4) ON CONFLICT (user_id, course_id) DO NOTHING', [e.userId, e.courseId, e.by, e.at]);
+      }
+    },
+    async listEnrollments(filter) {
+      const where: string[] = []; const args: unknown[] = [];
+      if (filter?.userIds) { args.push(filter.userIds); where.push(`user_id = ANY($${args.length})`); }
+      if (filter?.courseId) { args.push(filter.courseId); where.push(`course_id = $${args.length}`); }
+      const r = await pool.query(`SELECT * FROM academy_enrollments${where.length ? ' WHERE ' + where.join(' AND ') : ''} ORDER BY at, user_id`, args);
+      return r.rows.map((x: any): EnrollmentRecord => ({ userId: x.user_id, courseId: x.course_id, by: x.enrolled_by ?? null, at: Number(x.at) }));
+    },
+    async deleteEnrollment(userId, courseId) {
+      const r = await pool.query('DELETE FROM academy_enrollments WHERE user_id = $1 AND course_id = $2', [userId, courseId]);
+      return (r.rowCount ?? 0) > 0;
     },
     async issueCertificate(c) {
       // The unique (user, course) pair makes two claims at once still end with one certificate.
@@ -348,14 +378,15 @@ async function createPgStore(url: string): Promise<Store> {
 
 /* ---------------- JSON file (local development only; disks on Render free and Vercel are ephemeral) ---------------- */
 async function createFileStore(file: string): Promise<Store> {
-  interface Db { due: DueRecord[]; resetTokens: ResetTokenRecord[]; users: UserRecord[]; progress: Record<string, ProgressRecord>; notifications: NotificationRecord[]; invites: InviteRecord[]; activity: ActivityRecord[]; courses: Course[]; certificates: CertificateRecord[]; events: LearnEvent[] }
-  let db: Db = { due: [], resetTokens: [], users: [], progress: {}, notifications: [], invites: [], activity: [], courses: [], certificates: [], events: [] };
+  interface Db { enrollments: EnrollmentRecord[]; due: DueRecord[]; resetTokens: ResetTokenRecord[]; users: UserRecord[]; progress: Record<string, ProgressRecord>; notifications: NotificationRecord[]; invites: InviteRecord[]; activity: ActivityRecord[]; courses: Course[]; certificates: CertificateRecord[]; events: LearnEvent[] }
+  let db: Db = { enrollments: [], due: [], resetTokens: [], users: [], progress: {}, notifications: [], invites: [], activity: [], courses: [], certificates: [], events: [] };
   try { db = JSON.parse(await fs.readFile(file, 'utf8')); } catch { /* new file */ }
   if (!Array.isArray(db.courses)) db.courses = [];
   if (!Array.isArray(db.certificates)) db.certificates = [];
   if (!Array.isArray(db.events)) db.events = [];
   if (!Array.isArray(db.resetTokens)) db.resetTokens = [];
   if (!Array.isArray(db.due)) db.due = [];
+  if (!Array.isArray(db.enrollments)) db.enrollments = [];
   if (!Array.isArray(db.notifications)) db.notifications = [];
   if (!Array.isArray(db.invites)) db.invites = [];
   if (!Array.isArray(db.activity)) db.activity = [];
@@ -431,6 +462,22 @@ async function createFileStore(file: string): Promise<Store> {
     async getCourse(id) { const c = db.courses.find((x) => x.id === id); return c ? structuredClone(c) : null; },
     async getCourseBySlug(slug) { const c = db.courses.find((x) => x.slug === slug); return c ? structuredClone(c) : null; },
     async putCourse(c) { db.courses = [...db.courses.filter((x) => x.id !== c.id), structuredClone(c)]; await persist(); },
+    async addEnrollments(list) {
+      const have = new Set(db.enrollments.map((e) => `${e.userId} ${e.courseId}`));
+      for (const e of list) { const k = `${e.userId} ${e.courseId}`; if (!have.has(k)) { have.add(k); db.enrollments.push({ ...e }); } }
+      await persist();
+    },
+    async listEnrollments(filter) {
+      const ids = filter?.userIds ? new Set(filter.userIds) : null;
+      return db.enrollments.filter((e) => (!ids || ids.has(e.userId)) && (!filter?.courseId || e.courseId === filter.courseId))
+        .sort((a, b) => a.at - b.at || a.userId.localeCompare(b.userId)).map((e) => ({ ...e }));
+    },
+    async deleteEnrollment(userId, courseId) {
+      const n = db.enrollments.length;
+      db.enrollments = db.enrollments.filter((e) => !(e.userId === userId && e.courseId === courseId));
+      if (db.enrollments.length === n) return false;
+      await persist(); return true;
+    },
     async issueCertificate(c) {
       const had = db.certificates.find((x) => x.userId === c.userId && x.courseId === c.courseId);
       if (had) return { cert: { ...had }, created: false };

@@ -3,12 +3,13 @@
 // mistake shows before anything is sent. Lesson and question ids are kept on every save, so learners keep
 // their progress when a published course is edited.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LIMITS, validateCourseInput, type Course, type CourseLesson, type CourseQuestion, type CourseStatus } from '../../shared/courses';
+import { LIMITS, accessOf, validateCourseInput, type Course, type CourseLesson, type CourseQuestion, type CourseStatus } from '../../shared/courses';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
 import { Badge, Button, LinkButton, PageHead, Rich } from '../ui';
 import { Icon } from '../ui/icons';
+import { CourseMembers } from './CourseMembers';
 import { refreshMenuCourses, type CourseCard } from './Courses';
 
 const STATUS_TONE = { draft: 'warn', published: 'ok', archived: undefined } as const;
@@ -57,10 +58,11 @@ function CourseList() {
               <div className="row bld-title">
                 <b>{c.builtin ? 'FDE Program' : c.title}</b>
                 {c.builtin ? <Badge tone="accent">Built in</Badge> : <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
+                {c.access === 'assigned' && <Badge tone="info">Assigned people only</Badge>}
               </div>
               <span className="muted small">
                 {c.builtin ? 'Content lives in the code; edit it through a developer change.'
-                  : `${c.lessons ?? 0} lesson${c.lessons === 1 ? '' : 's'}, ${c.questions ? `quiz of ${c.questions}` : 'no quiz'}. Updated ${when(c.updatedAt)}.`}
+                  : `${c.lessons ?? 0} lesson${c.lessons === 1 ? '' : 's'}, ${c.questions ? `quiz of ${c.questions}` : 'no quiz'}. ${c.members ? `Assigned to ${c.members} ${c.members === 1 ? 'person' : 'people'}. ` : c.access === 'assigned' ? 'Not assigned to anyone yet. ' : ''}Updated ${when(c.updatedAt)}.`}
               </span>
             </div>
             <div className="row bld-acts">
@@ -167,7 +169,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
     if (!r.ok) { if (!slug) { flash = `Draft saved, but not published: ${r.error}`; window.location.replace(href('build', c.slug)); } else say('err', r.error); return; }
     setCourse(r.course);
     refreshMenuCourses();
-    settle(r.course, 'ok', to === 'published' ? 'Published. Everyone gets a notification, and learners see it in their catalog.' : to === 'archived' ? 'Archived. It is out of the catalog; the link still works.' : 'Moved back to draft. Only admins can see it now.');
+    settle(r.course, 'ok', to === 'published' ? (accessOf(r.course) === 'assigned' ? 'Published. The people it is assigned to get a notification and an email; nobody else sees it.' : 'Published. Everyone gets a notification, and learners see it in their catalog.') : to === 'archived' ? 'Archived. It is out of the catalog; the link still works.' : 'Moved back to draft. Only admins can see it now.');
   });
 
   const restore = () => { if (backup) { setD(backup); setBackup(null); } };
@@ -228,6 +230,10 @@ function CourseEditor({ slug }: { slug: string | null }) {
         </label>
         {course && <p className="muted small">Link: <a href={href('courses', course.slug)}>#/courses/{course.slug}</a>. It stays the same when you rename the course.</p>}
       </section>
+
+      {course
+        ? <CourseMembers courseId={course.id} title={course.title} status={status} access={accessOf(course)} onAccess={(a) => setCourse({ ...course, access: a })} />
+        : <section className="card stack bld-sec"><h2>Who can take it</h2><p className="muted small">Save the draft first. Then you can keep the course to the people you assign it to, and assign it.</p></section>}
 
       <section className="card stack bld-sec" aria-labelledby="bld-lessons">
         <div className="row"><h2 id="bld-lessons" className="grow">Lessons <span className="count">{d.lessons.length}</span></h2></div>

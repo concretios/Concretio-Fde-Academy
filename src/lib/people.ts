@@ -12,6 +12,14 @@ export interface CohortRow {
 export interface CourseCard {
   id: string; slug: string; title: string; summary: string; status: 'draft' | 'published' | 'archived'; builtin: boolean;
   lessons: number | null; questions: number | null; updatedAt: number; publishedAt: number | null;
+  /** everyone, or only the people it was assigned to. */
+  access?: 'everyone' | 'assigned';
+  /** An admin assigned this course to the person asking. */
+  assigned?: boolean;
+  /** False when the person asking cannot take it: a manager sees it only because one of their reports is assigned. */
+  open?: boolean;
+  /** Admins only: how many people it is assigned to. */
+  members?: number;
 }
 
 export type State = 'notstarted' | 'inprogress' | 'stalled' | 'done';

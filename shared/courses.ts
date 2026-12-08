@@ -8,12 +8,26 @@ export interface CourseLesson { id: string; title: string; body: string /* Markd
 export interface CourseQuestion { id: string; q: string; options: string[]; answer: number /* index of the right option */ }
 export interface CourseBody { lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number /* percent needed to pass */ }
 
+/**
+ * Who can take a course. everyone: it is in every catalog. assigned: only the people an admin assigned it to (and
+ * admins) can see or open it. Courses saved before this existed have no value and count as everyone.
+ */
+export type CourseAccess = 'everyone' | 'assigned';
+export const COURSE_ACCESS: CourseAccess[] = ['everyone', 'assigned'];
+
 export interface Course {
   id: string; slug: string; title: string; summary: string; status: CourseStatus;
   builtin?: boolean; // FDE Program: content in code, cannot be edited here
+  access?: CourseAccess;
   body: CourseBody | null;
   createdBy: string | null; createdAt: number; updatedAt: number; publishedAt: number | null;
 }
+
+/** The FDE Program is open to everyone; any other course follows its own setting. */
+export const accessOf = (c: Pick<Course, 'access' | 'builtin'>): CourseAccess => (!c.builtin && c.access === 'assigned' ? 'assigned' : 'everyone');
+
+/** One person on a course's list: an admin assigned it to them. On an everyone course it marks it as theirs to do. */
+export interface EnrollmentRecord { userId: string; courseId: string; by: string | null; at: number }
 
 /** The FDE Program is course 1. Its progress keeps living in the existing progress fields, so nothing moves. */
 export const FDE_COURSE: Course = {

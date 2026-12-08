@@ -44,7 +44,7 @@ export function useMenuCourses(enabled: boolean): CourseCard[] {
     if (!enabled) return;
     menuCourses ??= fetch('/api/courses', { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : { courses: [] }))
-      .then((j) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.status === 'published'))
+      .then((j) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.status === 'published' && c.open !== false))
       .catch(() => { menuCourses = null; return []; });
     let live = true;
     void menuCourses.then((l) => live && setList(l));
@@ -70,6 +70,7 @@ function CourseTile({ c, pct, i, due, today }: { c: CourseCard; pct: number; i: 
         <span className="cc-icon" aria-hidden="true"><Icon name={c.builtin ? 'award' : 'book'} /></span>
         {c.status !== 'published' && <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
         {pct === 100 && <Badge tone="ok">Done</Badge>}
+        {c.assigned && pct < 100 && !d && <Badge tone="accent">Assigned to you</Badge>}
         {d && <Badge tone={d.tone}>{d.text}</Badge>}
       </div>
       <h3>{c.builtin ? 'FDE Program' : shortTitle(c.title)}</h3>
@@ -95,7 +96,7 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
   const fde = overall(p).pct;
 
   // With no API (static hosting), the FDE course still works from this browser.
-  const list: CourseCard[] = res.state === 'ok' ? res.data : [FDE_FALLBACK];
+  const list: CourseCard[] = res.state === 'ok' ? res.data.filter((c) => c.open !== false) : [FDE_FALLBACK];
   const mine = (c: CourseCard) => (c.builtin ? fde : coursePct(c, p.courses[c.id]));
   const lastAt = (c: CourseCard) => {
     if (c.builtin) return fdeLastAt(p);
@@ -106,7 +107,9 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
   const shown = list.filter((c) => !n || (c.title + ' ' + c.summary).toLowerCase().includes(n));
   const inProgress = shown.filter((c) => { const v = mine(c); return (v > 0 || lastAt(c) > 0) && v < 100; }).sort((a, b) => lastAt(b) - lastAt(a));
   const done = shown.filter((c) => mine(c) === 100);
-  const fresh = shown.filter((c) => !inProgress.includes(c) && !done.includes(c));
+  // Not started: what was assigned to you first, soonest due date first.
+  const fresh = shown.filter((c) => !inProgress.includes(c) && !done.includes(c))
+    .sort((a, b) => Number(!!b.assigned) - Number(!!a.assigned) || (dueOf.get(a.id) ?? '9999').localeCompare(dueOf.get(b.id) ?? '9999'));
 
   // The one thing to do next: the course touched last, else the first one not started.
   const pick = inProgress[0] ?? fresh.find((c) => c.status === 'published');
@@ -346,7 +349,7 @@ const ROLE_TEXT = {
 export function ProfilePage() {
   const p = useProgress();
   const res = useApi('/api/profile', (j) => j as ProfileData);
-  const courses = useApi('/api/courses', (j) => (j.courses ?? []) as CourseCard[]);
+  const courses = useApi('/api/courses', (j) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.open !== false));
   const certs = useApi('/api/certificates/mine', (j) => (j.certificates ?? []) as MyCertificate[]);
   if (res.state === 'loading') return <p className="muted">Loading your profile...</p>;
   if (res.state === 'error') return <div className="card stack"><b>{res.error}</b><div><LinkButton href="#/login" size="sm">Account and sign in</LinkButton></div></div>;

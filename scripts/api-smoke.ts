@@ -732,6 +732,87 @@ try {
     await set(boss, { due: null, target: { kind: 'user', id: patUser } });
   }
 
+  // ---- Assigning courses to chosen people (Zoho Learn: enrolling) ----
+  {
+    clearRateLimits();
+    const DAY = 86_400_000;
+    const dayPlus = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+    const bell = async (c: Client) => ((await c.call('GET', '/api/notifications')).j?.notifications ?? []).map((n: { text: string }) => n.text) as string[];
+    const has = (list: string[], re: RegExp) => list.some((t) => re.test(t));
+    const slugs = async (c: Client) => ((await c.call('GET', '/api/courses')).j?.courses ?? []) as { slug: string; assigned?: boolean; open?: boolean; access?: string; members?: number }[];
+    const nia = new Client(); await nia.call('POST', '/api/auth/login', { email: 'nia@concret.io', password: 'niapass123' });
+    const mo = new Client(); await mo.call('POST', '/api/auth/login', { email: 'mo@concret.io', password: 'mopass1234' });
+    const niaId: string = (await nia.call('GET', '/api/auth/me')).j?.user?.id;
+    const moId: string = (await mo.call('GET', '/api/auth/me')).j?.user?.id;
+    const patId: string = (await pw.call('GET', '/api/auth/me')).j?.user?.id;
+
+    // A draft made for assigned people only, with Nia on its list before it is published.
+    const made = await boss.call('POST', '/api/admin/courses', { title: 'Client NDA basics', summary: 'What you may share.', body: { lessons: [{ title: 'The rules', body: 'Never share client code.' }], quiz: [{ q: 'Share client code?', options: ['No', 'Yes'], answer: 0 }], passMark: 100 } });
+    const cid: string = made.j?.course?.id;
+    const members = (path = '') => `/api/admin/courses/${cid}/members${path}`;
+    check('assign: the FDE Program cannot be restricted', (await boss.call('PATCH', '/api/admin/courses/fde/access', { access: 'assigned' })).s === 409);
+    check('assign: an unknown access value is refused', (await boss.call('PATCH', `/api/admin/courses/${cid}/access`, { access: 'secret' })).s === 400);
+    check('assign: the admin restricts the course to assigned people', (await boss.call('PATCH', `/api/admin/courses/${cid}/access`, { access: 'assigned' })).j?.course?.access === 'assigned');
+    check('assign: a learner cannot assign courses', (await nia.call('POST', members(), { target: { kind: 'user', id: niaId } })).s === 403);
+    check('assign: a manager cannot assign courses', (await mo.call('POST', members(), { target: { kind: 'user', id: niaId } })).s === 403);
+    check('assign: a learner cannot read the list', (await nia.call('GET', members())).s === 403);
+    check('assign: an unknown person is refused', (await boss.call('POST', members(), { target: { kind: 'users', ids: [niaId, 'nobody'] } })).s === 404);
+    check('assign: a target is required', (await boss.call('POST', members(), {})).s === 400);
+    const a1 = await boss.call('POST', members(), { target: { kind: 'users', ids: [niaId] } });
+    check('assign: the admin assigns a draft to one person', a1.s === 200 && a1.j?.added === 1, JSON.stringify(a1.j));
+    check('assign: nobody hears about a draft', !has(await bell(nia), /Client NDA basics/));
+    check('assign: an assigned draft stays hidden from the learner', !(await slugs(nia)).some((c) => c.slug === 'client-nda-basics'));
+    await boss.call('PATCH', `/api/admin/courses/${cid}/status`, { status: 'published' });
+    check('assign: on publish the assigned person hears it was assigned', has(await bell(nia), /^Boss assigned you Client NDA basics\.$/));
+    await settle();
+    check('assign: and gets an email', !!mailTo('nia@concret.io', /^New course for you: Client NDA basics$/));
+    check('assign: people not on the list hear nothing', !has(await bell(pw), /Client NDA basics/));
+
+    // Who sees it.
+    const niaCards = await slugs(nia);
+    check('assign: the assigned learner sees it, marked assigned', niaCards.some((c) => c.slug === 'client-nda-basics' && c.assigned === true && c.open === true), JSON.stringify(niaCards));
+    check('assign: another learner does not', !(await slugs(pw)).some((c) => c.slug === 'client-nda-basics'));
+    check('assign: and cannot open it by link', (await pw.call('GET', '/api/courses/client-nda-basics')).s === 404);
+    check('assign: or take its quiz', (await pw.call('POST', '/api/courses/client-nda-basics/quiz', { answers: [0] })).s === 404);
+    check('assign: or claim its certificate', (await pw.call('POST', '/api/courses/client-nda-basics/certificate')).s === 404);
+    check('assign: the assigned learner opens it', (await nia.call('GET', '/api/courses/client-nda-basics')).s === 200);
+    check('assign: the assigned learner takes the quiz', (await nia.call('POST', '/api/courses/client-nda-basics/quiz', { answers: [0] })).j?.passed === true);
+    const moCards = await slugs(mo);
+    check('assign: the manager of the learner gets it for team views, not to take', moCards.some((c) => c.slug === 'client-nda-basics' && c.open === false), JSON.stringify(moCards.map((c) => [c.slug, c.open])));
+    check('assign: the manager cannot open it', (await mo.call('GET', '/api/courses/client-nda-basics')).s === 404);
+    check('assign: the admin sees how many people it is assigned to', (await slugs(boss)).find((c) => c.slug === 'client-nda-basics')?.members === 1);
+
+    // Assigning again, a team with a due date, and due dates by others.
+    const again = await boss.call('POST', members(), { target: { kind: 'user', id: niaId } });
+    check('assign: assigning the same person twice adds nobody', again.j?.added === 0 && again.j?.already === 1, JSON.stringify(again.j));
+    check('assign: a past due date is refused', (await boss.call('POST', members(), { target: { kind: 'team', managerId: moId }, due: dayPlus(-1) })).s === 400);
+    const withDue = await boss.call('POST', members(), { target: { kind: 'team', managerId: moId }, due: dayPlus(10) });
+    check('assign: a team with a due date', withDue.s === 200, JSON.stringify(withDue.j));
+    const list = (await boss.call('GET', members())).j?.members ?? [];
+    // Nia passed the quiz but has not marked the lesson read: started, not finished.
+    check('assign: the list shows the person, the date and where they are', list.length === 1 && list[0].name === 'Nia Note' && list[0].due === dayPlus(10) && list[0].started === true && list[0].done === false && list[0].by === 'Boss', JSON.stringify(list));
+    check('assign: an already assigned person hears about the new date', has(await bell(nia), /Boss set a due date: finish Client NDA basics by/));
+    check('assign: a due date for someone not on the list is refused', (await boss.call('POST', '/api/due', { courseId: cid, due: dayPlus(5), target: { kind: 'user', id: patId } })).s === 400);
+    check('assign: a manager may date a report who is on the list', (await mo.call('POST', '/api/due', { courseId: cid, due: dayPlus(6), target: { kind: 'user', id: niaId } })).s === 200);
+
+    // Taking someone off the list.
+    check('assign: removing someone not on the list says so', (await boss.call('DELETE', members(`/${patId}`))).s === 404);
+    check('assign: the admin takes the learner off', (await boss.call('DELETE', members(`/${niaId}`))).s === 200);
+    check('assign: the course leaves the learner\'s catalog', !(await slugs(nia)).some((c) => c.slug === 'client-nda-basics'));
+    check('assign: the learner is told and keeps progress', has(await bell(nia), /Client NDA basics is no longer assigned to you.*progress and any certificate are kept/));
+    check('assign: their due date goes too', !((await nia.call('GET', '/api/due/mine')).j?.due ?? []).some((d: { slug: string }) => d.slug === 'client-nda-basics'));
+    check('assign: the activity log records it', ((t) => /assigned Client NDA basics to Nia Note/.test(t) && /took Nia Note off Client NDA basics/.test(t))(JSON.stringify((await boss.call('GET', '/api/admin/activity')).j)));
+
+    // Restricting a course people already take keeps them on it.
+    const exp: string = (await boss.call('GET', '/api/courses/expense-policy')).j?.course?.id;
+    const r = await boss.call('PATCH', `/api/admin/courses/${exp}/access`, { access: 'assigned' });
+    check('assign: restricting a live course keeps the people who started it', r.s === 200 && r.j?.kept >= 1, JSON.stringify(r.j));
+    check('assign: so Pat still has Expense policy', (await slugs(pw)).some((c) => c.slug === 'expense-policy' && c.assigned === true));
+    check('assign: someone who never started it loses it', !(await slugs(lea)).some((c) => c.slug === 'expense-policy'));
+    await boss.call('PATCH', `/api/admin/courses/${exp}/access`, { access: 'everyone' });
+    check('assign: opening it again gives it back to everyone', (await slugs(lea)).some((c) => c.slug === 'expense-policy'));
+  }
+
   // ---- stale progress in a browser must not leak into another account ----
   const done = (): ProgressData => ({ ...emptyProgress('light'), profile: { ...emptyProgress('light').profile, done: true } });
   const fresh = emptyProgress('light');

@@ -41,7 +41,7 @@ export function InsightsPage({ tab }: { tab?: string }) {
 /* ---------------- Me ---------------- */
 function MeView() {
   const res = useApi(`/api/insights/me?today=${localDay()}`, (j) => j.insights as MyInsights);
-  const courses = useApi('/api/courses', (j) => (j.courses ?? []) as CourseCard[]);
+  const courses = useApi('/api/courses', (j) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.open !== false));
   if (res.state === 'loading') return <div className="kpis">{[0, 1, 2, 3].map((i) => <div key={i} className="kpi skel" />)}</div>;
   if (res.state === 'error') return <div className="card notice">{res.error === 'not-found' ? 'Insights are not available.' : res.error}</div>;
   const m = res.data;

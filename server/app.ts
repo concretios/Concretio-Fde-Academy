@@ -6,7 +6,7 @@ import { myInsights, plausibleDay, timeByPerson, utcDay, validateEvents } from '
 import { CREDENTIAL_ALPHABET, CREDENTIAL_ID, completion, normalizeCredential, toPublic, type CertificateRecord } from '../shared/certificates.js';
 import { DAY1_ASSIGNMENT, earnedMilestones, levelPct, reachedLevel } from '../shared/milestones.js';
 import { keepServerQuizzes, mergeProgress, sanitize, type ProgressData } from '../shared/progress.js';
-import { COURSE_STATUSES, FDE_COURSE, forLearner, publishProblem, slugify, validateCourseInput, type Course, type CourseStatus } from '../shared/courses.js';
+import { COURSE_ACCESS, COURSE_STATUSES, FDE_COURSE, accessOf, forLearner, publishProblem, slugify, validateCourseInput, type Course, type CourseAccess, type CourseStatus, type EnrollmentRecord } from '../shared/courses.js';
 import { finalTitle, gradeFinal, nextFinal } from '../shared/fdeFinal.js';
 import { dueProblem, longDay, stageOf, type DueRecord, type Stage } from '../shared/due.js';
 import { final as fdeFinal } from '../src/content/final.js';
@@ -638,25 +638,49 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
   /* ---------------- Courses. The FDE Program is built in (course 1); the rest are made by admins ---------------- */
   // Catalog card: never the lesson text or the quiz, just enough to list the course.
   const card = (c: Course) => ({
-    id: c.id, slug: c.slug, title: c.title, summary: c.summary, status: c.status, builtin: !!c.builtin,
+    id: c.id, slug: c.slug, title: c.title, summary: c.summary, status: c.status, builtin: !!c.builtin, access: accessOf(c),
     lessons: c.body?.lessons.length ?? null, questions: c.body?.quiz.length ?? null, updatedAt: c.updatedAt, publishedAt: c.publishedAt,
   });
   const isAdmin = async (req: AuthedRequest) => { const me = await (await getStore()).findById(req.userId!); return !!me && roleOf(me) === 'admin'; };
+  /** The ids of the courses this person was assigned. */
+  const assignedTo = async (userId: string) => new Set((await (await getStore()).listEnrollments({ userIds: [userId] })).map((e) => e.courseId));
+  /**
+   * May this person open the course? Admins always. Anyone else needs it out of draft, and a course for assigned
+   * people only needs them on its list. Archived courses stay readable by link, so people who started keep them.
+   */
+  const mayOpen = (c: Course, admin: boolean, mine: Set<string>) => admin || (c.status !== 'draft' && (accessOf(c) === 'everyone' || mine.has(c.id)));
 
-  // Learners and managers see published courses; admins also see drafts and archived ones.
+  // Learners see the published courses open to them; admins also see drafts and archived ones. A manager also gets,
+  // marked open: false, the assigned courses of their direct reports, so the team views and due dates can use them.
   app.get('/api/courses', requireUser, wrap(async (req, res) => {
+    const store = await getStore();
     const admin = await isAdmin(req);
-    const list = (await (await getStore()).listCourses()).filter((c) => admin || c.status === 'published');
-    res.json({ courses: [FDE_COURSE, ...list].map(card) });
+    const mine = await assignedTo(req.userId!);
+    const all = await store.listCourses();
+    let team = new Set<string>();
+    if (!admin && req.me && roleOf(req.me) === 'manager') {
+      const reports = (await store.listAll()).filter((r) => r.user.managerId === req.userId).map((r) => r.user.id);
+      if (reports.length) team = new Set((await store.listEnrollments({ userIds: reports })).map((e) => e.courseId));
+    }
+    const counts = new Map<string, number>();
+    if (admin) for (const e of await store.listEnrollments()) counts.set(e.courseId, (counts.get(e.courseId) ?? 0) + 1);
+    const out = [];
+    for (const c of [FDE_COURSE, ...all]) {
+      const open = mayOpen(c, admin, mine) && (admin || c.status === 'published');
+      const forTeam = !open && c.status === 'published' && team.has(c.id);
+      if (!open && !forTeam) continue;
+      out.push({ ...card(c), assigned: mine.has(c.id), open, ...(admin ? { members: counts.get(c.id) ?? 0 } : {}) });
+    }
+    res.json({ courses: out });
   }));
 
-  // One course with its lessons. Drafts are admins only. Archived courses stay readable by link for people who
-  // started them, but leave the catalog. Learners never receive the right answers.
+  // One course with its lessons. Drafts are admins only; a course for assigned people only is for its list.
+  // Learners never receive the right answers.
   app.get('/api/courses/:slug', requireUser, wrap(async (req, res) => {
     if (req.params.slug === FDE_COURSE.slug) return res.json({ course: FDE_COURSE });
     const c = await (await getStore()).getCourseBySlug(req.params.slug);
     const admin = await isAdmin(req);
-    if (!c || (c.status === 'draft' && !admin)) return res.status(404).json({ error: 'Course not found' });
+    if (!c || !mayOpen(c, admin, await assignedTo(req.userId!))) return res.status(404).json({ error: 'Course not found' });
     res.json({ course: admin ? c : forLearner(c) });
   }));
 
@@ -664,7 +688,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
   app.post('/api/courses/:slug/quiz', requireUser, wrap(async (req, res) => {
     const store = await getStore();
     const c = await store.getCourseBySlug(req.params.slug);
-    if (!c || c.status !== 'published' || !c.body) return res.status(404).json({ error: 'Course not found' });
+    if (!c || c.status !== 'published' || !c.body || !mayOpen(c, await isAdmin(req), await assignedTo(req.userId!))) return res.status(404).json({ error: 'Course not found' });
     const quiz = c.body.quiz;
     if (!quiz.length) return res.status(400).json({ error: 'This course has no quiz' });
     if (limited(`quiz:${req.userId}`, 30, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
@@ -712,6 +736,40 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
   // A team or everyone becomes one row per person at that moment.
   const courseLink = (c: Course) => (c.id === FDE_COURSE.id ? '#/fde' : `#/courses/${c.slug}`);
   const courseName = (c: Course) => (c.id === FDE_COURSE.id ? 'the FDE Program' : c.title);
+  /**
+   * Who a course action is for: one person, several, a manager's team or everyone (learners and managers). Admins may
+   * pick anyone; a manager only their own direct reports. Disabled accounts are left out.
+   */
+  type Target = { people: UserRecord[]; what: string } | { status: number; error: string };
+  async function resolveTarget(raw: unknown, role: Role, meId: string): Promise<Target> {
+    const t = (typeof raw === 'object' && raw !== null ? raw : {}) as { kind?: unknown; id?: unknown; ids?: unknown; managerId?: unknown };
+    const rows = (await (await getStore()).listAll()).filter((r) => !r.user.disabled);
+    if (t.kind === 'user' && typeof t.id === 'string') {
+      const r = rows.find((x) => x.user.id === t.id);
+      if (!r) return { status: 404, error: 'Person not found' };
+      if (role === 'manager' && r.user.managerId !== meId) return { status: 403, error: 'Managers set due dates for their own direct reports only' };
+      return { people: [r.user], what: r.user.name };
+    }
+    if (t.kind === 'users' && Array.isArray(t.ids) && t.ids.length > 0 && t.ids.length <= 1000 && t.ids.every((x) => typeof x === 'string')) {
+      const want = new Set(t.ids as string[]);
+      const people = rows.filter((x) => want.has(x.user.id)).map((x) => x.user);
+      if (people.length !== want.size) return { status: 404, error: 'One of these people was not found, or their account is disabled' };
+      if (role === 'manager' && people.some((u) => u.managerId !== meId)) return { status: 403, error: 'Managers pick from their own direct reports only' };
+      return { people, what: people.length === 1 ? people[0]!.name : `${people.length} people` };
+    }
+    if (t.kind === 'team' && typeof t.managerId === 'string') {
+      if (role === 'manager' && t.managerId !== meId) return { status: 403, error: 'Managers set due dates for their own team only' };
+      const mgr = rows.find((x) => x.user.id === t.managerId);
+      if (!mgr) return { status: 404, error: 'Manager not found' };
+      return { people: rows.filter((x) => x.user.managerId === t.managerId).map((x) => x.user), what: `the team of ${mgr.user.name}` };
+    }
+    if (t.kind === 'all') {
+      if (role !== 'admin') return { status: 403, error: 'Only admins set a due date for everyone' };
+      return { people: rows.filter((x) => roleOf(x.user) !== 'admin').map((x) => x.user), what: 'every learner and manager' };
+    }
+    return { status: 400, error: 'Choose a person, a team or everyone' };
+  }
+
   const findCourse = async (id: unknown): Promise<Course | null> => {
     if (id === FDE_COURSE.id) return FDE_COURSE;
     return typeof id === 'string' ? (await (await getStore()).getCourse(id)) : null;
@@ -728,27 +786,19 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
     const due = req.body?.due ?? null;
     const today = utcDay(Date.now());
     if (due !== null) { const p = dueProblem(due, today); if (p) return res.status(400).json({ error: p }); }
-    const t = req.body?.target ?? {};
-    const rows = (await store.listAll()).filter((r) => !r.user.disabled);
-    let people: UserRecord[] = [];
-    let what = '';
-    if (t.kind === 'user' && typeof t.id === 'string') {
-      const r = rows.find((x) => x.user.id === t.id);
-      if (!r) return res.status(404).json({ error: 'Person not found' });
-      if (role === 'manager' && r.user.managerId !== me.id) return res.status(403).json({ error: 'Managers set due dates for their own direct reports only' });
-      people = [r.user]; what = r.user.name;
-    } else if (t.kind === 'team' && typeof t.managerId === 'string') {
-      if (role === 'manager' && t.managerId !== me.id) return res.status(403).json({ error: 'Managers set due dates for their own team only' });
-      const mgr = rows.find((x) => x.user.id === t.managerId);
-      if (!mgr) return res.status(404).json({ error: 'Manager not found' });
-      people = rows.filter((x) => x.user.managerId === t.managerId).map((x) => x.user);
-      what = `the team of ${mgr.user.name}`;
-    } else if (t.kind === 'all') {
-      if (role !== 'admin') return res.status(403).json({ error: 'Only admins set a due date for everyone' });
-      people = rows.filter((x) => roleOf(x.user) !== 'admin').map((x) => x.user);
-      what = 'every learner and manager';
-    } else return res.status(400).json({ error: 'Choose a person, a team or everyone' });
+    const tg = await resolveTarget(req.body?.target, role, me.id);
+    if ('error' in tg) return res.status(tg.status).json({ error: tg.error });
+    let { people } = tg;
+    const { what } = tg;
     if (!people.length) return res.status(400).json({ error: 'Nobody to set a date for: this team has no members yet' });
+    // A course for assigned people only: a date applies to the people on its list. Assign it first to add someone.
+    if (accessOf(c) === 'assigned') {
+      const on = new Set((await store.listEnrollments({ courseId: c.id })).map((e) => e.userId));
+      const off = people.filter((u) => !on.has(u.id));
+      if (due !== null && off.length && req.body?.target?.kind === 'user') return res.status(400).json({ error: `${off[0]!.name} is not assigned ${c.title}. Assign the course to them first, from the course builder.` });
+      people = people.filter((u) => on.has(u.id));
+      if (!people.length) return res.status(400).json({ error: `Nobody here is assigned ${c.title} yet. Assign the course first, from the course builder.` });
+    }
 
     const had = new Map((await store.listDue({ courseId: c.id, userIds: people.map((u) => u.id) })).map((d) => [d.userId, d]));
     const at = Date.now();
@@ -840,6 +890,116 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
   }
   app.locals.dueSweep = dueSweep;
 
+  // ---- Assigning courses (Zoho Learn calls this enrolling) ----
+  // An admin puts people on a course's list: chosen people, a team or everyone, with an optional due date. On a
+  // course for assigned people only, the list decides who can see it; on an open course it marks it as theirs to do.
+  const tellAssigned = async (c: Course, people: UserRecord[], by: string, due: string | null) => {
+    if (!people.length) return;
+    const title = c.id === FDE_COURSE.id ? 'The FDE Program' : c.title;
+    const text = `${by} assigned you ${courseName(c)}${due ? `. Finish it by ${longDay(due)}` : ''}.`;
+    await notify(people.map((u) => ({ userId: u.id, text, link: courseLink(c) })));
+    const base = (process.env.APP_URL || '').replace(/\/$/, '');
+    for (const u of people) {
+      mail(u.email, `New course for you: ${title}`, {
+        heading: `${title} was assigned to you`,
+        lines: [text, ...(c.summary ? [c.summary] : []), 'Your progress is saved to your account, so you can stop and come back at any time.'],
+        ...(base ? { button: { label: 'Open the course', url: `${base}/${courseLink(c)}` } } : {}),
+      });
+    }
+  };
+
+  app.get('/api/admin/courses/:id/members', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const c = await findCourse(req.params.id);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    const store = await getStore();
+    const list = await store.listEnrollments({ courseId: c.id });
+    const rows = new Map((await store.listAll()).map((r) => [r.user.id, r]));
+    const dues = new Map((await store.listDue({ courseId: c.id })).map((d) => [d.userId, d.due]));
+    const out = [];
+    for (const e of list) {
+      const r = rows.get(e.userId);
+      if (!r) continue;
+      const cp = r.progress?.data.courses[c.id];
+      const started = c.id === FDE_COURSE.id ? !!r.progress?.data.profile.done : !!cp && (Object.keys(cp.lessons).length > 0 || !!cp.quiz);
+      out.push({
+        userId: r.user.id, name: r.user.name, email: r.user.email, role: roleOf(r.user), disabled: !!r.user.disabled,
+        manager: r.user.managerId ? rows.get(r.user.managerId)?.user.name ?? null : null,
+        by: e.by ? rows.get(e.by)?.user.name ?? null : null, at: e.at, due: dues.get(r.user.id) ?? null,
+        started, done: doneWith(c, r.progress?.data),
+      });
+    }
+    res.json({ members: out, access: accessOf(c) });
+  }));
+
+  app.post('/api/admin/courses/:id/members', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const me = req.me!;
+    const store = await getStore();
+    const c = await findCourse(req.params.id);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    if (c.status === 'archived') return res.status(400).json({ error: 'This course is archived. Restore it before assigning it.' });
+    const due = req.body?.due ?? null;
+    if (due !== null) { const p = dueProblem(due, utcDay(Date.now())); if (p) return res.status(400).json({ error: p }); }
+    const tg = await resolveTarget(req.body?.target, 'admin', me.id);
+    if ('error' in tg) return res.status(tg.status).json({ error: tg.error });
+    if (!tg.people.length) return res.status(400).json({ error: 'Nobody to assign: this team has no members yet' });
+    const had = new Set((await store.listEnrollments({ courseId: c.id })).map((e) => e.userId));
+    const fresh = tg.people.filter((u) => !had.has(u.id));
+    const at = Date.now();
+    await store.addEnrollments(fresh.map((u): EnrollmentRecord => ({ userId: u.id, courseId: c.id, by: me.id, at })));
+    // A draft course is prepared quietly: its people hear when it is published.
+    if (c.status === 'published') await tellAssigned(c, fresh, me.name, due);
+    if (due !== null) {
+      const before = new Map((await store.listDue({ courseId: c.id, userIds: tg.people.map((u) => u.id) })).map((d) => [d.userId, d]));
+      await store.putDue(tg.people.map((u) => ({ userId: u.id, courseId: c.id, due, setBy: me.id, setAt: at, reminded: before.get(u.id)?.due === due ? before.get(u.id)!.reminded : [] })));
+      // People already on the list hear about the new date on its own.
+      const moved = tg.people.filter((u) => had.has(u.id) && before.get(u.id)?.due !== due);
+      if (c.status === 'published') await notify(moved.map((u) => ({ userId: u.id, text: `${me.name} set a due date: finish ${courseName(c)} by ${longDay(due)}.`, link: courseLink(c) })));
+    }
+    await logActivity(me.id, `${me.name} assigned ${courseName(c)} to ${tg.what} (${fresh.length} new${due ? `, due ${due}` : ''})`);
+    res.json({ ok: true, added: fresh.length, already: tg.people.length - fresh.length });
+  }));
+
+  app.delete('/api/admin/courses/:id/members/:userId', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const store = await getStore();
+    const c = await findCourse(req.params.id);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    const u = await store.findById(req.params.userId);
+    if (!u) return res.status(404).json({ error: 'Person not found' });
+    if (!(await store.deleteEnrollment(u.id, c.id))) return res.status(404).json({ error: `${u.name} is not assigned this course` });
+    await store.deleteDue(u.id, c.id);
+    if (c.status === 'published') {
+      await notify([{ userId: u.id, text: accessOf(c) === 'assigned' ? `${c.title} is no longer assigned to you, so it left your courses. Your progress and any certificate are kept.` : `${courseName(c)} is no longer assigned to you. It stays open in the catalog if you want it.`, link: '#/courses' }]);
+    }
+    await logActivity(req.me!.id, `${req.me!.name} took ${u.name} off ${courseName(c)}`);
+    res.json({ ok: true });
+  }));
+
+  // Everyone, or assigned people only. Switching to assigned keeps everyone who already started on the list, so
+  // nobody loses a course they are taking.
+  app.patch('/api/admin/courses/:id/access', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const access = req.body?.access as CourseAccess;
+    if (!COURSE_ACCESS.includes(access)) return res.status(400).json({ error: 'Access must be everyone or assigned' });
+    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is open to everyone' });
+    const store = await getStore();
+    const c = await store.getCourse(req.params.id);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    if (accessOf(c) === access) return res.json({ course: c, kept: 0 });
+    let kept = 0;
+    if (access === 'assigned') {
+      const on = new Set((await store.listEnrollments({ courseId: c.id })).map((e) => e.userId));
+      const started = (await store.listAll()).filter((r) => roleOf(r.user) !== 'admin' && !on.has(r.user.id) && r.progress?.data.courses[c.id]);
+      const at = Date.now();
+      await store.addEnrollments(started.map((r) => ({ userId: r.user.id, courseId: c.id, by: req.me!.id, at })));
+      kept = started.length;
+    }
+    const next: Course = { ...c, access, updatedAt: Date.now() };
+    await store.putCourse(next);
+    await logActivity(req.me!.id, access === 'assigned'
+      ? `${req.me!.name} made ${c.title} open to assigned people only${kept ? ` (${kept} who started it were kept on the list)` : ''}`
+      : `${req.me!.name} opened ${c.title} to everyone`);
+    res.json({ course: next, kept });
+  }));
+
   // Admin authoring. The FDE course is built in and cannot be changed here.
   const uniqueSlug = async (title: string) => {
     const store = await getStore();
@@ -892,7 +1052,11 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
     await logActivity(req.me!.id, `${req.me!.name} ${verb} the course ${c.title}`);
     const rows = await store.listAll();
     if (first) {
-      await notify(rows.filter((r) => r.user.id !== req.me!.id && !r.user.disabled).map((r) => ({ userId: r.user.id, text: `New course: ${c.title}`, link: `#/courses/${c.slug}` })));
+      const on = new Set((await store.listEnrollments({ courseId: c.id })).map((e) => e.userId));
+      const live = rows.filter((r) => r.user.id !== req.me!.id && !r.user.disabled);
+      // People already on the list hear that it was assigned to them; the rest hear only if it is open to everyone.
+      await tellAssigned(next, live.filter((r) => on.has(r.user.id)).map((r) => r.user), req.me!.name, null);
+      if (accessOf(c) === 'everyone') await notify(live.filter((r) => !on.has(r.user.id)).map((r) => ({ userId: r.user.id, text: `New course: ${c.title}`, link: `#/courses/${c.slug}` })));
     } else if (c.status === 'published') {
       // Taken off the catalogue: people who started it keep their progress and certificate, and are told why it left.
       const started = rows.filter((r) => !r.user.disabled && r.user.id !== req.me!.id && roleOf(r.user) !== 'admin' && r.progress?.data.courses[c.id]);
@@ -934,6 +1098,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
     if (!c || c.status === 'draft' || !c.body) return res.status(404).json({ error: 'Course not found' });
     const had = (await store.listCertificates({ userId: req.userId! })).find((x) => x.courseId === c.id);
     if (had) return res.json({ certificate: mineView(had, c.slug), created: false });
+    if (!mayOpen(c, await isAdmin(req), await assignedTo(req.userId!))) return res.status(404).json({ error: 'Course not found' });
     if (c.status !== 'published') return res.status(400).json({ error: 'This course is archived, so it no longer issues certificates' });
     const done = completion(c, (await store.getProgress(req.userId!))?.data.courses[c.id]);
     if (!done.complete) {
