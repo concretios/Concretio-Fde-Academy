@@ -229,8 +229,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  // A full course (50 lessons of up to 20,000 characters) is larger than any progress record.
-  app.use('/api/admin/courses', express.json({ limit: '2mb' }));
+  // A full course (100 lessons of up to 20,000 characters) is larger than any progress record.
+  app.use('/api/admin/courses', express.json({ limit: '4mb' }));
   app.use(express.json({ limit: '512kb' }));
   app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   app.use('/api', sameOrigin);

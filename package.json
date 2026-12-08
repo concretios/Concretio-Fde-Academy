@@ -21,7 +21,11 @@
     "test:sf-path": "tsx scripts/check-sf-path.ts",
     "dev:staging": "concurrently -n web,api -c cyan,magenta \"vite\" \"tsx watch --env-file=.env.staging server/index.ts\"",
     "admin:recover": "tsx scripts/admin-recover.ts",
-    "media:setup": "tsx scripts/media-setup.ts"
+    "media:setup": "tsx scripts/media-setup.ts",
+    "zoho:auth": "tsx scripts/zoho-auth.ts",
+    "zoho:courses": "tsx scripts/zoho-courses.ts",
+    "zoho:download": "tsx scripts/zoho-download.ts",
+    "zoho:import": "tsx scripts/zoho-import.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1186.0",

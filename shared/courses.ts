@@ -40,7 +40,7 @@ export const FDE_COURSE: Course = {
   body: null, createdBy: null, createdAt: 0, updatedAt: 0, publishedAt: 0,
 };
 
-export const LIMITS = { title: 120, summary: 400, lessons: 50, lessonTitle: 120, lessonBody: 20_000, questions: 50, question: 400, options: 6, option: 200 };
+export const LIMITS = { title: 120, summary: 400, lessons: 100, lessonTitle: 120, lessonBody: 20_000, questions: 50, question: 400, options: 6, option: 200 };
 
 export const slugify = (s: string) =>
   s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-').slice(0, 60).replace(/^-|-$/g, '');

@@ -3,6 +3,8 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { conceptMap } from '../content';
 import { MEDIA_LINE, mediaSrc } from '../../shared/media';
+import { parseYouTube } from '../../shared/youtube';
+import { YouTubePlayer } from '../components/YouTubePlayer';
 import { Icon } from './icons';
 
 export function Button({ variant, size, className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost'; size?: 'sm' }) {
@@ -156,6 +158,8 @@ function Media({ line }: { line: string }) {
   const [, kind, label, ref] = m;
   const src = mediaSrc(ref!);
   const caption = label?.trim();
+  // A YouTube link in a video line plays in the YouTube player (imported Zoho lessons keep their videos in place).
+  if (kind === 'video' && ref!.startsWith('https://') && parseYouTube(ref!)) return <YouTubePlayer url={ref!} title={caption || 'Video'} />;
   if (kind === 'video') return <figure className="rich-media"><video controls preload="metadata" playsInline src={src} aria-label={caption || 'Video'} />{caption && <figcaption>{caption}</figcaption>}</figure>;
   if (kind === 'audio') return <figure className="rich-media rich-audio">{caption && <figcaption>{caption}</figcaption>}<audio controls preload="metadata" src={src} aria-label={caption || 'Audio'} /></figure>;
   if (kind === 'file') return <p><a className="rich-file" href={src} target="_blank" rel="noreferrer"><Icon name="book" size={18} /><span>{caption || 'Download the file'}</span><small>Download</small></a></p>;
