@@ -2,7 +2,7 @@ import { allAssignments, allExercises, allLessons, conceptMap, modules, resource
 import { href } from './router';
 import type { Role } from './auth';
 
-export type ResultKind = 'Page' | 'Lesson' | 'Concept' | 'Exercise' | 'Assignment' | 'Resource' | 'Module';
+export type ResultKind = 'Page' | 'Course' | 'Lesson' | 'Concept' | 'Exercise' | 'Assignment' | 'Resource' | 'Module';
 export interface Entry {
   id: string; kind: ResultKind; title: string; sub: string;
   text: string; // lowercase searchable body
@@ -22,6 +22,32 @@ function collect(v: unknown, out: string[], depth = 0): void {
 const bodyOf = (v: unknown) => { const out: string[] = []; collect(v, out); return out.join(' ').toLowerCase(); };
 
 let index: Entry[] | null = null;
+
+/* Courses made by admins come from the server (only the ones this person may open), so they are loaded when the
+   search opens and kept for a minute. */
+interface SearchCourse { slug: string; title: string; summary: string; status: string; lessons: { id: string; title: string; text: string }[] }
+let courseEntries: Entry[] = [];
+let courseAt = 0;
+let loading: Promise<void> | null = null;
+export function loadCourseIndex(force = false): Promise<void> {
+  if (!force && Date.now() - courseAt < 60_000) return Promise.resolve();
+  loading ??= fetch('/api/search/courses', { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : { courses: [] }))
+    .then((j) => {
+      const e: Entry[] = [];
+      for (const c of (j.courses ?? []) as SearchCourse[]) {
+        const draft = c.status === 'draft' ? ' (draft)' : '';
+        e.push({ id: 'course-' + c.slug, kind: 'Course', title: c.title, sub: `${c.lessons.length} lesson${c.lessons.length === 1 ? '' : 's'}${draft}`, text: (c.summary + ' ' + c.lessons.map((l) => l.title).join(' ')).toLowerCase(), go: href('courses', c.slug) });
+        for (const l of c.lessons) e.push({ id: `cl-${c.slug}-${l.id}`, kind: 'Lesson', title: l.title, sub: c.title.split(':')[0]!.trim() + draft, text: l.text.toLowerCase(), go: href('courses', c.slug, 'lesson', l.id) });
+      }
+      courseEntries = e; courseAt = Date.now();
+    })
+    .catch(() => { /* search still works on the FDE content */ })
+    .finally(() => { loading = null; });
+  return loading;
+}
+/** After signing out or switching account, forget what the last person could open. */
+export function clearCourseIndex() { courseEntries = []; courseAt = 0; }
 
 export const PAGES: [string, string, string][] = [
   ['', 'Home', 'Your home: your courses, or your team or admin dashboard'],
@@ -84,13 +110,13 @@ export function buildIndex(): Entry[] {
   return e;
 }
 
-const KIND_WEIGHT: Record<ResultKind, number> = { Page: 6, Module: 5, Lesson: 4, Concept: 4, Exercise: 2, Assignment: 2, Resource: 1 };
+const KIND_WEIGHT: Record<ResultKind, number> = { Page: 6, Course: 5, Module: 5, Lesson: 4, Concept: 4, Exercise: 2, Assignment: 2, Resource: 1 };
 
 export function search(query: string, role: Role = 'learner', limit = 14): Entry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const scored: { e: Entry; s: number }[] = [];
-  for (const e of buildIndex()) {
+  for (const e of [...buildIndex(), ...courseEntries]) {
     if (e.roles && !e.roles.includes(role)) continue;
     const t = e.title.toLowerCase();
     let s = 0, miss = false;

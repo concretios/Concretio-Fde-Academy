@@ -226,6 +226,8 @@ try {
   check('invite respects allowed domains', (await boss.call('POST', '/api/admin/invites', { email: 'a@gmail.com', role: 'learner' })).s === 400);
   check('cannot invite an existing member', (await boss.call('POST', '/api/admin/invites', { email: 'pat@concret.io', role: 'manager' })).s === 409);
   check('admin invites with a role and manager', (await boss.call('POST', '/api/admin/invites', { email: 'Invited@concret.io', role: 'manager', managerId: leaId })).s === 201);
+  await settle();
+  { const m = mailTo('invited@concret.io', /invited you to Concretio Academy$/); check('the invite is emailed, with the role, manager and how to sign in', !!m && /as a manager, reporting to Lea Learner/.test(m.text) && /Sign in with Google using this email address/.test(m.text), m?.text.slice(0, 300)); }
   check('the invite is listed as pending', (await boss.call('GET', '/api/admin/invites')).j?.invites?.some((i: { email: string; role: string }) => i.email === 'invited@concret.io' && i.role === 'manager'));
   const inv = new Client();
   await inv.call('POST', '/api/auth/signup', { email: 'invited@concret.io', password: 'longenough1', name: 'Ivy Invited' });
@@ -848,6 +850,18 @@ try {
     check('groups: delete a group; the course list stays', (await boss.call('DELETE', `/api/admin/groups/${gid}`)).s === 200 && (await slugs(pw)).some((c) => c.slug === 'client-nda-basics'));
     await boss.call('DELETE', `/api/admin/groups/${empty}`);
     check('groups: deleted groups are gone', ((await boss.call('GET', '/api/admin/groups')).j?.groups ?? []).length === 0);
+
+    // ---- Search over courses made by admins, limited to what the person may open ----
+    {
+      const found = async (c: Client) => ((await c.call('GET', '/api/search/courses')).j?.courses ?? []) as { slug: string; status: string; lessons: { title: string; text: string }[] }[];
+      const niaS = await found(nia), leaS = await found(lea), bossS = await found(boss);
+      check('search: an assigned learner finds the assigned course and its lesson text', niaS.some((c) => c.slug === 'client-nda-basics' && c.lessons[0]?.text.includes('Never share client code')), JSON.stringify(niaS.map((c) => c.slug)));
+      check('search: someone not assigned does not', !leaS.some((c) => c.slug === 'client-nda-basics'));
+      check('search: open courses are found by everyone', leaS.some((c) => c.slug === 'expense-policy'));
+      check('search: admins also find drafts', (await boss.call('POST', '/api/admin/courses', { title: 'Draft for search', body: { lessons: [] } })).s === 201 && (await found(boss)).some((c) => c.slug === 'draft-for-search' && c.status === 'draft') && !(await found(nia)).some((c) => c.slug === 'draft-for-search'));
+      check('search: never carries quiz answers', !JSON.stringify(bossS).includes('"answer"'));
+      check('search: needs sign in', (await fetch(`${base}/api/search/courses`)).status === 401);
+    }
 
     // ---- Lesson media: upload by signed link, read only by people who may open the course ----
     {

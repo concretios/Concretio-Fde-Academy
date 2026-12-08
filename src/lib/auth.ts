@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { emptyProgress, isForeignLocal, mergeProgress, sameProgress, sanitize } from '../../shared/progress';
+import { clearCourseIndex } from './search';
 import { actions, getProgress, onProgressChange } from './store';
 
 export type Role = 'admin' | 'manager' | 'learner';
@@ -143,6 +144,7 @@ export async function signOut(): Promise<void> {
   // Clear this device so the next person starts fresh; progress stays in the account.
   actions.replaceProgress(emptyProgress(getProgress().theme), true);
   writeOwner(null);
+  clearCourseIndex();
   set({ status: 'guest', user: null, sync: 'idle', lastSaved: null });
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { pagesFor, search, type Entry } from '../lib/search';
+import { loadCourseIndex, pagesFor, search, type Entry } from '../lib/search';
 import { roleOf, useAuth } from '../lib/auth';
 import { Icon } from '../ui/icons';
 import { href } from '../lib/router';
@@ -13,13 +13,14 @@ export const useSearchOpen = () => useSyncExternalStore((cb) => { subs.add(cb); 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const modKey = isMac ? '⌘' : 'Ctrl';
 
-const KIND_ICON: Record<string, string> = { Page: 'arrow', Module: 'layers', Lesson: 'book', Concept: 'help', Exercise: 'play', Assignment: 'pencil', Resource: 'list' };
+const KIND_ICON: Record<string, string> = { Page: 'arrow', Course: 'award', Module: 'layers', Lesson: 'book', Concept: 'help', Exercise: 'play', Assignment: 'pencil', Resource: 'list' };
 
 export function SearchPalette() {
   const isOpen = useSearchOpen();
   const role = roleOf(useAuth().user);
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
+  const [loaded, setLoaded] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -27,7 +28,9 @@ export function SearchPalette() {
     if (!isOpen) return [];
     if (!q.trim()) return pagesFor(role).map(([k, title, sub]) => ({ id: 'p' + k, kind: 'Page' as const, title, sub, text: '', go: k ? href(k) : '#/' }));
     return search(q, role);
-  }, [q, isOpen, role]);
+  }, [q, isOpen, role, loaded]);
+  // Admin-made courses and their lessons, as far as this person may open them.
+  useEffect(() => { if (isOpen) void loadCourseIndex().then(() => setLoaded((n) => n + 1)); }, [isOpen]);
 
   useEffect(() => { if (isOpen) { setQ(''); setI(0); setTimeout(() => inputRef.current?.focus(), 0); } }, [isOpen]);
   useEffect(() => { setI(0); }, [q]);
@@ -53,7 +56,7 @@ export function SearchPalette() {
       <div className="palette" role="dialog" aria-label="Search the academy" onKeyDown={onKey}>
         <input
           ref={inputRef} type="text" value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder="Search lessons, concepts, exercises, commands..." aria-label="Search"
+          placeholder="Search courses, lessons, concepts, exercises..." aria-label="Search"
           role="combobox" aria-expanded aria-controls="search-results" aria-activedescendant={results[i] ? 'sr-' + results[i].id : undefined}
         />
         <div className="results" id="search-results" role="listbox" ref={listRef}>

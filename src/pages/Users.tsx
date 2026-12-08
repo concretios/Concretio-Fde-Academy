@@ -141,7 +141,7 @@ export function UsersPage() {
         <Button variant="primary" onClick={() => setInviting(true)}>Invite members</Button>
       </div>
 
-      {inviting && <InviteForm managers={managers} onClose={() => setInviting(false)} onDone={(email) => { setInviting(false); setTab('invites'); load(); setNote({ text: `Invite saved for ${email}. Copy the sign in link and send it to them.`, bad: false }); }} />}
+      {inviting && <InviteForm managers={managers} onClose={() => setInviting(false)} onDone={(email) => { setInviting(false); setTab('invites'); load(); setNote({ text: `Invite saved and emailed to ${email}. Their role applies the first time they sign in with that email. Inviting them again sends the email again.`, bad: false }); }} />}
 
       <div className="mbrtabs" role="tablist">
         {tabBtn('members', 'Members', people.length)}

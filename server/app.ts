@@ -568,7 +568,20 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     }
     await store.putInvite({ email, role, managerId, invitedBy: req.me!.id, at: Date.now() });
     await logActivity(req.me!.id, `${req.me!.name} invited ${email} as ${ROLE_NAME[role]}`);
-    res.status(201).json({ ok: true, signInUrl: `${baseUrl(req)}/` });
+    // The invite email: who invited them, as what, and how to get in. Sending it again is the way to remind someone.
+    const base = linkBase(req);
+    const mgr = managerId ? await store.findById(managerId) : null;
+    const how = [googleConfigured() || opts.google ? 'Sign in with Google using this email address' : null, 'or create an account with this email address and a password'].filter(Boolean).join(', ');
+    mail(email, `${req.me!.name} invited you to Concretio Academy`, {
+      heading: 'You are invited to Concretio Academy',
+      lines: [
+        `${req.me!.name} invited you to join as ${ROLE_NAME[role].toLowerCase() === 'admin' ? 'an admin' : `a ${ROLE_NAME[role].toLowerCase()}`}${mgr ? `, reporting to ${mgr.name}` : ''}.`,
+        `${how[0]!.toUpperCase()}${how.slice(1)}. Your role is set the first time you sign in.`,
+        'Concretio Academy is where we learn AI assisted engineering and our client practices: courses, quizzes, hands-on exercises and certificates.',
+      ],
+      ...(base ? { button: { label: 'Open Concretio Academy', url: `${base}/#/login` } } : {}),
+    });
+    res.status(201).json({ ok: true, emailed: true, signInUrl: `${baseUrl(req)}/` });
   }));
 
   app.delete('/api/admin/invites/:email', requireUser, requireRole('admin'), wrap(async (req, res) => {
@@ -675,6 +688,21 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       out.push({ ...card(c), assigned: mine.has(c.id), open, ...(admin ? { members: counts.get(c.id) ?? 0 } : {}) });
     }
     res.json({ courses: out });
+  }));
+
+  // Text for Ctrl+K search: the courses this person may open, with each lesson as plain text (no markup, no media
+  // lines, no quiz answers). Admins also find drafts. The FDE Program is indexed in the app from its own content.
+  const plain = (s: string) => s.replace(/^!(video|audio|file)?\[[^\]]*\]\([^)]*\)\s*$/gm, ' ').replace(/```[^\n]*/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#*`>_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  app.get('/api/search/courses', requireUser, wrap(async (req, res) => {
+    const admin = await isAdmin(req);
+    const mine = await assignedTo(req.userId!);
+    const list = (await (await getStore()).listCourses()).filter((c) => c.status !== 'archived' && mayOpen(c, admin, mine) && (admin || c.status === 'published'));
+    res.set('Cache-Control', 'private, max-age=60');
+    res.json({ courses: list.map((c) => ({
+      slug: c.slug, title: c.title, summary: c.summary, status: c.status,
+      lessons: (c.body?.lessons ?? []).map((l) => ({ id: l.id, title: l.title, text: plain(l.body).slice(0, 4000) })),
+    })) });
   }));
 
   // One course with its lessons. Drafts are admins only; a course for assigned people only is for its list.
