@@ -590,10 +590,18 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
 
   /* ---------------- Courses. The FDE Program is built in (course 1); the rest are made by admins ---------------- */
   // Catalog card: never the lesson text or the quiz, just enough to list the course.
-  const card = (c: Course) => ({
+  const card = (c: Course, author?: string | null) => ({
     id: c.id, slug: c.slug, title: c.title, summary: c.summary, status: c.status, builtin: !!c.builtin, access: accessOf(c),
     lessons: c.body?.lessons.length ?? null, questions: c.body?.quiz.length ?? null, updatedAt: c.updatedAt, publishedAt: c.publishedAt,
+    cover: c.cover ? `/api/media/${c.cover}` : null, ...(author !== undefined ? { author } : {}),
   });
+  /** Names of the people who made these courses, for their cards. */
+  const authorNames = async (list: Course[]) => {
+    const store = await getStore();
+    const names = new Map<string, string>();
+    for (const id of new Set(list.map((c) => c.createdBy).filter((x): x is string => !!x))) { const u = await store.findById(id); if (u) names.set(id, u.name); }
+    return (c: Course) => (c.createdBy ? names.get(c.createdBy) ?? null : null);
+  };
   const isAdmin = async (req: AuthedRequest) => { const me = await (await getStore()).findById(req.userId!); return !!me && roleOf(me) === 'admin'; };
   /** The ids of the courses this person was assigned. */
   const assignedTo = async (userId: string) => new Set((await (await getStore()).listEnrollments({ userIds: [userId] })).map((e) => e.courseId));
@@ -618,11 +626,12 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const counts = new Map<string, number>();
     if (admin) for (const e of await store.listEnrollments()) counts.set(e.courseId, (counts.get(e.courseId) ?? 0) + 1);
     const out = [];
+    const authorOf = await authorNames(all);
     for (const c of [FDE_COURSE, ...all]) {
       const open = mayOpen(c, admin, mine) && (admin || c.status === 'published');
       const forTeam = !open && c.status === 'published' && team.has(c.id);
       if (!open && !forTeam) continue;
-      out.push({ ...card(c), assigned: mine.has(c.id), open, ...(admin ? { members: counts.get(c.id) ?? 0 } : {}) });
+      out.push({ ...card(c, c.builtin ? null : authorOf(c)), assigned: mine.has(c.id), open, ...(admin ? { members: counts.get(c.id) ?? 0 } : {}) });
     }
     res.json({ courses: out });
   }));
@@ -1058,7 +1067,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // to a signed link that lasts an hour. Video seeking works because the browser reads the bucket directly.
   const NO_STORAGE = 'File storage is not set up yet. An admin adds the Neon Object Storage settings (see the README) and restarts the server.';
   const mediaView = (m: MediaRecord, used?: Set<string>) => ({ id: m.id, name: m.name, type: m.type, size: m.size, kind: m.kind, status: m.status, at: m.at, ...(used ? { used: used.has(m.id) } : {}) });
-  const usedIn = (c: Course) => new Set((c.body?.lessons ?? []).flatMap((l) => mediaIdsIn(l.body)));
+  const usedIn = (c: Course) => new Set([...(c.body?.lessons ?? []).flatMap((l) => mediaIdsIn(l.body)), ...(c.cover ? [c.cover] : [])]);
 
   app.get('/api/admin/media/status', requireUser, requireRole('admin'), (_req, res) => {
     res.json({ enabled: !!storage, missing: storage ? [] : mediaSettings().missing, max: MEDIA_MAX });
@@ -1111,6 +1120,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const m = await store.getMedia(req.params.id);
     if (!m) return res.status(404).json({ error: 'File not found' });
     const c = await store.getCourse(m.courseId);
+    if (c && c.cover === m.id) return res.status(409).json({ error: 'This picture is the course cover. Remove or replace the cover first, then delete it.' });
     if (c && usedIn(c).has(m.id)) {
       const n = (c.body?.lessons ?? []).findIndex((l) => mediaIdsIn(l.body).includes(m.id));
       return res.status(409).json({ error: `Lesson ${n + 1} still shows this file. Take it out of the lesson text and save, then delete it.` });
@@ -1168,6 +1178,24 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     await store.putCourse(next);
     await logActivity(req.me!.id, `${req.me!.name} edited the course ${next.title}`);
     res.json({ course: next });
+  }));
+
+  // The picture on a course's card: an image already uploaded to this course, or null to show the plain card.
+  app.put('/api/admin/courses/:id/cover', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is built in and cannot be edited here' });
+    const store = await getStore();
+    const c = await store.getCourse(req.params.id);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    const id = req.body?.mediaId ?? null;
+    if (id !== null) {
+      const m = typeof id === 'string' ? await store.getMedia(id) : null;
+      if (!m || m.courseId !== c.id || m.status !== 'ready') return res.status(400).json({ error: 'Upload the picture to this course first' });
+      if (m.kind !== 'image') return res.status(400).json({ error: 'The cover must be a picture (PNG, JPEG, GIF or WebP)' });
+    }
+    const next: Course = { ...c, cover: id, updatedAt: Date.now() };
+    await store.putCourse(next);
+    await logActivity(req.me!.id, `${req.me!.name} ${id ? 'changed' : 'removed'} the cover of ${c.title}`);
+    res.json({ course: next, cover: id ? `/api/media/${id}` : null });
   }));
 
   app.patch('/api/admin/courses/:id/status', requireUser, requireRole('admin'), wrap(async (req, res) => {

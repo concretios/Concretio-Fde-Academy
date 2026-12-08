@@ -226,6 +226,7 @@ async function createPgStore(url: string): Promise<Store> {
       created_by TEXT REFERENCES academy_users(id) ON DELETE SET NULL
     );
     ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS access TEXT NOT NULL DEFAULT 'everyone';
+    ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS cover TEXT;
     CREATE TABLE IF NOT EXISTS academy_enrollments (
       user_id TEXT NOT NULL REFERENCES academy_users(id) ON DELETE CASCADE,
       course_id TEXT NOT NULL,
@@ -267,7 +268,7 @@ async function createPgStore(url: string): Promise<Store> {
     revokedAt: r.revoked_at == null ? null : Number(r.revoked_at), revokedBy: r.revoked_by ?? null,
   });
   const course = (r: any): Course => ({
-    id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', body: r.body,
+    id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', cover: r.cover ?? null, body: r.body,
     createdBy: r.created_by ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), publishedAt: r.published_at == null ? null : Number(r.published_at),
   });
   const media = (r: any): MediaRecord => ({
@@ -370,10 +371,10 @@ async function createPgStore(url: string): Promise<Store> {
     },
     async putCourse(c) {
       await pool.query(
-        `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at, access) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+        `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at, access, cover) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
          ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, title = EXCLUDED.title, summary = EXCLUDED.summary, status = EXCLUDED.status, body = EXCLUDED.body,
-           updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access`,
-        [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone']);
+           updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access, cover = EXCLUDED.cover`,
+        [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone', c.cover ?? null]);
     },
     async putMedia(m) {
       await pool.query(

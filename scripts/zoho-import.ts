@@ -44,7 +44,7 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 3).trimE
 const label = (s: string) => s.replace(/[[\]\n]/g, ' ').replace(/\.[a-z0-9]{2,5}$/i, '').trim();
 
 const report: { course: string; lessons: number; videos: number; files: number; quizzes: string[]; empty: string[]; images: number }[] = [];
-const built: { course: Course; files: Wanted[] }[] = [];
+const built: { course: Course; files: Wanted[]; banner: string | null }[] = [];
 
 for (const dir of fs.readdirSync(RAW).sort()) {
   const file = path.join(RAW, dir, 'course.json');
@@ -103,7 +103,7 @@ for (const dir of fs.readdirSync(RAW).sort()) {
   if (lessons.length > LIMITS.lessons) { console.error(`${z.name} has ${lessons.length} lessons; the academy allows ${LIMITS.lessons}.`); process.exit(1); }
   const now = Date.now();
   built.push({
-    files,
+    files, banner: typeof z.bannerUrl === 'string' && /^https:\/\//.test(z.bannerUrl) ? z.bannerUrl : null,
     course: {
       id: courseId, slug: slugify(z.url || z.name) || courseId, title: cut(z.name.trim(), LIMITS.title),
       summary: cut(plainText(String(z.description ?? '')), LIMITS.summary), status: 'draft', access: 'everyone',
@@ -129,12 +129,13 @@ if (!dry) {
   const storage = s3Storage();
   console.log(`Importing into ${new URL(target).host} as ${owner.name}${storage ? '' : ' (storage is not set up: files stay missing)'}\n`);
 
-  for (const { course, files } of built) {
+  for (const { course, files, banner } of built) {
     const old = await store.getCourse(course.id);
     if (old && old.status !== 'draft' && !force) { console.log(`SKIP  ${course.title}: it is ${old.status} here; --force replaces it`); continue; }
     const clash = await store.getCourseBySlug(course.slug);
     if (clash && clash.id !== course.id) course.slug = `${course.slug}-zoho`.slice(0, 60);
     course.createdBy = owner.id;
+    course.cover = old?.cover ?? null; // a cover chosen in the academy is kept
     if (old) { course.createdAt = old.createdAt; course.status = old.status; course.publishedAt = old.publishedAt; course.access = old.access; course.body!.quiz = old.body?.quiz ?? []; course.body!.passMark = old.body?.passMark ?? 70; }
     await store.putCourse(course);
 
@@ -161,6 +162,21 @@ if (!dry) {
       process.stdout.write('.');
       await store.putMedia({ ...m, status: 'ready' });
       copied++;
+    }
+    // Zoho's course banner becomes the cover, unless the course already has one. Banners are public images.
+    if (!course.cover && banner && storage) {
+      try {
+        const zid = course.id.replace(/^zoho-/, '');
+        const id = `zoho-banner-${zid}`;
+        const r = await fetch(banner);
+        const type = (r.headers.get('content-type') || '').split(';')[0]!.trim();
+        if (r.ok && MEDIA_TYPES[type] === 'image') {
+          const buf = Buffer.from(await r.arrayBuffer());
+          const m: MediaRecord = { id, courseId: course.id, key: `courses/${course.id}/${id}/banner.${type.split('/')[1]}`, name: `Zoho banner.${type.split('/')[1]}`, type, size: buf.length, kind: 'image', status: 'ready', by: owner.id, at: Date.now() };
+          const put = await fetch(await storage.uploadUrl(m.key, m.type), { method: 'PUT', headers: { 'Content-Type': m.type }, body: buf });
+          if (put.ok) { await store.putMedia(m); course.cover = id; await store.putCourse(course); }
+        }
+      } catch (e) { console.error(`      the banner of ${course.title} was not copied: ${(e as Error).message}`); }
     }
     console.log(`OK    ${course.title}: ${course.body!.lessons.length} lessons, ${copied} of ${files.length} files in storage (/#/courses/${course.slug})`);
   }

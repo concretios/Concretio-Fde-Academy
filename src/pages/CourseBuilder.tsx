@@ -8,7 +8,7 @@ import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
 import { Badge, Button, LinkButton, PageHead, Rich } from '../ui';
-import { Icon } from '../ui/icons';
+import { Icon, type IconName } from '../ui/icons';
 import { CourseMembers } from './CourseMembers';
 import { MEDIA_ACCEPT, mediaMarkup, sizeLabel } from '../../shared/media';
 import { uploadMedia, type StoredMedia } from '../lib/media';
@@ -45,45 +45,70 @@ function CourseList() {
   const all = res.state === 'ok' ? res.data : [];
   const count = (s: CourseStatus) => all.filter((c) => c.status === s).length;
   const shown = all.filter((c) => f === 'all' || c.status === f);
-  const tabs: [Filter, string][] = [['all', `All ${all.length}`], ['published', `Published ${count('published')}`], ['draft', `Drafts ${count('draft')}`], ['archived', `Archived ${count('archived')}`]];
+  // The numbers double as the filter: click one to see only those courses.
+  const stats: { k: Filter; label: string; n: number; icon: IconName; tone: string }[] = [
+    { k: 'all', label: 'Total courses', n: all.length, icon: 'layers', tone: 'accent' },
+    { k: 'published', label: 'Published', n: count('published'), icon: 'check', tone: 'ok' },
+    { k: 'draft', label: 'Drafts', n: count('draft'), icon: 'pencil', tone: 'warn' },
+    { k: 'archived', label: 'Archived', n: count('archived'), icon: 'book', tone: 'muted' },
+  ];
   return (
     <div className="stack page-gap">
       <PageHead kicker="Manage" title="Course builder">Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
+      <div className="bld-stats" role="tablist" aria-label="Show courses">
+        {stats.map((s) => (
+          <button key={s.k} role="tab" aria-selected={f === s.k} className={`card bld-stat ${s.tone}${f === s.k ? ' on' : ''}`} onClick={() => setF(s.k)}>
+            <span className="bld-stat-ic" aria-hidden="true"><Icon name={s.icon} size={20} /></span>
+            <span className="bld-stat-tx"><b>{res.state === 'ok' ? s.n : '...'}</b><span>{s.label}</span></span>
+          </button>
+        ))}
+      </div>
       <div className="row bld-top">
-        <div className="bld-filter" role="tablist" aria-label="Show courses">
-          {tabs.map(([k, label]) => <button key={k} role="tab" aria-selected={f === k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{label}</button>)}
-        </div>
-        <span className="grow" />
+        <span className="muted small grow">{f === 'all' ? 'Every course' : `${STATUS_LABEL[f as CourseStatus]} courses`}{res.state === 'ok' ? `, ${shown.length}` : ''}</span>
         <LinkButton variant="primary" href={href('build', 'new')}><Icon name="plus" size={16} />New course</LinkButton>
       </div>
       {note && <div className="card bld-msg ok" role="status">{note}</div>}
-      {res.state === 'loading' && <div className="stack"><div className="card skel" /><div className="card skel" /></div>}
+      {res.state === 'loading' && <div className="bld-grid">{[0, 1, 2].map((i) => <div key={i} className="card skel bld-skel" />)}</div>}
       {res.state === 'error' && <div className="card notice">{res.error}</div>}
       {res.state === 'ok' && shown.length === 0 && <p className="muted">No {f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses yet.</p>}
-      <ul className="bld-list">
-        {shown.map((c, i) => (
-          <li key={c.id} className="card bld-item" style={{ ['--i' as string]: i }}>
-            <div className="bld-main">
-              <div className="row bld-title">
-                <b>{c.builtin ? 'FDE Program' : c.title}</b>
-                {c.builtin ? <Badge tone="accent">Built in</Badge> : <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
-                {c.access === 'assigned' && <Badge tone="info">Assigned people only</Badge>}
-              </div>
-              <span className="muted small">
-                {c.builtin ? 'Content lives in the code; edit it through a developer change.'
-                  : `${c.lessons ?? 0} lesson${c.lessons === 1 ? '' : 's'}, ${c.questions ? `quiz of ${c.questions}` : 'no quiz'}. ${c.members ? `Assigned to ${c.members} ${c.members === 1 ? 'person' : 'people'}. ` : c.access === 'assigned' ? 'Not assigned to anyone yet. ' : ''}Updated ${when(c.updatedAt)}.`}
-              </span>
-            </div>
-            <div className="row bld-acts">
-              <LinkButton size="sm" href={c.builtin ? '#/fde' : href('courses', c.slug)}>View</LinkButton>
-              {!c.builtin && <LinkButton size="sm" variant="primary" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit</LinkButton>}
-            </div>
-          </li>
-        ))}
+      <ul className="bld-grid">
+        {shown.map((c, i) => <BuilderCard key={c.id} c={c} i={i} />)}
       </ul>
     </div>
   );
 }
+
+/** A course on the builder list: cover picture, title, author, summary, and its numbers. */
+function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
+  const title = c.builtin ? 'FDE Program' : c.title;
+  const open = c.builtin ? '#/fde' : href('build', c.slug);
+  const facts = c.builtin ? 'Nine modules. Content lives in the code.'
+    : `${c.lessons ?? 0} lesson${c.lessons === 1 ? '' : 's'}, ${c.questions ? `quiz of ${c.questions}` : 'no quiz'}${c.members ? `, ${c.members} assigned` : ''}`;
+  return (
+    <li className="card bld-card" style={{ ['--i' as string]: i }}>
+      <a className="bld-cover" href={open} aria-label={`${c.builtin ? 'Open' : 'Edit'} ${title}`}>
+        {c.cover ? <img src={c.cover} alt="" loading="lazy" decoding="async" /> : <span className={`bld-cover-plain t${coverTone(c.id)}`} aria-hidden="true">{title.trim().charAt(0).toUpperCase()}</span>}
+        <span className="bld-cover-badges">
+          {c.builtin ? <Badge tone="accent">Built in</Badge> : <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
+          {c.access === 'assigned' && <Badge tone="info">Assigned only</Badge>}
+        </span>
+      </a>
+      <div className="bld-card-body">
+        <a className="bld-card-title" href={open}>{title}</a>
+        {c.author && <span className="bld-card-author">{c.author}</span>}
+        {c.summary && <p className="bld-card-sum">{c.summary}</p>}
+        <span className="bld-card-facts muted small">{facts}{c.builtin ? '' : `. Updated ${when(c.updatedAt)}.`}</span>
+      </div>
+      <div className="row bld-card-acts">
+        <LinkButton size="sm" href={c.builtin ? '#/fde' : href('courses', c.slug)}>View</LinkButton>
+        {!c.builtin && <LinkButton size="sm" variant="primary" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit</LinkButton>}
+      </div>
+    </li>
+  );
+}
+
+/** A steady colour for a course with no cover, picked from its id. */
+const coverTone = (id: string) => [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % 6;
 
 /* ---------------- The editor ---------------- */
 interface Draft { title: string; summary: string; lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number }
@@ -242,6 +267,8 @@ function CourseEditor({ slug }: { slug: string | null }) {
         </label>
         {course && <p className="muted small">Link: <a href={href('courses', course.slug)}>#/courses/{course.slug}</a>. It stays the same when you rename the course.</p>}
       </section>
+
+      {course && media.state === 'ok' && <CoverPicker course={course} enabled={media.data.enabled} onChange={(cover) => { setCourse({ ...course, cover }); setFilesTick((t) => t + 1); }} />}
 
       {course
         ? <CourseMembers courseId={course.id} title={course.title} status={status} access={accessOf(course)} onAccess={(a) => setCourse({ ...course, access: a })} />
@@ -492,6 +519,53 @@ function CourseFiles({ courseId, enabled, missing, tick }: { courseId: string; e
         )}
       {err && <p className="small warnText" role="alert">{err}</p>}
       <p className="muted small">"In a lesson" counts saved lessons; save the course after adding or removing a file.</p>
+    </section>
+  );
+}
+
+/** The picture on the course card. It is uploaded like any other file of the course, then chosen as the cover. */
+function CoverPicker({ course, enabled, onChange }: { course: Course; enabled: boolean; onChange: (cover: string | null) => void }) {
+  const [pct, setPct] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const set = async (mediaId: string | null) => {
+    const r = await fetch(`/api/admin/courses/${course.id}/cover`, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mediaId }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `Could not change the cover (${r.status})`);
+    onChange(mediaId);
+    refreshMenuCourses();
+  };
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setErr(null);
+    if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') { setErr('Pick a picture: PNG, JPEG, GIF or WebP.'); return; }
+    try {
+      setPct(0);
+      const m = await uploadMedia(course.id, file, setPct);
+      await set(m.id);
+    } catch (e) { setErr((e as Error).message); } finally { setPct(null); if (input.current) input.current.value = ''; }
+  };
+  const remove = async () => { setErr(null); try { await set(null); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <section className="card stack bld-sec" aria-labelledby="bld-cover">
+      <h2 id="bld-cover">Cover picture</h2>
+      <div className="bld-cover-edit">
+        <div className="bld-cover bld-cover-prev">
+          {course.cover ? <img src={`/api/media/${course.cover}`} alt="The current cover" /> : <span className={`bld-cover-plain t${coverTone(course.id)}`} aria-hidden="true">{course.title.trim().charAt(0).toUpperCase()}</span>}
+          {pct !== null && <span className="bld-cover-up" role="status">Uploading {pct}%</span>}
+        </div>
+        <div className="stack bld-cover-side">
+          <p className="muted small">Shown on the course card. A wide picture works best, about 1200 by 600 pixels, up to 10 MB.</p>
+          {!enabled ? <p className="muted small">File storage is not set up yet, so a cover cannot be uploaded.</p> : (
+            <div className="row">
+              <input ref={input} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={(e) => void pick(e.target.files?.[0])} />
+              <Button size="sm" variant="primary" disabled={pct !== null} onClick={() => input.current?.click()}>{course.cover ? 'Replace picture' : 'Upload picture'}</Button>
+              {course.cover && <Button size="sm" disabled={pct !== null} onClick={() => void remove()}>Remove</Button>}
+            </div>
+          )}
+          {err && <p className="small warnText" role="alert">{err}</p>}
+        </div>
+      </div>
     </section>
   );
 }

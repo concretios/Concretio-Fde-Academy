@@ -12,6 +12,10 @@ export interface CohortRow {
 export interface CourseCard {
   id: string; slug: string; title: string; summary: string; status: 'draft' | 'published' | 'archived'; builtin: boolean;
   lessons: number | null; questions: number | null; updatedAt: number; publishedAt: number | null;
+  /** Link to the course's cover picture, or null for the plain card. */
+  cover?: string | null;
+  /** Who made the course (admins' and learners' lists). */
+  author?: string | null;
   /** everyone, or only the people it was assigned to. */
   access?: 'everyone' | 'assigned';
   /** An admin assigned this course to the person asking. */

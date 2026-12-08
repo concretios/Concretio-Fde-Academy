@@ -911,6 +911,23 @@ try {
       check('media: the library lists ready files and which are in use', lib.length === 2 && lib.find((m: { id: string }) => m.id === vid)?.used === true && lib.find((m: { id: string }) => m.id === doc.j.media.id)?.used === false, JSON.stringify(lib));
       check('media: a file in use cannot be deleted', /Lesson 1 still shows this file/.test((await boss.call('DELETE', `/api/admin/media/${vid}`)).j?.error ?? ''));
       check('media: an unused file is deleted from storage too', (await boss.call('DELETE', `/api/admin/media/${doc.j.media.id}`)).s === 200 && bucket.size === 1);
+
+      // Cover picture: an image of this course, set by an admin, shown on its card, kept while it is the cover.
+      const img = await up({ name: 'cover.png', type: 'image/png', size: 2000 });
+      bucket.set(decodeURIComponent(/put\/([^?]+)/.exec(img.j.uploadUrl)![1]!), 2000);
+      await boss.call('POST', `/api/admin/media/${img.j.media.id}/complete`);
+      const cover = (c: Client, mediaId: string | null) => c.call('PUT', `/api/admin/courses/${cid}/cover`, { mediaId });
+      const cardOf = async () => ((await boss.call('GET', '/api/courses')).j?.courses ?? []).find((c: { id: string }) => c.id === cid);
+      check('cover: a learner cannot set a cover', (await cover(nia, img.j.media.id)).s === 403);
+      check('cover: a video cannot be the cover', /must be a picture/.test((await cover(boss, vid)).j?.error ?? ''));
+      check('cover: a file that is not in this course is refused', (await cover(boss, 'nope')).s === 400);
+      const setCover = await cover(boss, img.j.media.id);
+      const withCover = await cardOf();
+      check('cover: the admin sets it and the card shows it with the author', setCover.s === 200 && withCover?.cover === `/api/media/${img.j.media.id}` && typeof withCover?.author === 'string', JSON.stringify(withCover));
+      check('cover: a learner on the course can load the cover', (await read(nia, img.j.media.id)).s === 302);
+      check('cover: the cover cannot be deleted while it is the cover', /course cover/.test((await boss.call('DELETE', `/api/admin/media/${img.j.media.id}`)).j?.error ?? ''));
+      check('cover: removing it leaves the plain card', (await cover(boss, null)).s === 200 && (await cardOf())?.cover === null);
+      await boss.call('DELETE', `/api/admin/media/${img.j.media.id}`);
     }
 
     // ---- Deleting a course: admins only, typed title to confirm; files, assignments and due dates go, certificates stay ----

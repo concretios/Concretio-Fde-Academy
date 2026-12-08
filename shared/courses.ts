@@ -23,6 +23,8 @@ export interface Course {
   id: string; slug: string; title: string; summary: string; status: CourseStatus;
   builtin?: boolean; // FDE Program: content in code, cannot be edited here
   access?: CourseAccess;
+  /** The id of an image uploaded to this course, shown on its card. */
+  cover?: string | null;
   body: CourseBody | null;
   createdBy: string | null; createdAt: number; updatedAt: number; publishedAt: number | null;
 }
