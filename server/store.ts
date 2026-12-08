@@ -78,6 +78,11 @@ export interface Store {
   getCourseBySlug(slug: string): Promise<Course | null>;
   /** Inserts or replaces the course with this id. */
   putCourse(c: Course): Promise<void>;
+  /**
+   * Removes a course with its assignments, due dates and media rows, in one step. Files in storage are removed by
+   * the caller first. Certificates, learning events and progress stay: certificates keep their own copy of the title.
+   */
+  deleteCourse(id: string): Promise<void>;
   /** Inserts or replaces the media row with this id. */
   putMedia(m: MediaRecord): Promise<void>;
   getMedia(id: string): Promise<MediaRecord | null>;
@@ -354,6 +359,15 @@ async function createPgStore(url: string): Promise<Store> {
     async listCourses() { return (await pool.query('SELECT * FROM academy_courses ORDER BY created_at')).rows.map(course); },
     async getCourse(id) { const r = await pool.query('SELECT * FROM academy_courses WHERE id = $1', [id]); return r.rows[0] ? course(r.rows[0]) : null; },
     async getCourseBySlug(slug) { const r = await pool.query('SELECT * FROM academy_courses WHERE slug = $1', [slug]); return r.rows[0] ? course(r.rows[0]) : null; },
+    async deleteCourse(id) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        for (const t of ['academy_enrollments', 'academy_due', 'academy_media']) await client.query(`DELETE FROM ${t} WHERE course_id = $1`, [id]);
+        await client.query('DELETE FROM academy_courses WHERE id = $1', [id]);
+        await client.query('COMMIT');
+      } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+    },
     async putCourse(c) {
       await pool.query(
         `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at, access) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
@@ -553,6 +567,13 @@ async function createFileStore(file: string): Promise<Store> {
     async getCourse(id) { const c = db.courses.find((x) => x.id === id); return c ? structuredClone(c) : null; },
     async getCourseBySlug(slug) { const c = db.courses.find((x) => x.slug === slug); return c ? structuredClone(c) : null; },
     async putCourse(c) { db.courses = [...db.courses.filter((x) => x.id !== c.id), structuredClone(c)]; await persist(); },
+    async deleteCourse(id) {
+      db.courses = db.courses.filter((x) => x.id !== id);
+      db.enrollments = db.enrollments.filter((e) => e.courseId !== id);
+      db.due = db.due.filter((d) => d.courseId !== id);
+      db.media = db.media.filter((m) => m.courseId !== id);
+      await persist();
+    },
     async putMedia(m) { db.media = [...db.media.filter((x) => x.id !== m.id), { ...m }]; await persist(); },
     async getMedia(id) { const m = db.media.find((x) => x.id === id); return m ? { ...m } : null; },
     async listMedia(filter) { return db.media.filter((m) => !filter?.courseId || m.courseId === filter.courseId).sort((a, b) => b.at - a.at).map((m) => ({ ...m })); },

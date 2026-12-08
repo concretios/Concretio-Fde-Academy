@@ -912,6 +912,42 @@ try {
       check('media: a file in use cannot be deleted', /Lesson 1 still shows this file/.test((await boss.call('DELETE', `/api/admin/media/${vid}`)).j?.error ?? ''));
       check('media: an unused file is deleted from storage too', (await boss.call('DELETE', `/api/admin/media/${doc.j.media.id}`)).s === 200 && bucket.size === 1);
     }
+
+    // ---- Deleting a course: admins only, typed title to confirm; files, assignments and due dates go, certificates stay ----
+    {
+      const del = (c: Client, id: string, confirm?: string) => c.call('DELETE', `/api/admin/courses/${id}`, confirm === undefined ? {} : { confirm });
+      check('delete: the FDE Program cannot be deleted', (await del(boss, 'fde', 'FDE Program')).s === 409);
+      check('delete: a learner cannot delete a course', (await del(nia, cid, 'Client NDA basics')).s === 403);
+      check('delete: a manager cannot delete a course', (await del(mo, cid, 'Client NDA basics')).s === 403);
+      check('delete: an unknown course is not found', (await del(boss, 'nope', 'x')).s === 404);
+      check('delete: the title must be typed exactly', (await del(boss, cid)).s === 400 && (await del(boss, cid, 'client nda basics')).s === 400);
+      check('delete: nothing was removed by a refused delete', (await boss.call('GET', '/api/courses/client-nda-basics')).s === 200 && bucket.size === 1);
+      await boss.call('POST', members(), { target: { kind: 'users', ids: [niaId] } });
+      await boss.call('POST', '/api/due', { courseId: cid, due: dayPlus(9), target: { kind: 'user', id: niaId } });
+      const fileId: string = ((await boss.call('GET', `/api/admin/courses/${cid}/media`)).j?.media ?? [])[0]?.id ?? 'none';
+      const gone = await del(boss, cid, '  Client NDA basics ');
+      check('delete: the admin deletes the course and its files', gone.s === 200 && gone.j?.files === 1 && bucket.size === 0, JSON.stringify(gone.j));
+      check('delete: the course is gone for everyone', (await boss.call('GET', '/api/courses/client-nda-basics')).s === 404 && (await nia.call('GET', '/api/courses/client-nda-basics')).s === 404 && !(await slugs(boss)).some((c) => c.slug === 'client-nda-basics'));
+      check('delete: its assignments and due dates are gone', (await boss.call('GET', members())).s === 404 && !((await nia.call('GET', '/api/due/mine')).j?.due ?? []).some((d: { slug: string }) => d.slug === 'client-nda-basics'));
+      check('delete: its files cannot be read any more', (await fetch(`${base}/api/media/${fileId}`, { redirect: 'manual', headers: { Cookie: boss.cookie } })).status === 404);
+      check('delete: the same slug can be used again', (await boss.call('POST', '/api/admin/courses', { title: 'Client NDA basics', summary: '', body: { lessons: [], quiz: [] } })).j?.course?.slug === 'client-nda-basics');
+      check('delete: the activity log records it', ((await boss.call('GET', '/api/admin/activity')).j?.activity ?? []).some((x: { text: string }) => /deleted the course Client NDA basics and its 1 file/.test(x.text)));
+
+      // A certificate earned on a course that is later deleted stays valid and listed.
+      const made = await boss.call('POST', '/api/admin/courses', { title: 'Short lived', summary: '', body: { lessons: [{ title: 'Only lesson', body: 'Read me.' }], quiz: [] } });
+      const sid: string = made.j?.course?.id; const lid: string = made.j?.course?.body?.lessons?.[0]?.id;
+      await boss.call('PATCH', `/api/admin/courses/${sid}/status`, { status: 'published' });
+      const pd = (await pw.call('GET', '/api/progress')).j?.data;
+      await pw.call('PUT', '/api/progress', { data: { ...pd, courses: { ...pd.courses, [sid]: { lessons: { [lid]: Date.now() } } } } });
+      const cert = await pw.call('POST', '/api/courses/short-lived/certificate', {});
+      const certId: string = cert.j?.certificate?.id ?? '';
+      check('delete: setup, a certificate is earned', cert.s === 201 && !!certId, JSON.stringify(cert.j));
+      check('delete: a published course can be deleted', (await del(boss, sid, 'Short lived')).s === 200);
+      check('delete: people who started it are told and keep their certificate', (await bell(pw)).some((t) => /Short lived was removed\. Any certificate you earned for it is kept/.test(t)));
+      const v = await new Client().call('GET', `/api/verify/${certId}`);
+      check('delete: the certificate still verifies with the course title', v.s === 200 && v.j?.certificate?.status === 'valid' && v.j?.certificate?.course === 'Short lived', JSON.stringify(v.j));
+      check('delete: the learner still lists the certificate', (await pw.call('GET', '/api/certificates/mine')).j?.certificates?.some((c: { id: string; slug: string | null }) => c.id === certId && c.slug === null), JSON.stringify((await pw.call('GET', '/api/certificates/mine')).j));
+    }
   }
 
   // ---- stale progress in a browser must not leak into another account ----

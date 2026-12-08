@@ -1203,6 +1203,28 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.json({ course: next });
   }));
 
+  // Deletes a course for good: its lessons, quiz, assignments, due dates and uploaded files. The admin types the course
+  // title to confirm. Certificates already earned stay valid (they keep their own copy of the title); progress records
+  // stay too but no longer show anywhere. Files go from storage first, so a failure there leaves the course intact.
+  app.delete('/api/admin/courses/:id', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is built in and cannot be deleted' });
+    const store = await getStore();
+    const c = await store.getCourse(req.params.id);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    if (String(req.body?.confirm ?? '').trim() !== c.title) return res.status(400).json({ error: 'Type the course title exactly to confirm' });
+    const files = await store.listMedia({ courseId: c.id });
+    if (files.some((m) => m.status === 'ready') && !storage) return res.status(503).json({ error: `${NO_STORAGE} The course has files in storage, so it cannot be deleted until storage is reachable.` });
+    for (const m of files) if (storage) await storage.remove(m.key);
+    const rows = await store.listAll();
+    const started = rows.filter((r) => !r.user.disabled && r.user.id !== req.me!.id && roleOf(r.user) !== 'admin' && r.progress?.data.courses[c.id]);
+    await store.deleteCourse(c.id);
+    await logActivity(req.me!.id, `${req.me!.name} deleted the course ${c.title}${files.length ? ` and its ${files.length} file${files.length === 1 ? '' : 's'}` : ''}`);
+    if (c.status === 'published') await notify(started.map((r) => ({ userId: r.user.id, text: `${c.title} was removed. Any certificate you earned for it is kept.`, link: '#/profile' })));
+    const admins = rows.filter((r) => roleOf(r.user) === 'admin' && r.user.id !== req.me!.id && !r.user.disabled);
+    await notify(admins.map((r) => ({ userId: r.user.id, text: `${req.me!.name} deleted the course ${c.title}.`, link: '#/build' })));
+    res.json({ ok: true, files: files.length });
+  }));
+
   // ---- Certificates ----
   // Issued only from stored progress: lessons marked done and a quiz graded here. Claiming again returns the same one.
   const credentialId = () => 'CIO-' + Array.from({ length: 10 }, () => CREDENTIAL_ALPHABET[randomInt(CREDENTIAL_ALPHABET.length)]).join('');

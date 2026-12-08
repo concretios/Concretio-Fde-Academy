@@ -1011,6 +1011,12 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .bld-msg { padding: 10px 14px; animation: adm-rise var(--mid) var(--ease); }
 .bld-msg.err { border-color: var(--bad); background: var(--bad-soft); color: var(--text); }
 .bld-msg.ok { border-color: var(--ok); background: var(--ok-soft); color: var(--text); }
+.bld-danger { border-color: color-mix(in srgb, var(--bad) 35%, var(--border)); }
+.bld-danger h2 { color: var(--bad); }
+.btn.bld-del { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
+.btn.bld-del:hover:not(:disabled) { background: var(--bad-soft); }
+.btn.bld-del.solid:not(:disabled) { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn.bld-del.solid:hover:not(:disabled) { filter: brightness(1.08); }
 .bld-sec h2 { font-size: 1.05rem; margin: 0; }
 .bld-field { display: grid; gap: 5px; font-weight: 600; font-size: .88rem; }
 .bld-field > span { display: flex; justify-content: space-between; gap: 8px; }

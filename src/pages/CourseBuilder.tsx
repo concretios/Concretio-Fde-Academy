@@ -35,9 +35,13 @@ export function CourseBuilderPage({ slug }: { slug?: string }) {
   return <CourseList />;
 }
 
+let listFlash: string | null = null; // shown on the list after a course is deleted
+
 function CourseList() {
   const res = useApi('/api/courses', (j) => (j.courses ?? []) as CourseCard[]);
   const [f, setF] = useState<Filter>('all');
+  const [note] = useState(listFlash);
+  useEffect(() => { listFlash = null; }, []);
   const all = res.state === 'ok' ? res.data : [];
   const count = (s: CourseStatus) => all.filter((c) => c.status === s).length;
   const shown = all.filter((c) => f === 'all' || c.status === f);
@@ -52,6 +56,7 @@ function CourseList() {
         <span className="grow" />
         <LinkButton variant="primary" href={href('build', 'new')}><Icon name="plus" size={16} />New course</LinkButton>
       </div>
+      {note && <div className="card bld-msg ok" role="status">{note}</div>}
       {res.state === 'loading' && <div className="stack"><div className="card skel" /><div className="card skel" /></div>}
       {res.state === 'error' && <div className="card notice">{res.error}</div>}
       {res.state === 'ok' && shown.length === 0 && <p className="muted">No {f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses yet.</p>}
@@ -274,7 +279,51 @@ function CourseEditor({ slug }: { slug: string | null }) {
       </section>
 
       {!check.ok && dirty && <p className="muted small" role="note">Before saving: <span className="warnText">{check.error}</span></p>}
+
+      {course && <DeleteCourse course={course} onDeleted={() => { try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ } }} />}
     </div>
+  );
+}
+
+/**
+ * Deletes the course for good, after the admin types its title. Archive is the gentle option and is offered first;
+ * certificates already earned stay valid.
+ */
+function DeleteCourse({ course, onDeleted }: { course: Course; onDeleted: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const match = typed.trim() === course.title;
+  const go = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await fetch(`/api/admin/courses/${course.id}`, { method: 'DELETE', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: typed.trim() }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setErr(j.error || `Could not delete (${r.status})`); return; }
+      onDeleted();
+      refreshMenuCourses();
+      listFlash = `Deleted ${course.title}${j.files ? ` and its ${j.files} file${j.files === 1 ? '' : 's'}` : ''}.`;
+      window.location.replace(href('build'));
+    } catch { setErr('The server is not reachable. Nothing was deleted.'); } finally { setBusy(false); }
+  };
+  return (
+    <section className="card stack bld-sec bld-danger" aria-labelledby="bld-delete">
+      <h2 id="bld-delete">Delete this course</h2>
+      <p className="muted small">Removes the course, its lessons and quiz, who it is assigned to, its due dates and its uploaded files, for everyone. This cannot be undone. Certificates people already earned stay valid. {course.status !== 'archived' && 'To only take it out of the catalog, use Archive instead.'}</p>
+      {!open ? <div><Button size="sm" className="bld-del" onClick={() => setOpen(true)}><Icon name="trash" size={15} />Delete course</Button></div> : (
+        <div className="stack">
+          <label className="bld-field"><span><span>Type the course title to confirm: <b>{course.title}</b></span></span>
+            <input type="text" value={typed} autoFocus onChange={(e) => setTyped(e.target.value)} aria-label="Course title, to confirm deleting" onKeyDown={(e) => { if (e.key === 'Enter' && match && !busy) void go(); if (e.key === 'Escape') setOpen(false); }} />
+          </label>
+          <div className="row">
+            <Button size="sm" className="bld-del solid" disabled={!match || busy} onClick={() => void go()}>{busy ? 'Deleting...' : 'Delete for good'}</Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setOpen(false); setTyped(''); setErr(null); }}>Cancel</Button>
+          </div>
+        </div>
+      )}
+      {err && <p className="small warnText" role="alert">{err}</p>}
+    </section>
   );
 }
 
