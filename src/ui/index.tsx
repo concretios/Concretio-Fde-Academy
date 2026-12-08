@@ -2,6 +2,8 @@
 // This is the single adapter layer: replacing these with Focus UI components later is a one-folder change.
 import { useEffect, useState, useSyncExternalStore, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { conceptMap } from '../content';
+import { MEDIA_LINE, mediaSrc } from '../../shared/media';
+import { Icon } from './icons';
 
 export function Button({ variant, size, className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost'; size?: 'sm' }) {
   return <button {...p} className={`btn ${variant ?? ''} ${size ?? ''} ${className}`} />;
@@ -147,6 +149,19 @@ function Inline({ s }: { s: string }) {
   );
 }
 
+/** One media line of lesson text: a picture, a video or audio player, or a document to download. */
+function Media({ line }: { line: string }) {
+  const m = MEDIA_LINE.exec(line);
+  if (!m) return null;
+  const [, kind, label, ref] = m;
+  const src = mediaSrc(ref!);
+  const caption = label?.trim();
+  if (kind === 'video') return <figure className="rich-media"><video controls preload="metadata" playsInline src={src} aria-label={caption || 'Video'} />{caption && <figcaption>{caption}</figcaption>}</figure>;
+  if (kind === 'audio') return <figure className="rich-media rich-audio">{caption && <figcaption>{caption}</figcaption>}<audio controls preload="metadata" src={src} aria-label={caption || 'Audio'} /></figure>;
+  if (kind === 'file') return <p><a className="rich-file" href={src} target="_blank" rel="noreferrer"><Icon name="book" size={18} /><span>{caption || 'Download the file'}</span><small>Download</small></a></p>;
+  return <figure className="rich-media"><img src={src} alt={caption || ''} loading="lazy" decoding="async" />{caption && <figcaption>{caption}</figcaption>}</figure>;
+}
+
 export function Rich({ md }: { md: string }) {
   const out: ReactNode[] = [];
   // Fenced code blocks (``` on its own line) are kept whole; the text around them is read as below.
@@ -165,9 +180,13 @@ export function Rich({ md }: { md: string }) {
     const lines = para.split('\n');
     let k = 0;
     const heading = /^#{1,4}\s+/;
-    const kindOf = (l: string) => (heading.test(l) ? 'h' : ul.test(l) ? 'ul' : ol.test(l) ? 'ol' : 'p');
+    const kindOf = (l: string) => (MEDIA_LINE.test(l.trim()) ? 'm' : heading.test(l) ? 'h' : ul.test(l) ? 'ul' : ol.test(l) ? 'ol' : 'p');
     while (k < lines.length) {
       const kind = kindOf(lines[k]);
+      if (kind === 'm') {
+        out.push(<Media key={out.length} line={lines[k++].trim()} />);
+        continue;
+      }
       if (kind === 'h') {
         // Markdown style heading inside lesson text, for example "## What an LLM really is"
         const level = (/^#+/.exec(lines[k]) as RegExpExecArray)[0].length;

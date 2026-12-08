@@ -1201,3 +1201,23 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .grp-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asg-findrow { gap: 12px; flex-wrap: wrap; }
 .asg-findrow .duefind { flex: 1 1 220px; }
+
+/* Lesson media: in the reader, and the upload bar and file list in the editor. */
+.rich-media { margin: 18px 0; display: grid; gap: 8px; }
+.rich-media img, .rich-media video { display: block; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); }
+.rich-media video { width: 100%; aspect-ratio: 16 / 9; background: #000; }
+.rich-media figcaption { font-size: .85rem; color: var(--muted); }
+.rich-audio audio { width: 100%; }
+.rich-file { display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); color: inherit; text-decoration: none; max-width: 100%; transition: border-color var(--fast), background var(--fast); }
+.rich-file:hover { border-color: var(--accent); }
+.rich-file span { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rich-file small { color: var(--accent-ink); font-weight: 600; }
+.bld-up { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; background: var(--surface2); font-size: .85rem; overflow: hidden; }
+.bld-up span.grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bld-upbar { position: absolute; left: 0; bottom: 0; height: 3px; width: var(--p); background: var(--accent); transition: width var(--fast); }
+.bld-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.bld-files li { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.bld-files li:last-child { border-bottom: 0; }
+.bld-fkind { flex: none; font-size: .68rem; font-weight: 700; letter-spacing: .04em; padding: 3px 6px; border-radius: 6px; background: var(--surface2); color: var(--muted); }
+.bld-fname { flex: 1 1 200px; min-width: 0; display: grid; }
+.bld-fname a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

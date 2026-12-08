@@ -4,6 +4,7 @@ import { sanitize, type ProgressData } from '../shared/progress.js';
 import type { Course, EnrollmentRecord } from '../shared/courses.js';
 import type { CertificateRecord } from '../shared/certificates.js';
 import type { DueRecord } from '../shared/due.js';
+import type { MediaRecord } from '../shared/media.js';
 import type { LearnEvent } from '../shared/insights.js';
 import { seedCourses } from './seed.js';
 
@@ -77,6 +78,11 @@ export interface Store {
   getCourseBySlug(slug: string): Promise<Course | null>;
   /** Inserts or replaces the course with this id. */
   putCourse(c: Course): Promise<void>;
+  /** Inserts or replaces the media row with this id. */
+  putMedia(m: MediaRecord): Promise<void>;
+  getMedia(id: string): Promise<MediaRecord | null>;
+  listMedia(filter?: { courseId?: string }): Promise<MediaRecord[]>;
+  deleteMedia(id: string): Promise<void>;
   listGroups(): Promise<GroupRecord[]>;
   /** Inserts or replaces the group with this id. */
   putGroup(g: GroupRecord): Promise<void>;
@@ -236,7 +242,20 @@ async function createPgStore(url: string): Promise<Store> {
       at BIGINT NOT NULL,
       PRIMARY KEY (group_id, user_id)
     );
-    CREATE INDEX IF NOT EXISTS academy_group_members_user ON academy_group_members (user_id);`);
+    CREATE INDEX IF NOT EXISTS academy_group_members_user ON academy_group_members (user_id);
+    CREATE TABLE IF NOT EXISTS academy_media (
+      id TEXT PRIMARY KEY,
+      course_id TEXT NOT NULL,
+      key TEXT NOT NULL,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      size BIGINT NOT NULL,
+      kind TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_by TEXT REFERENCES academy_users(id) ON DELETE SET NULL,
+      at BIGINT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS academy_media_course ON academy_media (course_id, at);`);
   const event = (r: any): LearnEvent => ({ id: r.id, userId: r.user_id, course: r.course, lesson: r.lesson ?? null, seconds: Number(r.seconds), day: r.day, at: Number(r.at) });
   const cert = (r: any): CertificateRecord => ({
     id: r.id, userId: r.user_id, courseId: r.course_id, name: r.name, courseTitle: r.course_title, issuedAt: Number(r.issued_at),
@@ -245,6 +264,10 @@ async function createPgStore(url: string): Promise<Store> {
   const course = (r: any): Course => ({
     id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', body: r.body,
     createdBy: r.created_by ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), publishedAt: r.published_at == null ? null : Number(r.published_at),
+  });
+  const media = (r: any): MediaRecord => ({
+    id: r.id, courseId: r.course_id, key: r.key, name: r.name, type: r.type, size: Number(r.size), kind: r.kind,
+    status: r.status === 'ready' ? 'ready' : 'pending', by: r.created_by ?? null, at: Number(r.at),
   });
   const invite = (r: any): InviteRecord => ({ email: r.email, role: isRole(r.role) ? r.role : 'learner', managerId: r.manager_id ?? null, invitedBy: r.invited_by ?? null, at: Number(r.at) });
   const note = (r: any): NotificationRecord => ({ id: r.id, userId: r.user_id, text: r.text, link: r.link ?? null, at: Number(r.at), read: !!r.read });
@@ -338,6 +361,20 @@ async function createPgStore(url: string): Promise<Store> {
            updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access`,
         [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone']);
     },
+    async putMedia(m) {
+      await pool.query(
+        `INSERT INTO academy_media (id, course_id, key, name, type, size, kind, status, created_by, at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, size = EXCLUDED.size, status = EXCLUDED.status`,
+        [m.id, m.courseId, m.key, m.name, m.type, m.size, m.kind, m.status, m.by, m.at]);
+    },
+    async getMedia(id) { const r = await pool.query('SELECT * FROM academy_media WHERE id = $1', [id]); return r.rows[0] ? media(r.rows[0]) : null; },
+    async listMedia(filter) {
+      const r = filter?.courseId
+        ? await pool.query('SELECT * FROM academy_media WHERE course_id = $1 ORDER BY at DESC', [filter.courseId])
+        : await pool.query('SELECT * FROM academy_media ORDER BY at DESC');
+      return r.rows.map(media);
+    },
+    async deleteMedia(id) { await pool.query('DELETE FROM academy_media WHERE id = $1', [id]); },
     async listGroups() {
       const r = await pool.query('SELECT * FROM academy_groups ORDER BY lower(name)');
       return r.rows.map((x: any): GroupRecord => ({ id: x.id, name: x.name, description: x.description ?? '', createdBy: x.created_by ?? null, createdAt: Number(x.created_at) }));
@@ -429,8 +466,8 @@ async function createPgStore(url: string): Promise<Store> {
 
 /* ---------------- JSON file (local development only; disks on Render free and Vercel are ephemeral) ---------------- */
 async function createFileStore(file: string): Promise<Store> {
-  interface Db { groups: GroupRecord[]; groupMembers: GroupMemberRecord[]; enrollments: EnrollmentRecord[]; due: DueRecord[]; resetTokens: ResetTokenRecord[]; users: UserRecord[]; progress: Record<string, ProgressRecord>; notifications: NotificationRecord[]; invites: InviteRecord[]; activity: ActivityRecord[]; courses: Course[]; certificates: CertificateRecord[]; events: LearnEvent[] }
-  let db: Db = { groups: [], groupMembers: [], enrollments: [], due: [], resetTokens: [], users: [], progress: {}, notifications: [], invites: [], activity: [], courses: [], certificates: [], events: [] };
+  interface Db { media: MediaRecord[]; groups: GroupRecord[]; groupMembers: GroupMemberRecord[]; enrollments: EnrollmentRecord[]; due: DueRecord[]; resetTokens: ResetTokenRecord[]; users: UserRecord[]; progress: Record<string, ProgressRecord>; notifications: NotificationRecord[]; invites: InviteRecord[]; activity: ActivityRecord[]; courses: Course[]; certificates: CertificateRecord[]; events: LearnEvent[] }
+  let db: Db = { media: [], groups: [], groupMembers: [], enrollments: [], due: [], resetTokens: [], users: [], progress: {}, notifications: [], invites: [], activity: [], courses: [], certificates: [], events: [] };
   try { db = JSON.parse(await fs.readFile(file, 'utf8')); } catch { /* new file */ }
   if (!Array.isArray(db.courses)) db.courses = [];
   if (!Array.isArray(db.certificates)) db.certificates = [];
@@ -439,6 +476,7 @@ async function createFileStore(file: string): Promise<Store> {
   if (!Array.isArray(db.due)) db.due = [];
   if (!Array.isArray(db.enrollments)) db.enrollments = [];
   if (!Array.isArray(db.groups)) db.groups = [];
+  if (!Array.isArray(db.media)) db.media = [];
   if (!Array.isArray(db.groupMembers)) db.groupMembers = [];
   if (!Array.isArray(db.notifications)) db.notifications = [];
   if (!Array.isArray(db.invites)) db.invites = [];
@@ -515,6 +553,10 @@ async function createFileStore(file: string): Promise<Store> {
     async getCourse(id) { const c = db.courses.find((x) => x.id === id); return c ? structuredClone(c) : null; },
     async getCourseBySlug(slug) { const c = db.courses.find((x) => x.slug === slug); return c ? structuredClone(c) : null; },
     async putCourse(c) { db.courses = [...db.courses.filter((x) => x.id !== c.id), structuredClone(c)]; await persist(); },
+    async putMedia(m) { db.media = [...db.media.filter((x) => x.id !== m.id), { ...m }]; await persist(); },
+    async getMedia(id) { const m = db.media.find((x) => x.id === id); return m ? { ...m } : null; },
+    async listMedia(filter) { return db.media.filter((m) => !filter?.courseId || m.courseId === filter.courseId).sort((a, b) => b.at - a.at).map((m) => ({ ...m })); },
+    async deleteMedia(id) { db.media = db.media.filter((m) => m.id !== id); await persist(); },
     async listGroups() { return [...db.groups].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())).map((g) => ({ ...g })); },
     async putGroup(g) { const had = db.groups.find((x) => x.id === g.id); db.groups = [...db.groups.filter((x) => x.id !== g.id), { ...g, createdAt: had?.createdAt ?? g.createdAt, createdBy: had ? had.createdBy : g.createdBy }]; await persist(); },
     async deleteGroup(id) { db.groups = db.groups.filter((g) => g.id !== id); db.groupMembers = db.groupMembers.filter((m) => m.groupId !== id); await persist(); },

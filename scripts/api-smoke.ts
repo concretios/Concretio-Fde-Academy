@@ -46,7 +46,15 @@ const fakeMailer = { async send(m: { to: string; subject: string; text: string }
 const mailTo = (to: string, about: RegExp) => [...mails].reverse().find((m) => m.to === to && about.test(m.subject));
 const tokenIn = (text = '') => /#\/reset\/([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? '';
 const settle = () => new Promise((r) => setTimeout(r, 50)); // emails leave in the background
-const smokeApp = createApp({ google: fakeGoogle, mailer: fakeMailer });
+// A bucket in memory: an upload link puts nothing there, the test does, as the browser would.
+const bucket = new Map<string, number>();
+const fakeStorage = {
+  async uploadUrl(key: string, type: string) { return `https://bucket.test/put/${encodeURIComponent(key)}?type=${encodeURIComponent(type)}`; },
+  async readUrl(key: string, o: { type: string; download?: string }) { return `https://bucket.test/get/${encodeURIComponent(key)}${o.download ? `?download=${encodeURIComponent(o.download)}` : ''}`; },
+  async size(key: string) { return bucket.has(key) ? bucket.get(key)! : null; },
+  async remove(key: string) { bucket.delete(key); },
+};
+const smokeApp = createApp({ google: fakeGoogle, mailer: fakeMailer, storage: fakeStorage });
 const server = smokeApp.listen(0);
 const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 
@@ -840,6 +848,55 @@ try {
     check('groups: delete a group; the course list stays', (await boss.call('DELETE', `/api/admin/groups/${gid}`)).s === 200 && (await slugs(pw)).some((c) => c.slug === 'client-nda-basics'));
     await boss.call('DELETE', `/api/admin/groups/${empty}`);
     check('groups: deleted groups are gone', ((await boss.call('GET', '/api/admin/groups')).j?.groups ?? []).length === 0);
+
+    // ---- Lesson media: upload by signed link, read only by people who may open the course ----
+    {
+      const st = (await boss.call('GET', '/api/admin/media/status')).j;
+      check('media: storage reports enabled to admins', st?.enabled === true && st?.max?.video === 500 * 1024 * 1024, JSON.stringify(st));
+      check('media: a learner cannot see the storage status', (await nia.call('GET', '/api/admin/media/status')).s === 403);
+      const up = (body: object) => boss.call('POST', `/api/admin/courses/${cid}/media`, body);
+      check('media: a learner cannot upload', (await nia.call('POST', `/api/admin/courses/${cid}/media`, { name: 'a.png', type: 'image/png', size: 10 })).s === 403);
+      check('media: an SVG is refused', (await up({ name: 'x.svg', type: 'image/svg+xml', size: 100 })).s === 400);
+      check('media: an image over 10 MB is refused', /most is 10 MB/.test((await up({ name: 'big.png', type: 'image/png', size: 11 * 1024 * 1024 })).j?.error ?? ''));
+      check('media: an empty file is refused', (await up({ name: 'e.pdf', type: 'application/pdf', size: 0 })).s === 400);
+      check('media: an unknown course is refused', (await boss.call('POST', '/api/admin/courses/nope/media', { name: 'a.png', type: 'image/png', size: 10 })).s === 404);
+      const v = await up({ name: 'Intro to NDAs.mp4', type: 'video/mp4', size: 4_000_000 });
+      const vid: string = v.j?.media?.id;
+      check('media: an upload gets a signed link for its own key', v.s === 201 && /^https:\/\/bucket\.test\/put\/courses%2F/.test(v.j?.uploadUrl) && v.j?.media?.status === 'pending', JSON.stringify(v.j));
+      check('media: done before the file arrived is refused', (await boss.call('POST', `/api/admin/media/${vid}/complete`)).s === 400);
+      const key = decodeURIComponent(/put\/([^?]+)/.exec(v.j.uploadUrl)![1]!);
+      check('media: the key keeps a safe file name', /^courses\/[\w-]+\/[\w-]+\/Intro-to-NDAs\.mp4$/.test(key), key);
+      bucket.set(key, 3_900_000);
+      const done = await boss.call('POST', `/api/admin/media/${vid}/complete`);
+      check('media: done after it arrived marks it ready with the real size', done.j?.media?.status === 'ready' && done.j?.media?.size === 3_900_000, JSON.stringify(done.j));
+      // A file larger than allowed that still reaches the bucket is removed.
+      const big = await up({ name: 'big.png', type: 'image/png', size: 1000 });
+      const bigKey = decodeURIComponent(/put\/([^?]+)/.exec(big.j.uploadUrl)![1]!);
+      bucket.set(bigKey, 20 * 1024 * 1024);
+      check('media: an oversized arrival is refused and removed', (await boss.call('POST', `/api/admin/media/${big.j.media.id}/complete`)).s === 400 && !bucket.has(bigKey));
+      const doc = await up({ name: 'NDA template.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 5000 });
+      bucket.set(decodeURIComponent(/put\/([^?]+)/.exec(doc.j.uploadUrl)![1]!), 5000);
+      await boss.call('POST', `/api/admin/media/${doc.j.media.id}/complete`);
+
+      // Reading: the course is assigned to the SF group members (Nia, Pat after the group step). Lea is not on it.
+      const read = async (c: Client, id: string) => { const r = await fetch(`${base}/api/media/${id}`, { headers: { Cookie: c.cookie }, redirect: 'manual' }); return { s: r.status, loc: r.headers.get('location') ?? '' }; };
+      const nr = await read(nia, vid);
+      check('media: someone on the course is sent to a signed read link', nr.s === 302 && nr.loc.startsWith('https://bucket.test/get/'), JSON.stringify(nr));
+      check('media: a document is offered as a download with its name', (await read(nia, doc.j.media.id)).loc.includes('download=NDA%20template.docx'));
+      check('media: someone not on the course gets not found', (await read(lea, vid)).s === 404);
+      check('media: signed out gets nothing', (await fetch(`${base}/api/media/${vid}`, { redirect: 'manual' })).status === 401);
+      check('media: a pending upload cannot be read', (await read(boss, big.j.media.id)).s === 404);
+
+      // The library knows which files a lesson uses, and will not delete one in use.
+      const course = (await boss.call('GET', `/api/courses/client-nda-basics`)).j?.course;
+      await boss.call('PUT', `/api/admin/courses/${cid}`, { title: course.title, summary: course.summary, body: { ...course.body, lessons: [{ ...course.body.lessons[0], body: `Watch this first.
+
+!video[Intro to NDAs](media:${vid})` }] } });
+      const lib = (await boss.call('GET', `/api/admin/courses/${cid}/media`)).j?.media ?? [];
+      check('media: the library lists ready files and which are in use', lib.length === 2 && lib.find((m: { id: string }) => m.id === vid)?.used === true && lib.find((m: { id: string }) => m.id === doc.j.media.id)?.used === false, JSON.stringify(lib));
+      check('media: a file in use cannot be deleted', /Lesson 1 still shows this file/.test((await boss.call('DELETE', `/api/admin/media/${vid}`)).j?.error ?? ''));
+      check('media: an unused file is deleted from storage too', (await boss.call('DELETE', `/api/admin/media/${doc.j.media.id}`)).s === 200 && bucket.size === 1);
+    }
   }
 
   // ---- stale progress in a browser must not leak into another account ----

@@ -10,6 +10,8 @@ import { href } from '../lib/router';
 import { Badge, Button, LinkButton, PageHead, Rich } from '../ui';
 import { Icon } from '../ui/icons';
 import { CourseMembers } from './CourseMembers';
+import { MEDIA_ACCEPT, mediaMarkup, sizeLabel } from '../../shared/media';
+import { uploadMedia, type StoredMedia } from '../lib/media';
 import { refreshMenuCourses, type CourseCard } from './Courses';
 
 const STATUS_TONE = { draft: 'warn', published: 'ok', archived: undefined } as const;
@@ -104,6 +106,8 @@ function CourseEditor({ slug }: { slug: string | null }) {
   useEffect(() => { flash = null; }, []);
   const [backup, setBackup] = useState<Draft | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const media = useApi('/api/admin/media/status', (j) => ({ enabled: !!j.enabled, missing: (j.missing ?? []) as string[] }));
+  const [filesTick, setFilesTick] = useState(0);
 
   // Load the course once, then offer any unsaved work this browser kept for it.
   useEffect(() => {
@@ -150,6 +154,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
     const base = toDraft(r.course);
     try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ }
     setCourse(r.course); setD(base); setSaved(JSON.stringify(base));
+    setFilesTick((t) => t + 1); // which files the saved lessons use may have changed
     return r.course;
   };
   // A new course moves to its own address once the whole action is done; the message carries over.
@@ -241,11 +246,14 @@ function CourseEditor({ slug }: { slug: string | null }) {
         <ol className="bld-items">
           {d.lessons.map((l, i) => (
             <LessonEditor key={l.id} l={l} i={i} n={d.lessons.length} open={open === l.id} onOpen={() => setOpen(open === l.id ? null : l.id)}
+              courseId={course?.id ?? null} storage={media.state === 'ok' ? media.data.enabled : null} onUploaded={() => setFilesTick((t) => t + 1)}
               onChange={(patch) => editLesson(l.id, patch)} onMove={(by) => set({ lessons: move(d.lessons, i, by) })} onRemove={() => removeLesson(l)} />
           ))}
         </ol>
         <div><Button size="sm" disabled={d.lessons.length >= LIMITS.lessons} onClick={addLesson}><Icon name="plus" size={15} />Add lesson</Button></div>
       </section>
+
+      {course && media.state === 'ok' && <CourseFiles courseId={course.id} enabled={media.data.enabled} missing={media.data.missing} tick={filesTick} />}
 
       <section className="card stack bld-sec" aria-labelledby="bld-quiz">
         <div className="row">
@@ -282,11 +290,45 @@ function MoveButtons({ i, n, what, onMove, onRemove }: { i: number; n: number; w
   );
 }
 
-function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove }: {
+function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, courseId, storage, onUploaded }: {
   l: CourseLesson; i: number; n: number; open: boolean; onOpen: () => void;
   onChange: (p: Partial<CourseLesson>) => void; onMove: (by: number) => void; onRemove: () => void;
+  courseId: string | null; storage: boolean | null; onUploaded: () => void;
 }) {
   const [preview, setPreview] = useState(false);
+  const text = useRef<HTMLTextAreaElement>(null);
+  const pick = useRef<HTMLInputElement>(null);
+  const [up, setUp] = useState<{ name: string; pct: number } | null>(null);
+  const [upErr, setUpErr] = useState<string | null>(null);
+  const cancel = useRef<AbortController | null>(null);
+  const body = useRef(l.body);
+  body.current = l.body;
+  // Puts a media line where the cursor is, on its own paragraph.
+  const insert = (line: string) => {
+    const t = text.current, cur = body.current;
+    const at = t && document.activeElement === t ? t.selectionStart : t?.selectionStart ?? cur.length;
+    const before = cur.slice(0, at).replace(/\s+$/, ''), after = cur.slice(at).replace(/^\s+/, '');
+    const next = `${before}${before ? '\n\n' : ''}${line}${after ? '\n\n' + after : '\n'}`;
+    if (next.length > LIMITS.lessonBody) { setUpErr('The lesson text is full, so the file was uploaded but not added. Shorten the text, then add it from Files in this course.'); return; }
+    body.current = next;
+    onChange({ body: next });
+  };
+  const onFiles = async (files: FileList | null) => {
+    if (!files?.length || !courseId) return;
+    setUpErr(null); setPreview(false);
+    for (const f of Array.from(files)) {
+      const ctl = new AbortController(); cancel.current = ctl;
+      setUp({ name: f.name, pct: 0 });
+      try {
+        const m = await uploadMedia(courseId, f, (pct) => setUp({ name: f.name, pct }), ctl.signal);
+        insert(mediaMarkup(m));
+        onUploaded();
+      } catch (e) { setUpErr(e instanceof Error ? e.message : String(e)); break; }
+    }
+    setUp(null); cancel.current = null;
+    if (pick.current) pick.current.value = '';
+  };
+  const addTitle = !courseId ? 'Save the draft first, then add files' : storage === false ? 'File storage is not set up yet' : 'Add a picture, video, audio or document';
   return (
     <li className={`bld-item-ed${open ? ' open' : ''}`}>
       <div className="bld-ihead">
@@ -304,13 +346,24 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove }: {
               <button role="tab" aria-selected={preview} className={preview ? 'on' : ''} onClick={() => setPreview(true)}>Preview</button>
             </div>
             <span className="grow" />
+            <input ref={pick} type="file" hidden multiple accept={MEDIA_ACCEPT} onChange={(e) => void onFiles(e.target.files)} />
+            <Button size="sm" disabled={!courseId || !storage || !!up} title={addTitle} onClick={() => pick.current?.click()}><Icon name="plus" size={15} />Picture, video or file</Button>
             <Count n={l.body.length} max={LIMITS.lessonBody} />
           </div>
+          {up && (
+            <div className="bld-up" role="status" aria-live="polite">
+              <span className="grow">Uploading {up.name}</span><b>{up.pct}%</b>
+              <button type="button" className="admlink" onClick={() => cancel.current?.abort()}>Cancel</button>
+              <span className="bld-upbar" style={{ ['--p' as string]: `${up.pct}%` }} aria-hidden="true" />
+            </div>
+          )}
+          {upErr && <p className="small warnText" role="alert">{upErr}</p>}
+          {storage === false && <p className="muted small">Pictures and videos need file storage, which is not set up yet. See "Lesson media" in the README.</p>}
           {preview
             ? <div className="bld-preview">{l.body.trim() ? <Rich md={l.body} /> : <p className="muted">Nothing to preview yet.</p>}</div>
-            : <textarea className="bld-text" value={l.body} maxLength={LIMITS.lessonBody} rows={10} onChange={(e) => onChange({ body: e.target.value })} aria-label={`Lesson ${i + 1} text`}
+            : <textarea ref={text} className="bld-text" value={l.body} maxLength={LIMITS.lessonBody} rows={10} onChange={(e) => onChange({ body: e.target.value })} aria-label={`Lesson ${i + 1} text`}
                 placeholder={'Write the lesson. A blank line starts a new paragraph.\n\n## A heading\n- a list item\n**bold**, `code` and [a link](https://example.com)\n\n```\na block of code\n```'} />}
-          <p className="muted small">Formatting: <code>## heading</code>, <code>- list</code>, <code>1. steps</code>, <code>**bold**</code>, <code>`code`</code>, <code>[text](https://...)</code>, and <code>```</code> lines around a block of code.</p>
+          <p className="muted small">Formatting: <code>## heading</code>, <code>- list</code>, <code>1. steps</code>, <code>**bold**</code>, <code>`code`</code>, <code>[text](https://...)</code>, and <code>```</code> lines around a block of code. A file you add shows as a line like <code>![caption](media:...)</code>: edit the caption between the brackets, or move the line.</p>
         </div>
       )}
     </li>
@@ -342,5 +395,44 @@ function QuestionEditor({ q, i, n, onChange, onMove, onRemove }: {
         {q.options.length < LIMITS.options && <div><Button size="sm" variant="ghost" onClick={() => onChange({ options: [...q.options, ''] })}><Icon name="plus" size={15} />Add option</Button></div>}
       </fieldset>
     </li>
+  );
+}
+
+/** Every file uploaded for this course, which lessons use them, and delete for the unused ones. */
+function CourseFiles({ courseId, enabled, missing, tick }: { courseId: string; enabled: boolean; missing: string[]; tick: number }) {
+  const files = useApi(`/api/admin/courses/${courseId}/media?t=${tick}`, (j) => (j.media ?? []) as StoredMedia[]);
+  const [err, setErr] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const list = files.state === 'ok' ? files.data : [];
+  const total = list.reduce((a, m) => a + m.size, 0);
+  const del = async (m: StoredMedia) => {
+    if (!confirm(`Delete ${m.name} from storage? This cannot be undone.`)) return;
+    setErr(null);
+    const r = await fetch(`/api/admin/media/${m.id}`, { method: 'DELETE', credentials: 'same-origin' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) setErr(j.error || `Could not delete (${r.status})`); else files.reload();
+  };
+  const copy = async (m: StoredMedia) => { try { await navigator.clipboard.writeText(mediaMarkup(m)); setCopied(m.id); setTimeout(() => setCopied(null), 1500); } catch { setErr('Could not copy. Select the line in a lesson instead.'); } };
+  return (
+    <section className="card stack bld-sec" aria-labelledby="bld-files">
+      <div className="row"><h2 id="bld-files" className="grow">Files in this course <span className="count">{list.length}</span></h2>{total > 0 && <span className="muted small">{sizeLabel(total)} in storage</span>}</div>
+      {!enabled ? <p className="muted small">File storage is not set up yet{missing.length ? ` (missing: ${missing.join(', ')})` : ''}. Pictures, videos and documents can be added once it is.</p>
+        : list.length === 0 ? <p className="muted small">No files yet. Open a lesson and use Picture, video or file.</p>
+        : (
+          <ul className="bld-files">
+            {list.map((m) => (
+              <li key={m.id}>
+                <span className="bld-fkind" aria-hidden="true">{m.kind === 'image' ? 'IMG' : m.kind === 'video' ? 'VID' : m.kind === 'audio' ? 'AUD' : 'DOC'}</span>
+                <span className="bld-fname"><a href={`/api/media/${m.id}`} target="_blank" rel="noreferrer">{m.name}</a><small className="muted">{sizeLabel(m.size)}</small></span>
+                {m.used ? <Badge tone="ok">In a lesson</Badge> : <Badge>Not used</Badge>}
+                <button type="button" className="admlink" onClick={() => void copy(m)}>{copied === m.id ? 'Copied' : 'Copy line'}</button>
+                {!m.used && <button type="button" className="admlink" onClick={() => void del(m)}>Delete</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+      {err && <p className="small warnText" role="alert">{err}</p>}
+      <p className="muted small">"In a lesson" counts saved lessons; save the course after adding or removing a file.</p>
+    </section>
   );
 }

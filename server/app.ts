@@ -10,6 +10,8 @@ import { COURSE_ACCESS, COURSE_STATUSES, FDE_COURSE, accessOf, forLearner, publi
 import { finalTitle, gradeFinal, nextFinal } from '../shared/fdeFinal.js';
 import { dueProblem, longDay, stageOf, type DueRecord, type Stage } from '../shared/due.js';
 import { final as fdeFinal } from '../src/content/final.js';
+import { MEDIA_MAX, MEDIA_TYPES, mediaIdsIn, mediaProblem, safeFileName, type MediaRecord } from '../shared/media.js';
+import { mediaSettings, s3Storage, type MediaStorage } from './media.js';
 import { defaultMailer, emailConfigured, layout, type Mailer } from './email.js';
 import { googleConfigured, newPkce, randomToken, realGoogle, type GoogleClient } from './google.js';
 import { getStore, isRole, type Role, type UserRecord } from './store.js';
@@ -207,9 +209,10 @@ const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (r
   fn(req, res).catch(next);
 };
 
-export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {}) {
+export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storage?: MediaStorage | null } = {}) {
   const google = opts.google ?? realGoogle;
   const mailer = opts.mailer ?? defaultMailer();
+  const storage = opts.storage !== undefined ? opts.storage : s3Storage();
   // Sent in the background: a slow or failing mail service never changes or delays an answer.
   const mail = (to: string, subject: string, body: Parameters<typeof layout>[0]) => {
     const { text, html } = layout(body);
@@ -1082,6 +1085,88 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
     const u = await store.findById(req.params.userId);
     await logActivity(req.me!.id, `${req.me!.name} took ${u?.name ?? 'someone'} out of the group ${g.name}`);
     res.json({ ok: true });
+  }));
+
+  // ---- Lesson media: pictures, videos, audio and documents in object storage (server/media.ts) ----
+  // The browser uploads straight to the bucket with a signed link, then says it is done; the server checks what
+  // arrived. Reading goes through /api/media/<id>, which checks the person may open the course, then sends them on
+  // to a signed link that lasts an hour. Video seeking works because the browser reads the bucket directly.
+  const NO_STORAGE = 'File storage is not set up yet. An admin adds the Neon Object Storage settings (see the README) and restarts the server.';
+  const mediaView = (m: MediaRecord, used?: Set<string>) => ({ id: m.id, name: m.name, type: m.type, size: m.size, kind: m.kind, status: m.status, at: m.at, ...(used ? { used: used.has(m.id) } : {}) });
+  const usedIn = (c: Course) => new Set((c.body?.lessons ?? []).flatMap((l) => mediaIdsIn(l.body)));
+
+  app.get('/api/admin/media/status', requireUser, requireRole('admin'), (_req, res) => {
+    res.json({ enabled: !!storage, missing: storage ? [] : mediaSettings().missing, max: MEDIA_MAX });
+  });
+
+  app.get('/api/admin/courses/:id/media', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const store = await getStore();
+    const c = await store.getCourse(req.params.id);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    const used = usedIn(c);
+    res.json({ media: (await store.listMedia({ courseId: c.id })).filter((m) => m.status === 'ready').map((m) => mediaView(m, used)) });
+  }));
+
+  app.post('/api/admin/courses/:id/media', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    if (!storage) return res.status(503).json({ error: NO_STORAGE });
+    const store = await getStore();
+    const c = await store.getCourse(req.params.id);
+    if (!c) return res.status(404).json({ error: 'Course not found. Save the course first.' });
+    const { name, type, size } = req.body ?? {};
+    const p = mediaProblem(name, type, size);
+    if (p) return res.status(400).json({ error: p });
+    if (limited(`media:${req.userId}`, 60, 60_000)) return res.status(429).json({ error: 'Too many uploads at once. Wait a minute and try again.' });
+    const id = randomUUID();
+    const m: MediaRecord = { id, courseId: c.id, key: `courses/${c.id}/${id}/${safeFileName(name)}`, name: name.trim(), type, size, kind: MEDIA_TYPES[type]!, status: 'pending', by: req.me!.id, at: Date.now() };
+    await store.putMedia(m);
+    res.status(201).json({ media: mediaView(m), uploadUrl: await storage.uploadUrl(m.key, m.type) });
+  }));
+
+  app.post('/api/admin/media/:id/complete', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    if (!storage) return res.status(503).json({ error: NO_STORAGE });
+    const store = await getStore();
+    const m = await store.getMedia(req.params.id);
+    if (!m) return res.status(404).json({ error: 'Upload not found' });
+    if (m.status === 'ready') return res.json({ media: mediaView(m) });
+    const got = await storage.size(m.key);
+    if (got === null) return res.status(400).json({ error: 'The file did not arrive in storage. Try the upload again.' });
+    if (got > MEDIA_MAX[m.kind]) {
+      await storage.remove(m.key); await store.deleteMedia(m.id);
+      return res.status(400).json({ error: 'The file that arrived is larger than allowed, so it was removed.' });
+    }
+    const ready: MediaRecord = { ...m, size: got, status: 'ready' };
+    await store.putMedia(ready);
+    const c = await store.getCourse(m.courseId);
+    await logActivity(req.me!.id, `${req.me!.name} uploaded ${m.name} to ${c?.title ?? 'a course'}`);
+    res.json({ media: mediaView(ready) });
+  }));
+
+  app.delete('/api/admin/media/:id', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const store = await getStore();
+    const m = await store.getMedia(req.params.id);
+    if (!m) return res.status(404).json({ error: 'File not found' });
+    const c = await store.getCourse(m.courseId);
+    if (c && usedIn(c).has(m.id)) {
+      const n = (c.body?.lessons ?? []).findIndex((l) => mediaIdsIn(l.body).includes(m.id));
+      return res.status(409).json({ error: `Lesson ${n + 1} still shows this file. Take it out of the lesson text and save, then delete it.` });
+    }
+    if (storage) await storage.remove(m.key);
+    else if (m.status === 'ready') return res.status(503).json({ error: NO_STORAGE });
+    await store.deleteMedia(m.id);
+    await logActivity(req.me!.id, `${req.me!.name} deleted the file ${m.name}${c ? ` from ${c.title}` : ''}`);
+    res.json({ ok: true });
+  }));
+
+  // Anyone who may open the course may read its files; nobody else learns they exist.
+  app.get('/api/media/:id', requireUser, wrap(async (req, res) => {
+    const store = await getStore();
+    const m = await store.getMedia(req.params.id);
+    const c = m ? await store.getCourse(m.courseId) : null;
+    if (!m || m.status !== 'ready' || !c || !mayOpen(c, await isAdmin(req), await assignedTo(req.userId!))) return res.status(404).json({ error: 'File not found' });
+    if (!storage) return res.status(503).json({ error: NO_STORAGE });
+    const url = await storage.readUrl(m.key, { type: m.type, download: m.kind === 'file' ? m.name : undefined });
+    res.set('Cache-Control', 'private, max-age=600');
+    res.redirect(302, url);
   }));
 
   // Admin authoring. The FDE course is built in and cannot be changed here.

@@ -1,4 +1,5 @@
 // Standalone server: serves the built app and the API. Used by Fly (and `npm start`).
+import './env.js';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
