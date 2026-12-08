@@ -220,23 +220,16 @@ try {
   check('admins hear when a new member joins', (await boss.call('GET', '/api/notifications')).j?.notifications?.some((x: { text: string; link: string }) => x.text.includes('New Bie') && x.link === '#/users'));
   check('a learner does not get admin notices', !(await pw.call('GET', '/api/notifications')).j?.notifications?.some((x: { text: string }) => x.text.includes('New Bie')));
 
-  // ---- invites ----
-  check('a manager cannot invite', (await lea.call('POST', '/api/admin/invites', { email: 'x1@concret.io', role: 'learner' })).s === 403);
-  check('invite needs a valid email', (await boss.call('POST', '/api/admin/invites', { email: 'nope', role: 'learner' })).s === 400);
-  check('invite respects allowed domains', (await boss.call('POST', '/api/admin/invites', { email: 'a@gmail.com', role: 'learner' })).s === 400);
-  check('cannot invite an existing member', (await boss.call('POST', '/api/admin/invites', { email: 'pat@concret.io', role: 'manager' })).s === 409);
-  check('admin invites with a role and manager', (await boss.call('POST', '/api/admin/invites', { email: 'Invited@concret.io', role: 'manager', managerId: leaId })).s === 201);
-  await settle();
-  { const m = mailTo('invited@concret.io', /invited you to Concretio Academy$/); check('the invite is emailed, with the role, manager and how to sign in', !!m && /as a manager, reporting to Lea Learner/.test(m.text) && /Sign in with Google using this email address/.test(m.text), m?.text.slice(0, 300)); }
-  check('the invite is listed as pending', (await boss.call('GET', '/api/admin/invites')).j?.invites?.some((i: { email: string; role: string }) => i.email === 'invited@concret.io' && i.role === 'manager'));
+  // ---- joining: no invites; anyone on an allowed domain joins as a learner, then an admin sets role and manager ----
+  check('there is no invite list any more', (await boss.call('GET', '/api/admin/invites')).s === 404 && (await boss.call('POST', '/api/admin/invites', { email: 'x1@concret.io', role: 'learner' })).s === 404);
   const inv = new Client();
-  await inv.call('POST', '/api/auth/signup', { email: 'invited@concret.io', password: 'longenough1', name: 'Ivy Invited' });
+  check('someone on an allowed domain joins without an invite', (await inv.call('POST', '/api/auth/signup', { email: 'Invited@concret.io', password: 'longenough1', name: 'Ivy Invited' })).s === 201);
+  const ivyId = (await inv.call('GET', '/api/auth/me')).j?.user?.id as string;
+  check('they join at the lowest role, with no manager', (await inv.call('GET', '/api/auth/me')).j?.user?.role === 'learner' && !(await inv.call('GET', '/api/auth/me')).j?.user?.managerId);
+  check('a new learner cannot open admin pages', (await inv.call('GET', '/api/admin/users')).s === 403);
+  check('an admin then sets their role and manager', (await boss.call('PATCH', `/api/admin/users/${ivyId}/role`, { role: 'manager' })).s === 200 && (await boss.call('PATCH', `/api/admin/users/${ivyId}/manager`, { managerId: leaId })).s === 200);
   const ivy = (await inv.call('GET', '/api/auth/me')).j?.user;
-  check('the invite applies on first sign in', ivy?.role === 'manager' && ivy?.managerId === leaId, JSON.stringify(ivy));
-  check('the invite is no longer pending', !(await boss.call('GET', '/api/admin/invites')).j?.invites?.some((i: { email: string }) => i.email === 'invited@concret.io'));
-  check('the inviter hears the invite was accepted', (await boss.call('GET', '/api/notifications')).j?.notifications?.some((x: { text: string }) => x.text.includes('Ivy Invited accepted your invite')));
-  await boss.call('POST', '/api/admin/invites', { email: 'later@concret.io', role: 'learner' });
-  check('an invite can be cancelled', (await boss.call('DELETE', '/api/admin/invites/later@concret.io')).s === 200 && (await boss.call('DELETE', '/api/admin/invites/later@concret.io')).s === 404);
+  check('the new role applies at once', ivy?.role === 'manager' && ivy?.managerId === leaId, JSON.stringify(ivy));
 
   // ---- disable and enable ----
   check('admin cannot disable themselves', (await boss.call('PATCH', `/api/admin/users/${bossId}/status`, { disabled: true })).s === 409);
@@ -250,7 +243,7 @@ try {
   // ---- activity log ----
   check('a manager cannot read the activity log', (await lea.call('GET', '/api/admin/activity')).s === 403);
   const log = ((await boss.call('GET', '/api/admin/activity')).j?.activity ?? []).map((a: { text: string }) => a.text).join(' | ');
-  check('the log records role, team, invite, status and joins', ['changed the role of Lea Learner from Learner to Manager', 'set Pat Password to report to Lea Learner', 'invited invited@concret.io as Manager', 'joined from an invite', 'disabled the account of Pat Password', 'cancelled the invite'].every((t) => log.includes(t)), log);
+  check('the log records role, team, status and joins', ['changed the role of Lea Learner from Learner to Manager', 'set Pat Password to report to Lea Learner', 'invited@concret.io) joined as Learner', 'changed the role of Ivy Invited from Learner to Manager', 'disabled the account of Pat Password'].every((t) => log.includes(t)), log);
 
   check('role writes need JSON', (await fetch(base + `/api/admin/users/${leaId}/role`, { method: 'PATCH', headers: { 'Content-Type': 'text/plain', Cookie: boss.cookie }, body: 'role=admin' })).status === 415);
 
@@ -275,6 +268,14 @@ try {
   check('the FDE course cannot be edited or archived', (await boss.call('PUT', '/api/admin/courses/fde', draftBody)).s === 409 && (await boss.call('PATCH', '/api/admin/courses/fde/status', { status: 'archived' })).s === 409);
   const bare = (await boss.call('GET', '/api/courses/security-basics-2')).j?.course;
   check('a course with no lessons cannot be published', (await boss.call('PATCH', `/api/admin/courses/${bare?.id}/status`, { status: 'published' })).s === 400);
+  // An optional YouTube video per lesson: any usual link form is kept as one short link; anything else is refused.
+  { const withVideos = (videos: string[]) => ({ title: bare?.title, summary: '', body: { lessons: videos.map((v, n) => ({ title: `L${n}`, body: '', video: v })), quiz: [], passMark: 70 } });
+    const put = await boss.call('PUT', `/api/admin/courses/${bare?.id}`, withVideos(['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s', 'youtu.be/dQw4w9WgXcQ', 'https://youtube.com/shorts/dQw4w9WgXcQ', 'https://www.youtube.com/embed/dQw4w9WgXcQ?start=42', '  ']));
+    const vids = (put.j?.course?.body?.lessons ?? []).map((l: { video?: string }) => l.video ?? null);
+    check('lesson videos: YouTube links are kept in one short form, an empty one is no video', JSON.stringify(vids) === JSON.stringify(['https://youtu.be/dQw4w9WgXcQ?t=90', 'https://youtu.be/dQw4w9WgXcQ', 'https://youtu.be/dQw4w9WgXcQ', 'https://youtu.be/dQw4w9WgXcQ?t=42', null]), JSON.stringify(put.j).slice(0, 300));
+    for (const bad of ['https://vimeo.com/123', 'https://www.youtube.com/playlist?list=PL123', 'https://evil.example/watch?v=dQw4w9WgXcQ', 'javascript:alert(1)', 'https://youtu.be/short'])
+      check(`lesson videos: refuses ${bad}`, (await boss.call('PUT', `/api/admin/courses/${bare?.id}`, withVideos([bad]))).s === 400);
+    await boss.call('PUT', `/api/admin/courses/${bare?.id}`, { title: bare?.title, summary: '', body: { lessons: [], quiz: [], passMark: 70 } }); }
   check('a learner cannot publish', (await pw.call('PATCH', `/api/admin/courses/${course?.id}/status`, { status: 'published' })).s === 403);
   check('admin publishes the course', (await boss.call('PATCH', `/api/admin/courses/${course?.id}/status`, { status: 'published' })).j?.course?.publishedAt > 0);
   check('everyone hears about a new course', (await pw.call('GET', '/api/notifications')).j?.notifications?.some((x: { text: string }) => x.text === 'New course: Security basics'));
@@ -480,7 +481,7 @@ try {
   const sec = ov.j?.courses?.find((c: { slug: string }) => c.slug === 'security-basics');
   check('the admin overview shows course health', sec?.status === 'archived' && sec?.enrolled === 1 && sec?.quizTakers === 1 && sec?.quizPassed === 1 && sec?.avgScore === 100 && ov.j?.courses?.some((c: { slug: string; quizPassed: number }) => c.slug === 'onboarding' && c.quizPassed === 1), JSON.stringify(sec));
   check('the admin overview lists teams with report counts', ov.j?.teams?.some((t: { name: string; reports: number }) => t.name === 'Lea Learner' && t.reports === 1), JSON.stringify(ov.j?.teams));
-  check('the admin overview has recent activity and invites', Array.isArray(ov.j?.activity) && ov.j.activity.length > 0 && ov.j.activity.length <= 6 && typeof ov.j?.invites?.pending === 'number');
+  check('the admin overview has recent activity and no invites', Array.isArray(ov.j?.activity) && ov.j.activity.length > 0 && ov.j.activity.length <= 6 && ov.j?.invites === undefined);
   check('the admin overview never leaks secrets', !JSON.stringify(ov.j).includes('$2a$') && !JSON.stringify(ov.j).includes('g-lea') && !JSON.stringify(ov.j).includes('passwordHash'));
 
   // ---- ADMIN_EMAILS only bootstraps the first admins: after that, roles are managed in the app with no restart ----

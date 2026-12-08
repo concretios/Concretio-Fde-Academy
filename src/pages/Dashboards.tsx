@@ -248,7 +248,6 @@ export function TeamPage({ home = false, teamId }: { home?: boolean; teamId?: st
 /* ---------------- admin home ---------------- */
 interface Overview {
   members: { total: number; active: number; disabled: number; admin: number; manager: number; learner: number; activeWeek: number; neverActive: number; joinedMonth: number; noManager: number };
-  invites: { pending: number; oldestAt: number | null };
   courses: { id: string; slug: string; title: string; status: 'draft' | 'published' | 'archived'; lessons: number; questions: number; enrolled: number; completed: number; quizTakers: number; quizPassed: number; avgScore: number | null }[];
   teams: { id: string; name: string; email: string; role: string; reports: number; activeWeek: number }[];
   activity: { id: string; at: number; text: string; actor: string }[];
@@ -271,11 +270,9 @@ export function AdminHome() {
   const needs = live.filter((p) => p.reasons.length > 0).length;
   const published = o.courses.filter((c) => c.status === 'published').length + 1; // + the FDE Program
   const drafts = o.courses.filter((c) => c.status === 'draft');
-  const oldDays = o.invites.oldestAt ? Math.floor((Date.now() - o.invites.oldestAt) / DAY) : 0;
   const managersNoTeam = o.teams.filter((t) => t.role === 'manager' && t.reports === 0);
 
   const actions: { n: number; text: string; href: string; tone?: 'warn' }[] = [
-    { n: o.invites.pending, text: `pending invite${o.invites.pending === 1 ? '' : 's'}${oldDays >= 7 ? `, the oldest ${oldDays} days old` : ''}`, href: '#/users', tone: oldDays >= 7 ? 'warn' as const : undefined },
     { n: m.noManager, text: `learner${m.noManager === 1 ? ' has' : 's have'} no manager`, href: '#/team/none' },
     { n: managersNoTeam.length, text: `manager${managersNoTeam.length === 1 ? ' has' : 's have'} nobody reporting to them`, href: '#/users' },
     { n: stalled, text: `${stalled === 1 ? 'person' : 'people'} stalled for ${STALL_DAYS}+ days`, href: '#/team', tone: 'warn' as const },
@@ -300,14 +297,14 @@ export function AdminHome() {
     <div className="stack page-gap dash">
       <div className="dash-head">
         <PageHead kicker="Admin dashboard" title={title}>The health of the academy today: what needs you, how courses are doing, and how each team is moving.</PageHead>
-        <LinkButton variant="primary" href="#/users">Invite or manage members</LinkButton>
+        <LinkButton variant="primary" href="#/users">Manage members</LinkButton>
       </div>
       <div className="kpis">
         <Kpi i={0} icon="users" label="Members" value={m.active} sub={`${m.admin} admin${m.admin === 1 ? '' : 's'}, ${m.manager} managers, ${m.learner} learners`} />
         <Kpi i={1} icon="chart" label="Active this week" value={m.activeWeek} sub={`${pctOf(m.activeWeek, m.active)}% of members`} />
         <Kpi i={2} icon="route" label="Average progress" value={`${avg}%`} sub={`${needs} need attention`} />
         <Kpi i={3} icon="book" label="Courses live" value={published} sub={drafts.length ? `${drafts.length} draft${drafts.length === 1 ? '' : 's'}` : 'no drafts'} />
-        <Kpi i={4} icon="mail" label="Pending invites" value={o.invites.pending} sub={m.joinedMonth ? `${m.joinedMonth} joined in 30 days` : 'none joined in 30 days'} />
+        <Kpi i={4} icon="plus" label="New members" value={m.joinedMonth} sub={m.joinedMonth ? 'joined in the last 30 days' : 'none in the last 30 days'} />
       </div>
 
       <div className="dgrid">

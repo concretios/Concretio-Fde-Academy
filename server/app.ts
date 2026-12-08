@@ -140,22 +140,9 @@ async function logActivity(actorId: string | null, text: string) {
   await (await getStore()).addActivity({ id: randomUUID(), actorId, text: text.slice(0, 300), at: Date.now() });
 }
 
-/* ---- invites: a waiting role and manager for an email, applied when that person first signs in ---- */
-async function applyInvite(user: UserRecord) {
-  const inv = await (await getStore()).getInvite(user.email);
-  if (inv) { user.role = inv.role; user.managerId = inv.managerId; }
-  return inv;
-}
-async function afterJoin(user: UserRecord, inv: Awaited<ReturnType<typeof applyInvite>>) {
-  const store = await getStore();
-  if (inv) {
-    await store.deleteInvite(user.email);
-    const notes: Note[] = [];
-    if (inv.invitedBy) notes.push({ userId: inv.invitedBy, text: `${user.name} accepted your invite and joined as ${ROLE_NAME[inv.role]}.`, link: '#/users' });
-    if (inv.managerId) notes.push({ userId: inv.managerId, text: `${user.name} now reports to you.`, link: '#/' });
-    await notify(notes);
-    await logActivity(user.id, `${user.name} (${user.email}) joined from an invite as ${ROLE_NAME[inv.role]}`);
-  } else await logActivity(user.id, `${user.name} (${user.email}) joined as ${ROLE_NAME[roleOf(user)]}`);
+/* ---- a new member: everyone from an allowed domain joins as a learner; an admin sets their role and manager ---- */
+async function afterJoin(user: UserRecord) {
+  await logActivity(user.id, `${user.name} (${user.email}) joined as ${ROLE_NAME[roleOf(user)]}`);
   await notifyAdmins(`New member joined: ${user.name} (${user.email})`, '#/users', user.id);
   await notify([{ userId: user.id, text: WELCOME[roleOf(user)], link: WELCOME_LINK[roleOf(user)] }]);
 }
@@ -163,7 +150,7 @@ async function afterJoin(user: UserRecord, inv: Awaited<ReturnType<typeof applyI
 const WELCOME: Record<Role, string> = {
   learner: 'Welcome to Concretio Academy. Start with Onboarding; your courses and progress are on Home.',
   manager: 'Welcome to Concretio Academy. Your Home shows the progress of the people who report to you.',
-  admin: 'Welcome to Concretio Academy. Members and roles is where you invite people and set roles and managers.',
+  admin: 'Welcome to Concretio Academy. New people from your work domain join as learners; Members and roles is where you set their roles and managers.',
 };
 const WELCOME_LINK: Record<Role, string> = { learner: '#/', manager: '#/', admin: '#/users' };
 
@@ -274,9 +261,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const exists = 'An account with this email already exists. Sign in instead, or use Continue with Google.';
     if (await store.findByEmail(email)) return res.status(409).json({ error: exists });
     const user: UserRecord = { id: randomUUID(), email, name, passwordHash: await bcrypt.hash(password, 10), googleSub: null, createdAt: Date.now() };
-    const inv = await applyInvite(user);
     try { await store.createUser(user); } catch { return res.status(409).json({ error: exists }); }
-    await afterJoin(user, inv);
+    await afterJoin(user);
     setSession(res, user);
     res.status(201).json({ user: publicUser(user) });
   }));
@@ -387,9 +373,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     let user = await store.findByEmail(id.email);
     if (!user) {
       user = { id: randomUUID(), email: id.email, name: id.name.slice(0, 80), passwordHash: null, googleSub: id.sub, createdAt: Date.now() };
-      const inv = await applyInvite(user);
       await store.createUser(user);
-      await afterJoin(user, inv);
+      await afterJoin(user);
     } else {
       if (user.disabled) return fail(DISABLED);
       // Same email, same account: someone who signed up with a password can also use Google, and keeps their progress.
@@ -452,7 +437,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // FDE Program progress is worked out in the browser from the cohort, because its content lives in the app bundle.
   app.get('/api/admin/overview', requireUser, requireRole('admin'), wrap(async (_req, res) => {
     const store = await getStore();
-    const [rows, invites, courses, activity] = await Promise.all([store.listAll(), store.listInvites(), store.listCourses(), store.listActivity(6)]);
+    const [rows, courses, activity] = await Promise.all([store.listAll(), store.listCourses(), store.listActivity(6)]);
     const now = Date.now();
     const live = rows.filter((r) => !r.user.disabled);
     const roles: Record<Role, number> = { admin: 0, manager: 0, learner: 0 };
@@ -485,7 +470,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
         joinedMonth: rows.filter((r) => now - r.user.createdAt < 30 * DAY_MS).length,
         noManager: live.filter((r) => roleOf(r.user) === 'learner' && !r.user.managerId).length,
       },
-      invites: { pending: invites.length, oldestAt: invites.length ? Math.min(...invites.map((i) => i.at)) : null },
       courses: courseStats,
       teams,
       activity: activity.map((a) => ({ id: a.id, at: a.at, text: a.text, actor: a.actorId ? names.get(a.actorId) ?? 'Removed user' : 'System' })),
@@ -544,53 +528,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       await notify([{ userId: target.id, text: `${req.me!.name} unlocked your account. You can sign in again.`, link: '#/' }]);
     }
     res.json({ ok: true, unlocked: was });
-  }));
-
-  // Invites: a role and manager waiting for an email address. No email is sent; the admin shares the sign in link.
-  app.get('/api/admin/invites', requireUser, requireRole('admin'), wrap(async (_req, res) => {
-    res.json({ invites: await (await getStore()).listInvites() });
-  }));
-
-  app.post('/api/admin/invites', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    const email = String(req.body?.email ?? '').trim().toLowerCase();
-    const role = req.body?.role ?? 'learner';
-    const managerId = req.body?.managerId ?? null;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return res.status(400).json({ error: 'Enter a valid email address' });
-    const domains = allowedDomains();
-    if (domains.length && !domains.includes(email.split('@')[1])) return res.status(400).json({ error: `Only these domains can sign in: ${domains.map((d) => '@' + d).join(', ')}` });
-    if (!isRole(role)) return res.status(400).json({ error: 'Role must be admin, manager or learner' });
-    const store = await getStore();
-    if (await store.findByEmail(email)) return res.status(409).json({ error: 'This person already has an account. Change their role on the Members tab.' });
-    if (managerId !== null) {
-      const mgr = typeof managerId === 'string' ? await store.findById(managerId) : null;
-      if (!mgr) return res.status(400).json({ error: 'Manager not found' });
-      if (roleOf(mgr) === 'learner') return res.status(400).json({ error: 'Make this person a manager first' });
-    }
-    await store.putInvite({ email, role, managerId, invitedBy: req.me!.id, at: Date.now() });
-    await logActivity(req.me!.id, `${req.me!.name} invited ${email} as ${ROLE_NAME[role]}`);
-    // The invite email: who invited them, as what, and how to get in. Sending it again is the way to remind someone.
-    const base = linkBase(req);
-    const mgr = managerId ? await store.findById(managerId) : null;
-    const how = [googleConfigured() || opts.google ? 'Sign in with Google using this email address' : null, 'or create an account with this email address and a password'].filter(Boolean).join(', ');
-    mail(email, `${req.me!.name} invited you to Concretio Academy`, {
-      heading: 'You are invited to Concretio Academy',
-      lines: [
-        `${req.me!.name} invited you to join as ${ROLE_NAME[role].toLowerCase() === 'admin' ? 'an admin' : `a ${ROLE_NAME[role].toLowerCase()}`}${mgr ? `, reporting to ${mgr.name}` : ''}.`,
-        `${how[0]!.toUpperCase()}${how.slice(1)}. Your role is set the first time you sign in.`,
-        'Concretio Academy is where we learn AI assisted engineering and our client practices: courses, quizzes, hands-on exercises and certificates.',
-      ],
-      ...(base ? { button: { label: 'Open Concretio Academy', url: `${base}/#/login` } } : {}),
-    });
-    res.status(201).json({ ok: true, emailed: true, signInUrl: `${baseUrl(req)}/` });
-  }));
-
-  app.delete('/api/admin/invites/:email', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    const email = String(req.params.email).toLowerCase();
-    const store = await getStore();
-    if (!(await store.getInvite(email))) return res.status(404).json({ error: 'Invite not found' });
-    await store.deleteInvite(email);
-    await logActivity(req.me!.id, `${req.me!.name} cancelled the invite for ${email}`);
-    res.json({ ok: true });
   }));
 
   // Activity log: who changed what. Admins only. Actor names are looked up now, so renamed people show their current name.

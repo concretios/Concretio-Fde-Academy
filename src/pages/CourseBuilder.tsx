@@ -12,6 +12,8 @@ import { Icon } from '../ui/icons';
 import { CourseMembers } from './CourseMembers';
 import { MEDIA_ACCEPT, mediaMarkup, sizeLabel } from '../../shared/media';
 import { uploadMedia, type StoredMedia } from '../lib/media';
+import { parseYouTube, YOUTUBE_HELP } from '../../shared/youtube';
+import { YouTubePlayer } from '../components/YouTubePlayer';
 import { refreshMenuCourses, type CourseCard } from './Courses';
 
 const STATUS_TONE = { draft: 'warn', published: 'ok', archived: undefined } as const;
@@ -328,6 +330,7 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
     setUp(null); cancel.current = null;
     if (pick.current) pick.current.value = '';
   };
+  const videoBad = !!l.video?.trim() && !parseYouTube(l.video);
   const addTitle = !courseId ? 'Save the draft first, then add files' : storage === false ? 'File storage is not set up yet' : 'Add a picture, video, audio or document';
   return (
     <li className={`bld-item-ed${open ? ' open' : ''}`}>
@@ -337,9 +340,16 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
         <button type="button" className="btn sm ghost" onClick={onOpen} aria-expanded={open}>{open ? 'Close' : l.body.trim() ? 'Edit text' : 'Write'}</button>
         <MoveButtons i={i} n={n} what="lesson" onMove={onMove} onRemove={onRemove} />
       </div>
-      {!open && l.body.trim() && <p className="muted small bld-snip">{l.body.trim().slice(0, 140)}{l.body.trim().length > 140 ? '...' : ''}</p>}
+      {!open && (l.body.trim() || l.video) && <p className="muted small bld-snip">{l.video ? 'Has a video. ' : ''}{l.body.trim().slice(0, 140)}{l.body.trim().length > 140 ? '...' : ''}</p>}
       {open && (
         <div className="stack bld-body">
+          <label className="bld-video">
+            <span className="small"><b>Video</b> <span className="muted">(optional) YouTube link, shown above the lesson text</span></span>
+            <input type="url" inputMode="url" value={l.video ?? ''} maxLength={300} placeholder="https://youtu.be/..." aria-invalid={videoBad}
+              onChange={(e) => onChange({ video: e.target.value })} aria-label={`Lesson ${i + 1} YouTube video link`} />
+            {videoBad ? <span className="small warnText" role="alert">That is not a link to one YouTube video. {YOUTUBE_HELP}</span>
+              : !l.video?.trim() && <span className="muted small">{YOUTUBE_HELP}</span>}
+          </label>
           <div className="row">
             <div className="bld-filter sm" role="tablist" aria-label="Lesson text view">
               <button role="tab" aria-selected={!preview} className={!preview ? 'on' : ''} onClick={() => setPreview(false)}>Write</button>
@@ -358,9 +368,9 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
             </div>
           )}
           {upErr && <p className="small warnText" role="alert">{upErr}</p>}
-          {storage === false && <p className="muted small">Pictures and videos need file storage, which is not set up yet. See "Lesson media" in the README.</p>}
+          {storage === false && <p className="muted small">Uploading pictures, videos and files needs file storage, which is not set up yet (see "Lesson media" in the README). A YouTube video above works without it.</p>}
           {preview
-            ? <div className="bld-preview">{l.body.trim() ? <Rich md={l.body} /> : <p className="muted">Nothing to preview yet.</p>}</div>
+            ? <div className="bld-preview stack">{l.video && !videoBad && <YouTubePlayer url={l.video} title={l.title || `Lesson ${i + 1}`} />}{l.body.trim() ? <Rich md={l.body} /> : !l.video && <p className="muted">Nothing to preview yet.</p>}</div>
             : <textarea ref={text} className="bld-text" value={l.body} maxLength={LIMITS.lessonBody} rows={10} onChange={(e) => onChange({ body: e.target.value })} aria-label={`Lesson ${i + 1} text`}
                 placeholder={'Write the lesson. A blank line starts a new paragraph.\n\n## A heading\n- a list item\n**bold**, `code` and [a link](https://example.com)\n\n```\na block of code\n```'} />}
           <p className="muted small">Formatting: <code>## heading</code>, <code>- list</code>, <code>1. steps</code>, <code>**bold**</code>, <code>`code`</code>, <code>[text](https://...)</code>, and <code>```</code> lines around a block of code. A file you add shows as a line like <code>![caption](media:...)</code>: edit the caption between the brackets, or move the line.</p>

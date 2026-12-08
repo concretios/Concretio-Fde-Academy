@@ -1,10 +1,14 @@
 // Courses on Concretio Academy. The FDE Program is built in (its content lives in src/content); every other course is
 // made by an admin and stored in the database. Shared by the server (validation) and the app (types).
+import { parseYouTube, youTubeLink } from './youtube.js';
 
 export type CourseStatus = 'draft' | 'published' | 'archived';
 export const COURSE_STATUSES: CourseStatus[] = ['draft', 'published', 'archived'];
 
-export interface CourseLesson { id: string; title: string; body: string /* Markdown style text: paragraphs, lists, code, links */ }
+export interface CourseLesson {
+  id: string; title: string; body: string /* Markdown style text: paragraphs, lists, code, links */
+  video?: string /* optional YouTube link, kept as https://youtu.be/<id>[?t=<seconds>] */
+}
 export interface CourseQuestion { id: string; q: string; options: string[]; answer: number /* index of the right option */ }
 export interface CourseBody { lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number /* percent needed to pass */ }
 
@@ -71,7 +75,14 @@ export function validateCourseInput(input: unknown, makeId: () => string): Resul
     const t = str(o.title), body = typeof o.body === 'string' ? o.body : '';
     if (!t || t.length > LIMITS.lessonTitle) return { ok: false, error: `Lesson ${i + 1} needs a title of at most ${LIMITS.lessonTitle} characters` };
     if (body.length > LIMITS.lessonBody) return { ok: false, error: `Lesson ${i + 1} is too long (at most ${LIMITS.lessonBody} characters)` };
-    lessons.push({ id: idOf(o.id), title: t, body });
+    const rawVideo = str(o.video);
+    let video: string | undefined;
+    if (rawVideo) {
+      const v = parseYouTube(rawVideo);
+      if (!v) return { ok: false, error: `Lesson ${i + 1}: the video must be a link to one YouTube video (youtu.be/... or youtube.com/watch?v=...)` };
+      video = youTubeLink(v);
+    }
+    lessons.push({ id: idOf(o.id), title: t, body, ...(video ? { video } : {}) });
   }
   const quiz: CourseQuestion[] = [];
   for (const [i, q] of rawQuiz.entries()) {

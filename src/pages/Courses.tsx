@@ -14,6 +14,7 @@ import { actions, useProgress } from '../lib/store';
 import { Badge, Button, LinkButton, PageHead, Progress, Rich } from '../ui';
 import { Icon } from '../ui/icons';
 import { CourseCertificate, type MyCertificate } from './Certificates';
+import { YouTubePlayer } from '../components/YouTubePlayer';
 import { completion } from '../../shared/certificates';
 
 export { coursePct };
@@ -258,7 +259,8 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
     <div className="stack">
       <Crumbs c={c} here={`Lesson ${i + 1} of ${lessons.length}`} />
       <PageHead kicker={`Lesson ${i + 1}`} title={l.title} />
-      <article className="card">{l.body.trim() ? <Rich md={l.body} /> : <p className="muted">This lesson has no text yet.</p>}</article>
+      {l.video && <YouTubePlayer url={l.video} title={l.title} />}
+      {(l.body.trim() || !l.video) && <article className="card">{l.body.trim() ? <Rich md={l.body} /> : <p className="muted">This lesson has no text yet.</p>}</article>}
       <div className="row lessonnav">
         {prev ? <LinkButton href={href('courses', c.slug, 'lesson', prev.id)}>Previous</LinkButton> : <LinkButton href={href('courses', c.slug)}>Course home</LinkButton>}
         <span className="grow" />

@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
 import { Button, PageHead } from '../ui';
 
 interface Person { id: string; name: string; email: string; joined: number; lastActive: number; role: Role; managerId: string | null; disabled: boolean; lockedUntil: number | null; password: boolean }
-interface Invite { email: string; role: Role; managerId: string | null; invitedBy: string | null; at: number }
-type Tab = 'members' | 'invites' | 'teams' | 'roles';
+type Tab = 'members' | 'teams' | 'roles';
 
 const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', manager: 'Manager', learner: 'Learner' };
 const DAY = 86_400_000;
@@ -37,7 +36,7 @@ const CAPS: [string, boolean, boolean, boolean][] = [
   ['See progress of direct reports (My team)', true, true, false],
   ['See progress of everyone (Cohort)', true, false, false],
   ['Change roles and set teams', true, false, false],
-  ['Invite, disable and enable members', true, false, false],
+  ['Disable and enable members', true, false, false],
   ['Read the activity log', true, false, false],
 ];
 
@@ -51,16 +50,12 @@ export function UsersPage() {
   const [tab, setTab] = useState<Tab>('members');
   const [q, setQ] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | Role>('all');
-  const [invites, setInvites] = useState<Invite[]>([]);
-  const [inviting, setInviting] = useState(false);
 
   const load = () => {
     setErr('');
     fetch('/api/admin/users', { credentials: 'same-origin' })
       .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Failed'); setPeople(j.users); })
       .catch((e) => setErr(e.message));
-    fetch('/api/admin/invites', { credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) setInvites(j.invites); }).catch(() => undefined);
   };
   useEffect(() => { if (auth.status === 'user') load(); }, [auth.status]);
 
@@ -103,15 +98,6 @@ export function UsersPage() {
     setNote({ text: e ?? `${p.name} is unlocked and can sign in again.`, bad: !!e });
     if (!e) setPeople((all) => all && all.map((x) => (x.id === p.id ? { ...x, lockedUntil: null } : x)));
   };
-  const cancelInvite = async (email: string) => {
-    const e = await send('DELETE', `/api/admin/invites/${encodeURIComponent(email)}`);
-    setNote({ text: e ?? `Invite for ${email} cancelled.`, bad: !!e });
-    if (!e) setInvites((all) => all.filter((i) => i.email !== email));
-  };
-  const signInUrl = `${window.location.origin}/`;
-  const copyLink = (email: string) => {
-    navigator.clipboard?.writeText(signInUrl).then(() => setNote({ text: `Sign in link copied. Send it to ${email}; their role applies when they sign in with that email.`, bad: false })).catch(() => undefined);
-  };
   const who = (p: Person) => (
     <div className="mbrwho">
       <span className="mbravatar" aria-hidden="true">{initials(p.name)}</span>
@@ -137,15 +123,11 @@ export function UsersPage() {
   return (
     <div className="admwide">
       <div className="mbrhead">
-        <PageHead kicker="Manage" title={title}>Who is on the platform, what they can do, and invites still waiting. Role changes apply at once, with no restart.</PageHead>
-        <Button variant="primary" onClick={() => setInviting(true)}>Invite members</Button>
+        <PageHead kicker="Manage" title={title}>Who is on the platform and what they can do. Anyone with a work email on an allowed domain joins as a learner the first time they sign in; change their role or manager here. Changes apply at once, with no restart.</PageHead>
       </div>
-
-      {inviting && <InviteForm managers={managers} onClose={() => setInviting(false)} onDone={(email) => { setInviting(false); setTab('invites'); load(); setNote({ text: `Invite saved and emailed to ${email}. Their role applies the first time they sign in with that email. Inviting them again sends the email again.`, bad: false }); }} />}
 
       <div className="mbrtabs" role="tablist">
         {tabBtn('members', 'Members', people.length)}
-        {tabBtn('invites', 'Pending invites', invites.length)}
         {tabBtn('teams', 'Teams', managers.filter((m) => m.role === 'manager').length)}
         {tabBtn('roles', 'Roles')}
       </div>
@@ -195,27 +177,6 @@ export function UsersPage() {
         )}
       </>)}
 
-      {tab === 'invites' && (invites.length === 0 ? (
-        <div className="admempty">No pending invites. Use Invite members to give someone a role before they first sign in.</div>
-      ) : (
-        <div className="admtablewrap">
-          <table className="admtable mbrtable invtable">
-            <thead><tr><th>Email</th><th>Role</th><th>Reports to</th><th>Invited</th><th>Actions</th></tr></thead>
-            <tbody>
-              {invites.map((i) => (
-                <tr key={i.email}>
-                  <td><div className="mbrwho"><span className="mbravatar" aria-hidden="true">{i.email[0]!.toUpperCase()}</span><span><b>{i.email}</b><small>Not signed in yet</small></span></div></td>
-                  <td data-label="Role">{ROLE_LABEL[i.role]}</td>
-                  <td data-label="Reports to">{i.managerId ? byId.get(i.managerId)?.name ?? 'Unknown' : <span className="muted">No manager</span>}</td>
-                  <td data-label="Invited">{dateOf(i.at)}<small className="muted" style={{ display: 'block' }}>by {i.invitedBy ? byId.get(i.invitedBy)?.name ?? 'Unknown' : 'Unknown'}</small></td>
-                  <td data-label="Actions"><button type="button" className="admlink" onClick={() => copyLink(i.email)}>Copy link</button> <button type="button" className="admlink mbrdanger" onClick={() => void cancelInvite(i.email)}>Cancel</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
-
       {tab === 'teams' && (<>
         <p className="muted">A manager sees the progress of the people who report to them on their My team page. Make someone a Manager on the Members tab first, then pick who reports to them here.</p>
         {filters}
@@ -257,46 +218,6 @@ export function UsersPage() {
           </table>
         </div>
       )}
-    </div>
-  );
-}
-
-function InviteForm({ managers, onClose, onDone }: { managers: Person[]; onClose: () => void; onDone: (email: string) => void }) {
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<Role>('learner');
-  const [managerId, setManagerId] = useState('');
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true); setErr('');
-    const problem = await send('POST', '/api/admin/invites', { email, role, managerId: managerId || null });
-    setBusy(false);
-    if (problem) setErr(problem); else onDone(email.trim().toLowerCase());
-  };
-  return (
-    <div className="mbrmodal" role="dialog" aria-modal="true" aria-label="Invite a member" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <form className="mbrform" onSubmit={(e) => void submit(e)}>
-        <h2>Invite a member</h2>
-        <p className="small muted">Their role and manager are saved now and applied the first time they sign in with this email. No email is sent: copy the sign in link afterwards and share it.</p>
-        <label>Work email<input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@concret.io" /></label>
-        <label>Role
-          <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-            <option value="learner">Learner</option><option value="manager">Manager</option><option value="admin">Admin</option>
-          </select>
-        </label>
-        <label>Reports to
-          <select value={managerId} onChange={(e) => setManagerId(e.target.value)}>
-            <option value="">No manager</option>
-            {managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-        </label>
-        {err && <p className="small warnText" role="alert">{err}</p>}
-        <div className="mbrformbtns">
-          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Saving...' : 'Save invite'}</Button>
-        </div>
-      </form>
     </div>
   );
 }

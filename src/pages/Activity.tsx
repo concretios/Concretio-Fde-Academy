@@ -12,7 +12,7 @@ const dayLabel = (t: number) => {
   return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 };
 
-// Admin activity log: role, team, invite and status changes, and new members. The latest 200 entries.
+// Admin activity log: role, team and status changes, and new members. The latest 200 entries.
 export function ActivityPage() {
   const auth = useAuth();
   const [items, setItems] = useState<Item[] | null>(null);
@@ -39,7 +39,7 @@ export function ActivityPage() {
 
   return (
     <div className="admwide">
-      <PageHead kicker="Manage" title={title}>Who changed roles, teams, invites and account status, and who joined. Newest first.</PageHead>
+      <PageHead kicker="Manage" title={title}>Who changed roles, teams and account status, and who joined. Newest first.</PageHead>
       <div className="admbar">
         <input type="text" placeholder="Search the log" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the activity log" />
         <span className="admspacer" />

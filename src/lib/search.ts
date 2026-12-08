@@ -73,7 +73,7 @@ export const PAGES: [string, string, string][] = [
 // Pages for managers and admins, in the order they matter to them.
 const STAFF_PAGES: [string, string, string, Role[]][] = [
   ['insights', 'Insights', 'Your insights, your team or the whole organisation', ['admin', 'manager']],
-  ['users', 'Members and roles', 'Members, roles, invites, teams, unlock and reset links', ['admin']],
+  ['users', 'Members and roles', 'Members, roles, teams, unlock and reset links', ['admin']],
   ['team', 'Teams', 'Every team: who needs attention and progress by course', ['admin']],
   ['groups', 'Groups', 'Departments, projects or cohorts across managers, to assign courses at once', ['admin']],
   ['due', 'Due dates', 'Set when a course should be finished, with reminders', ['admin', 'manager']],

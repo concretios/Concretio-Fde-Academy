@@ -220,10 +220,10 @@ for (const [i, p] of PEOPLE.entries()) {
 }
 await store.addEvents(events);
 
-// Pending invites, a little history in the activity log and a few notifications for the managers.
+// A little history in the activity log and a few notifications for the managers. There are no invites any more:
+// people from an allowed domain join as learners. Older seeds left two invites; they are removed here.
 const dana = ids.get('dana.mehta')!;
-await store.putInvite({ email: 'riya.sen@example.com', role: 'learner', managerId: ids.get('kabir.singh')!, invitedBy: dana, at: NOW - 3 * DAY });
-await store.putInvite({ email: 'sam.thomas@example.com', role: 'manager', managerId: null, invitedBy: dana, at: NOW - 11 * DAY });
+for (const email of ['riya.sen@example.com', 'sam.thomas@example.com']) await store.deleteInvite(email);
 const have = new Set((await store.listActivity(500)).map((a) => a.id));
 const acts: [string, string | null, string, number][] = [
   ['demo-act-1', dana, 'Dana Mehta changed the role of Arjun Rao from Learner to Manager', 100],
@@ -231,9 +231,8 @@ const acts: [string, string | null, string, number][] = [
   ['demo-act-3', dana, 'Dana Mehta changed the role of Kabir Singh from Learner to Manager', 78],
   ['demo-act-4', dana, 'Dana Mehta published the course Security basics for client work', 40],
   ['demo-act-5', dana, 'Dana Mehta disabled the account of Omar Siddiqui (omar.siddiqui@example.com)', 30],
-  ['demo-act-6', dana, 'Dana Mehta invited sam.thomas@example.com as Manager', 11],
+  ['demo-act-6', dana, 'Dana Mehta set Nikhil Reddy to report to Kabir Singh', 2],
   ['demo-act-7', null, 'Nikhil Reddy (nikhil.reddy@example.com) joined as Learner', 2],
-  ['demo-act-8', dana, 'Dana Mehta invited riya.sen@example.com as Learner', 3],
 ];
 for (const [id, actorId, text, daysAgo] of acts) if (!have.has(id)) await store.addActivity({ id, actorId, text, at: NOW - daysAgo * DAY });
 const arjun = ids.get('arjun.rao')!, priya = ids.get('priya.nair')!;
@@ -246,7 +245,7 @@ const notes = [
 ].filter((n) => !(n.userId === arjun ? an : pn).has(n.id));
 await store.addNotifications(notes);
 
-console.log(`Done. ${created} new demo account(s), ${PEOPLE.length - created} updated. ${PEOPLE.length} people in 3 teams, 2 pending invites.`);
+console.log(`Done. ${created} new demo account(s), ${PEOPLE.length - created} updated. ${PEOPLE.length} people in 3 teams.`);
 console.log(`Sign in with any of these and the password ${PASSWORD}:`);
 console.log(`  admin    ${emailOf('dana.mehta')}`);
 console.log(`  manager  ${emailOf('arjun.rao')}  (team of 5)`);
