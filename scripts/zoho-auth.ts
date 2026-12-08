@@ -41,7 +41,7 @@ const server = http.createServer(async (req, res) => {
   const j = await t.json().catch(() => ({})) as Record<string, string>;
   if (!j.refresh_token) return done(false, 'Zoho sign in failed', `${j.error || t.status}. If it says invalid_client, check the client id, secret and ZOHO_DC (now "${dc}").`);
   saveToEnv('ZOHO_REFRESH_TOKEN', j.refresh_token);
-  done(true, 'Connected to Zoho Learn', 'A read-only key is saved in .env. You can close this tab and run npm run zoho:courses.');
+  done(true, 'Connected to Zoho Learn', 'The key is saved in .env. You can close this tab and run npm run zoho:courses.');
 });
 server.listen(Number(r.port || 80), r.hostname, () => {
   console.log(`Listening on ${redirect}\n\nOpen this link, sign in as a Zoho Learn admin and click Accept:\n\n${link}\n`);

@@ -147,8 +147,18 @@ if (!dry) {
       if (!local || !storage) continue;
       const kind = MEDIA_TYPES[w.type]!;
       const m: MediaRecord = { id, courseId: course.id, key: `courses/${course.id}/${id}/${safeFileName(w.name)}`, name: w.name, type: w.type, size: fs.statSync(local).size, kind, status: 'pending', by: owner.id, at: Date.now() };
-      const put = await fetch(await storage.uploadUrl(m.key, m.type), { method: 'PUT', headers: { 'Content-Type': m.type }, body: fs.readFileSync(local) });
-      if (!put.ok) { console.error(`      upload of ${w.name} failed: ${put.status}`); continue; }
+      // A dropped connection is tried again; a file that still fails is reported and the next run picks it up.
+      let problem = '';
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const put = await fetch(await storage.uploadUrl(m.key, m.type), { method: 'PUT', headers: { 'Content-Type': m.type }, body: fs.readFileSync(local) });
+          problem = put.ok ? '' : `storage answered ${put.status}`;
+        } catch (e) { problem = (e as Error).message; }
+        if (!problem) break;
+        await new Promise((ok) => setTimeout(ok, 3000 * attempt));
+      }
+      if (problem) { console.error(`      upload of ${w.name} failed: ${problem}`); continue; }
+      process.stdout.write('.');
       await store.putMedia({ ...m, status: 'ready' });
       copied++;
     }

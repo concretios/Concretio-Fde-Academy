@@ -77,4 +77,39 @@ for (const c of list) {
   console.log(`OK    ${c.name}: ${saved} of ${leaves.length} lessons`);
 }
 console.log(`\nSaved ${list.length} courses and ${lessonsSaved} lessons to .data/zoho/raw`);
+
+// Files uploaded to Zoho lessons (videos, pictures, documents) to .data/zoho/files/<attachment id>.<ext>, for
+// zoho:import. Zoho serves them at .../course/<course id>/lesson/<lesson id>/file/<attachment id>. A file already
+// saved with the right size is skipped, so a second run only fetches what is missing.
+const filesDir = path.join(process.cwd(), '.data', 'zoho', 'files');
+fs.mkdirSync(filesDir, { recursive: true });
+let fetched = 0, kept = 0, bytes = 0;
+for (const c of list) {
+  const dir = path.join(root, c.url, 'lessons');
+  if (!fs.existsSync(dir)) continue;
+  for (const f of fs.readdirSync(dir)) {
+    const l = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) as Node & { courseId: string; lessonMeta?: { blocks?: string } };
+    for (const b of JSON.parse(l.lessonMeta?.blocks || '[]') as { items?: Record<string, unknown>[] }[]) {
+      for (const it of b.items ?? []) {
+        if (typeof it.content === 'string' || it.VIDEO_TYPE === 'YOUTUBE') continue;
+        const id = String(it.VIDEO_ID ?? it.ATTACHMENT_ID ?? '');
+        if (!/^\d+$/.test(id)) continue;
+        const ext = String(it.EXTENSION ?? 'bin').replace(/[^\w]/g, '') || 'bin';
+        const out = path.join(filesDir, `${id}.${ext}`);
+        const want = Number(it.FILE_SIZE ?? 0);
+        if (fs.existsSync(out) && (!want || fs.statSync(out).size === want)) { kept++; continue; }
+        if (Date.now() - gotAt > 45 * 60_000) { at = await token(); gotAt = Date.now(); }
+        const r = await fetch(`${api}/course/${l.courseId}/lesson/${l.id}/file/${id}`, { headers: { Authorization: `Zoho-oauthtoken ${at}` } });
+        const type = r.headers.get('content-type') || '';
+        if (r.status !== 200 || type.includes('json')) { problems.push(`${c.name} / ${l.name} / ${it.FILE_NAME}: file answered ${r.status} ${type}`); continue; }
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (want && buf.length !== want) { problems.push(`${c.name} / ${l.name} / ${it.FILE_NAME}: got ${buf.length} bytes, expected ${want}`); continue; }
+        fs.writeFileSync(out, buf);
+        fetched++; bytes += buf.length;
+        console.log(`OK    ${it.FILE_NAME} (${(buf.length / 1e6).toFixed(1)} MB)`);
+      }
+    }
+  }
+}
+console.log(`\nFiles: ${fetched} downloaded (${(bytes / 1e6).toFixed(0)} MB), ${kept} already saved, in .data/zoho/files`);
 if (problems.length) { console.log(`\n${problems.length} problem(s):`); for (const p of problems) console.log(`  ${p}`); process.exitCode = 1; }
