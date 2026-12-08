@@ -7,6 +7,7 @@
 // On Fly: fly ssh console -a concretio-fde-academy, then cd /app and run the command above.
 // It uses the same database as the app (DATABASE_URL, or the local file store). Every use is written to the
 // activity log and every other admin is told in their notifications.
+import '../server/env.js'; // reads .env when there is one, so it uses the same database as the app
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { getStore } from '../server/store.js';
 

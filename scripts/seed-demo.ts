@@ -10,6 +10,7 @@
 // - Every demo person signs in with the password printed at the end. Their emails use example.com, so they can never
 //   be a real person.
 // - With the file store, stop the API server first (or restart it after): it reads the file only when it starts.
+import '../server/env.js'; // reads .env when there is one; the guard below still refuses a remote DATABASE_URL
 import bcrypt from 'bcryptjs';
 import { seedRefusal } from './seed-guard';
 
