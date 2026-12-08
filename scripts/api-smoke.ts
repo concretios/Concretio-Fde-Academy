@@ -811,6 +811,35 @@ try {
     check('assign: someone who never started it loses it', !(await slugs(lea)).some((c) => c.slug === 'expense-policy'));
     await boss.call('PATCH', `/api/admin/courses/${exp}/access`, { access: 'everyone' });
     check('assign: opening it again gives it back to everyone', (await slugs(lea)).some((c) => c.slug === 'expense-policy'));
+
+    // ---- Groups: people across managers, as a target for assigning and due dates ----
+    check('groups: a learner cannot list groups', (await nia.call('GET', '/api/admin/groups')).s === 403);
+    check('groups: a manager cannot create one', (await mo.call('POST', '/api/admin/groups', { name: 'Sales' })).s === 403);
+    check('groups: a name is required', (await boss.call('POST', '/api/admin/groups', { name: ' ' })).s === 400);
+    const g1 = await boss.call('POST', '/api/admin/groups', { name: 'Salesforce  team', description: 'Everyone on Salesforce work' });
+    const gid: string = g1.j?.group?.id;
+    check('groups: the admin creates a group, spaces tidied', g1.s === 201 && g1.j?.group?.name === 'Salesforce team', JSON.stringify(g1.j));
+    check('groups: the same name twice is refused, any case', (await boss.call('POST', '/api/admin/groups', { name: 'salesforce TEAM' })).s === 409);
+    check('groups: an unknown person is refused', (await boss.call('POST', `/api/admin/groups/${gid}/members`, { userIds: ['nobody'] })).s === 404);
+    const add = await boss.call('POST', `/api/admin/groups/${gid}/members`, { userIds: [niaId, patId, niaId] });
+    check('groups: people from two managers join one group', add.s === 200 && add.j?.added === 2, JSON.stringify(add.j));
+    check('groups: adding them again adds nobody', (await boss.call('POST', `/api/admin/groups/${gid}/members`, { userIds: [patId] })).j?.added === 0);
+    const listed = ((await boss.call('GET', '/api/admin/groups')).j?.groups ?? []).find((g: { id: string }) => g.id === gid);
+    check('groups: the list carries the members', listed?.memberIds?.length === 2 && listed.description === 'Everyone on Salesforce work', JSON.stringify(listed));
+    check('groups: rename', (await boss.call('PATCH', `/api/admin/groups/${gid}`, { name: 'SF team' })).s === 200 && ((await boss.call('GET', '/api/admin/groups')).j?.groups ?? []).some((g: { name: string }) => g.name === 'SF team'));
+    const empty = (await boss.call('POST', '/api/admin/groups', { name: 'Empty group' })).j?.group?.id;
+    check('groups: assigning to an empty group says so', (await boss.call('POST', members(), { target: { kind: 'group', groupId: empty } })).j?.error === 'Nobody to assign: this group has no members yet');
+    const ag = await boss.call('POST', members(), { target: { kind: 'group', groupId: gid }, due: dayPlus(9) });
+    check('groups: the admin assigns a course to a group', ag.s === 200 && ag.j?.added === 2, JSON.stringify(ag.j));
+    check('groups: every member now sees it', (await slugs(pw)).some((c) => c.slug === 'client-nda-basics') && (await slugs(nia)).some((c) => c.slug === 'client-nda-basics'));
+    check('groups: the activity log names the group', /assigned Client NDA basics to the group SF team \(2 new, due/.test(JSON.stringify((await boss.call('GET', '/api/admin/activity')).j)));
+    check('groups: a due date for a group', (await boss.call('POST', '/api/due', { courseId: cid, due: dayPlus(4), target: { kind: 'group', groupId: gid } })).j?.count === 2);
+    check('groups: a manager cannot pick a group', (await mo.call('POST', '/api/due', { courseId: cid, due: dayPlus(4), target: { kind: 'group', groupId: gid } })).s === 403);
+    check('groups: an unknown group is refused', (await boss.call('POST', members(), { target: { kind: 'group', groupId: 'nope' } })).s === 404);
+    check('groups: take one person out', (await boss.call('DELETE', `/api/admin/groups/${gid}/members/${patId}`)).s === 200 && (await boss.call('DELETE', `/api/admin/groups/${gid}/members/${patId}`)).s === 404);
+    check('groups: delete a group; the course list stays', (await boss.call('DELETE', `/api/admin/groups/${gid}`)).s === 200 && (await slugs(pw)).some((c) => c.slug === 'client-nda-basics'));
+    await boss.call('DELETE', `/api/admin/groups/${empty}`);
+    check('groups: deleted groups are gone', ((await boss.call('GET', '/api/admin/groups')).j?.groups ?? []).length === 0);
   }
 
   // ---- stale progress in a browser must not leak into another account ----

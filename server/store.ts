@@ -24,6 +24,9 @@ export interface ProgressRecord { data: ProgressData; updatedAt: number }
 export interface NotificationRecord { id: string; userId: string; text: string; link: string | null; at: number; read: boolean }
 // A role (and manager) waiting for an email address. Applied the first time that person signs in.
 export interface InviteRecord { email: string; role: Role; managerId: string | null; invitedBy: string | null; at: number }
+/** A named set of people (a department, a project, a cohort), so a course or a due date can go to all of them at once. */
+export interface GroupRecord { id: string; name: string; description: string; createdBy: string | null; createdAt: number }
+export interface GroupMemberRecord { groupId: string; userId: string; at: number }
 // One line of the admin activity log. actorId is null for things the system did.
 export interface ActivityRecord { id: string; actorId: string | null; text: string; at: number }
 
@@ -74,6 +77,16 @@ export interface Store {
   getCourseBySlug(slug: string): Promise<Course | null>;
   /** Inserts or replaces the course with this id. */
   putCourse(c: Course): Promise<void>;
+  listGroups(): Promise<GroupRecord[]>;
+  /** Inserts or replaces the group with this id. */
+  putGroup(g: GroupRecord): Promise<void>;
+  /** Deletes the group and its member list (people and their progress are untouched). */
+  deleteGroup(id: string): Promise<void>;
+  listGroupMembers(filter?: { groupId?: string; userIds?: string[] }): Promise<GroupMemberRecord[]>;
+  /** Adds people to a group. Anyone already in it is left as is. */
+  addGroupMembers(list: GroupMemberRecord[]): Promise<void>;
+  /** False when the person was not in the group. */
+  removeGroupMember(groupId: string, userId: string): Promise<boolean>;
   /** Puts people on a course's list. Anyone already on it keeps their first record. */
   addEnrollments(list: EnrollmentRecord[]): Promise<void>;
   listEnrollments(filter?: { userIds?: string[]; courseId?: string }): Promise<EnrollmentRecord[]>;
@@ -209,7 +222,21 @@ async function createPgStore(url: string): Promise<Store> {
       at BIGINT NOT NULL,
       PRIMARY KEY (user_id, course_id)
     );
-    CREATE INDEX IF NOT EXISTS academy_enrollments_course ON academy_enrollments (course_id);`);
+    CREATE INDEX IF NOT EXISTS academy_enrollments_course ON academy_enrollments (course_id);
+    CREATE TABLE IF NOT EXISTS academy_groups (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      created_by TEXT REFERENCES academy_users(id) ON DELETE SET NULL,
+      created_at BIGINT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS academy_group_members (
+      group_id TEXT NOT NULL REFERENCES academy_groups(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES academy_users(id) ON DELETE CASCADE,
+      at BIGINT NOT NULL,
+      PRIMARY KEY (group_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS academy_group_members_user ON academy_group_members (user_id);`);
   const event = (r: any): LearnEvent => ({ id: r.id, userId: r.user_id, course: r.course, lesson: r.lesson ?? null, seconds: Number(r.seconds), day: r.day, at: Number(r.at) });
   const cert = (r: any): CertificateRecord => ({
     id: r.id, userId: r.user_id, courseId: r.course_id, name: r.name, courseTitle: r.course_title, issuedAt: Number(r.issued_at),
@@ -311,6 +338,30 @@ async function createPgStore(url: string): Promise<Store> {
            updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access`,
         [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone']);
     },
+    async listGroups() {
+      const r = await pool.query('SELECT * FROM academy_groups ORDER BY lower(name)');
+      return r.rows.map((x: any): GroupRecord => ({ id: x.id, name: x.name, description: x.description ?? '', createdBy: x.created_by ?? null, createdAt: Number(x.created_at) }));
+    },
+    async putGroup(g) {
+      await pool.query(
+        `INSERT INTO academy_groups (id, name, description, created_by, created_at) VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description`, [g.id, g.name, g.description, g.createdBy, g.createdAt]);
+    },
+    async deleteGroup(id) { await pool.query('DELETE FROM academy_groups WHERE id = $1', [id]); },
+    async listGroupMembers(filter) {
+      const where: string[] = []; const args: unknown[] = [];
+      if (filter?.groupId) { args.push(filter.groupId); where.push(`group_id = $${args.length}`); }
+      if (filter?.userIds) { args.push(filter.userIds); where.push(`user_id = ANY($${args.length})`); }
+      const r = await pool.query(`SELECT * FROM academy_group_members${where.length ? ' WHERE ' + where.join(' AND ') : ''} ORDER BY at, user_id`, args);
+      return r.rows.map((x: any): GroupMemberRecord => ({ groupId: x.group_id, userId: x.user_id, at: Number(x.at) }));
+    },
+    async addGroupMembers(list) {
+      for (const m of list) await pool.query('INSERT INTO academy_group_members (group_id, user_id, at) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [m.groupId, m.userId, m.at]);
+    },
+    async removeGroupMember(groupId, userId) {
+      const r = await pool.query('DELETE FROM academy_group_members WHERE group_id = $1 AND user_id = $2', [groupId, userId]);
+      return (r.rowCount ?? 0) > 0;
+    },
     async addEnrollments(list) {
       for (const e of list) {
         await pool.query('INSERT INTO academy_enrollments (user_id, course_id, enrolled_by, at) VALUES ($1,$2,$3,$4) ON CONFLICT (user_id, course_id) DO NOTHING', [e.userId, e.courseId, e.by, e.at]);
@@ -378,8 +429,8 @@ async function createPgStore(url: string): Promise<Store> {
 
 /* ---------------- JSON file (local development only; disks on Render free and Vercel are ephemeral) ---------------- */
 async function createFileStore(file: string): Promise<Store> {
-  interface Db { enrollments: EnrollmentRecord[]; due: DueRecord[]; resetTokens: ResetTokenRecord[]; users: UserRecord[]; progress: Record<string, ProgressRecord>; notifications: NotificationRecord[]; invites: InviteRecord[]; activity: ActivityRecord[]; courses: Course[]; certificates: CertificateRecord[]; events: LearnEvent[] }
-  let db: Db = { enrollments: [], due: [], resetTokens: [], users: [], progress: {}, notifications: [], invites: [], activity: [], courses: [], certificates: [], events: [] };
+  interface Db { groups: GroupRecord[]; groupMembers: GroupMemberRecord[]; enrollments: EnrollmentRecord[]; due: DueRecord[]; resetTokens: ResetTokenRecord[]; users: UserRecord[]; progress: Record<string, ProgressRecord>; notifications: NotificationRecord[]; invites: InviteRecord[]; activity: ActivityRecord[]; courses: Course[]; certificates: CertificateRecord[]; events: LearnEvent[] }
+  let db: Db = { groups: [], groupMembers: [], enrollments: [], due: [], resetTokens: [], users: [], progress: {}, notifications: [], invites: [], activity: [], courses: [], certificates: [], events: [] };
   try { db = JSON.parse(await fs.readFile(file, 'utf8')); } catch { /* new file */ }
   if (!Array.isArray(db.courses)) db.courses = [];
   if (!Array.isArray(db.certificates)) db.certificates = [];
@@ -387,6 +438,8 @@ async function createFileStore(file: string): Promise<Store> {
   if (!Array.isArray(db.resetTokens)) db.resetTokens = [];
   if (!Array.isArray(db.due)) db.due = [];
   if (!Array.isArray(db.enrollments)) db.enrollments = [];
+  if (!Array.isArray(db.groups)) db.groups = [];
+  if (!Array.isArray(db.groupMembers)) db.groupMembers = [];
   if (!Array.isArray(db.notifications)) db.notifications = [];
   if (!Array.isArray(db.invites)) db.invites = [];
   if (!Array.isArray(db.activity)) db.activity = [];
@@ -462,6 +515,25 @@ async function createFileStore(file: string): Promise<Store> {
     async getCourse(id) { const c = db.courses.find((x) => x.id === id); return c ? structuredClone(c) : null; },
     async getCourseBySlug(slug) { const c = db.courses.find((x) => x.slug === slug); return c ? structuredClone(c) : null; },
     async putCourse(c) { db.courses = [...db.courses.filter((x) => x.id !== c.id), structuredClone(c)]; await persist(); },
+    async listGroups() { return [...db.groups].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())).map((g) => ({ ...g })); },
+    async putGroup(g) { const had = db.groups.find((x) => x.id === g.id); db.groups = [...db.groups.filter((x) => x.id !== g.id), { ...g, createdAt: had?.createdAt ?? g.createdAt, createdBy: had ? had.createdBy : g.createdBy }]; await persist(); },
+    async deleteGroup(id) { db.groups = db.groups.filter((g) => g.id !== id); db.groupMembers = db.groupMembers.filter((m) => m.groupId !== id); await persist(); },
+    async listGroupMembers(filter) {
+      const ids = filter?.userIds ? new Set(filter.userIds) : null;
+      return db.groupMembers.filter((m) => (!filter?.groupId || m.groupId === filter.groupId) && (!ids || ids.has(m.userId)))
+        .sort((a, b) => a.at - b.at || a.userId.localeCompare(b.userId)).map((m) => ({ ...m }));
+    },
+    async addGroupMembers(list) {
+      const have = new Set(db.groupMembers.map((m) => `${m.groupId} ${m.userId}`));
+      for (const m of list) { const k = `${m.groupId} ${m.userId}`; if (!have.has(k)) { have.add(k); db.groupMembers.push({ ...m }); } }
+      await persist();
+    },
+    async removeGroupMember(groupId, userId) {
+      const n = db.groupMembers.length;
+      db.groupMembers = db.groupMembers.filter((m) => !(m.groupId === groupId && m.userId === userId));
+      if (db.groupMembers.length === n) return false;
+      await persist(); return true;
+    },
     async addEnrollments(list) {
       const have = new Set(db.enrollments.map((e) => `${e.userId} ${e.courseId}`));
       for (const e of list) { const k = `${e.userId} ${e.courseId}`; if (!have.has(k)) { have.add(k); db.enrollments.push({ ...e }); } }

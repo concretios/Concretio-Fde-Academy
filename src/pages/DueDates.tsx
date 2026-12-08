@@ -9,7 +9,8 @@ import type { CohortRow, CourseCard } from '../lib/people';
 import { Badge, Button, PageHead } from '../ui';
 
 interface DueRow { userId: string; name: string; email: string; courseId: string; courseTitle: string; due: string; done: boolean; setBy: string | null }
-type Kind = 'user' | 'team' | 'all';
+type Kind = 'user' | 'team' | 'group' | 'all';
+interface GroupRow { id: string; name: string; memberIds: string[] }
 
 async function post(body: unknown): Promise<{ error?: string; count?: number }> {
   try {
@@ -25,6 +26,8 @@ export function DueDatesPage() {
   const me = auth.user?.id ?? '';
   const people = useApi('/api/admin/cohort', (j) => (j.learners ?? []) as CohortRow[]);
   const courses = useApi('/api/courses', (j) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.builtin || c.status === 'published'));
+  const groups = useApi(admin ? '/api/admin/groups' : null, (j) => (j.groups ?? []) as GroupRow[]);
+  const [groupId, setGroupId] = useState('');
   const list = useApi('/api/due', (j) => ({ due: (j.due ?? []) as DueRow[], today: (j.today as string) ?? utcDay(Date.now()) }));
   const today = list.state === 'ok' ? list.data.today : utcDay(Date.now());
 
@@ -42,7 +45,8 @@ export function DueDatesPage() {
   const learners = all.filter((p) => (admin ? p.role !== 'admin' : p.managerId === me));
   const managers = all.filter((p) => p.role === 'manager');
   const teamOf = admin ? managerId : me;
-  const reach = kind === 'all' ? learners.length : kind === 'team' ? all.filter((p) => p.managerId === teamOf).length : userId ? 1 : 0;
+  const groupList = groups.state === 'ok' ? groups.data : [];
+  const reach = kind === 'all' ? learners.length : kind === 'team' ? all.filter((p) => p.managerId === teamOf).length : kind === 'group' ? (groupList.find((g) => g.id === groupId)?.memberIds.filter((m) => all.some((p) => p.id === m)).length ?? 0) : userId ? 1 : 0;
 
   const rows = useMemo(() => {
     const d = list.state === 'ok' ? list.data.due : [];
@@ -52,8 +56,8 @@ export function DueDatesPage() {
 
   if (people.state === 'loading' || courses.state === 'loading') return <PageHead kicker="Manage" title="Due dates">Loading...</PageHead>;
   const courseList = courses.state === 'ok' ? courses.data : [];
-  const target = kind === 'user' ? { kind, id: userId } : kind === 'team' ? { kind, managerId: teamOf } : { kind };
-  const problem = !courseId ? 'Pick a course' : kind === 'user' && !userId ? 'Pick a person' : kind === 'team' && !teamOf ? 'Pick a manager' : dueProblem(day, today);
+  const target = kind === 'user' ? { kind, id: userId } : kind === 'team' ? { kind, managerId: teamOf } : kind === 'group' ? { kind, groupId } : { kind };
+  const problem = !courseId ? 'Pick a course' : kind === 'user' && !userId ? 'Pick a person' : kind === 'team' && !teamOf ? 'Pick a manager' : kind === 'group' && !groupId ? 'Pick a group' : dueProblem(day, today);
 
   const save = async (due: string | null) => {
     setBusy(true); setNote(null);
@@ -91,6 +95,7 @@ export function DueDatesPage() {
             <select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
               <option value="team">{admin ? 'A team' : 'My whole team'}</option>
               <option value="user">One person</option>
+              {admin && <option value="group">A group</option>}
               {admin && <option value="all">Every learner and manager</option>}
             </select>
           </label>
@@ -110,13 +115,21 @@ export function DueDatesPage() {
               </select>
             </label>
           )}
+          {kind === 'group' && admin && (
+            <label>Group
+              <select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                <option value="">Pick a group</option>
+                {groupList.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.memberIds.length})</option>)}
+              </select>
+            </label>
+          )}
           <label>Finish by
             <input type="date" value={day} min={today} onChange={(e) => setDay(e.target.value)} />
           </label>
         </div>
         <div className="row duebar">
           <Button variant="primary" disabled={busy || !!problem} onClick={() => void save(day)}>{busy ? 'Saving...' : 'Set due date'}</Button>
-          <Button disabled={busy || !courseId || (kind === 'user' && !userId) || (kind === 'team' && !teamOf)} onClick={() => void save(null)}>Remove due date</Button>
+          <Button disabled={busy || !courseId || (kind === 'user' && !userId) || (kind === 'team' && !teamOf) || (kind === 'group' && !groupId)} onClick={() => void save(null)}>Remove due date</Button>
           <span className="small muted">{problem && problem !== 'Pick a date' ? problem : reach ? `Applies to ${reach} ${reach === 1 ? 'person' : 'people'} now. People who join later get no date until you set one.` : kind === 'team' ? 'This team has no members yet.' : ''}</span>
         </div>
         {note && <p className={`small ${note.bad ? 'warnText' : 'muted'}`} role="status">{note.text}</p>}

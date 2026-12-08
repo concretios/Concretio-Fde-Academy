@@ -16,6 +16,7 @@ import { CourseBuilderPage } from './pages/CourseBuilder';
 import { CertificatesAdminPage, VerifyPage } from './pages/Certificates';
 import { InsightsPage } from './pages/Insights';
 import { DueDatesPage } from './pages/DueDates';
+import { GroupsPage } from './pages/Groups';
 import { startHeartbeat } from './lib/heartbeat';
 import { AdminHome, TeamPage } from './pages/Dashboards';
 import { NotificationBell } from './components/Notifications';
@@ -147,6 +148,7 @@ export function App() {
   else if (a === 'users') page = <UsersPage />;
   else if (a === 'activity') page = <ActivityPage />;
   else if (a === 'due') page = <DueDatesPage />;
+  else if (a === 'groups') page = <GroupsPage key={b ?? ''} id={b} />;
   else if (a === 'courses' && b) page = <CoursePage key={b} slug={b} part={c} sub={route[3]} />;
   else if (a === 'courses') page = <CatalogPage />;
   else if (a === 'profile') page = <ProfilePage />;

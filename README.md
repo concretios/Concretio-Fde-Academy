@@ -37,6 +37,8 @@ Every account has one role. The server checks it on every admin request, reading
 
 **Assigning courses** (course builder, "Who can take it"): a course is open to everyone, or only to the people it is assigned to. An admin assigns it to chosen people, a manager's team or every learner and manager, with an optional due date; they are told in their notifications and by email (a draft tells them when it is published). A course for assigned people only is hidden from everyone else: catalog, lesson text, quiz and certificate all answer "not found". Switching a live course to assigned only keeps everyone who already started it on the list. A manager sees the assigned courses of their direct reports in the team views and can set due dates on them, but cannot open them. The FDE Program is always open to everyone.
 
+**Groups** (`#/groups`, admins): named sets of people across managers, such as a department, a project or a batch of new joiners. A course can be assigned, or a due date set, for a whole group in one step. Like a team, a group means its members at that moment: someone added later does not get the courses the group got before.
+
 **Due dates** (`#/due`): an admin sets the day a course should be finished for one person, a manager's team or every learner and manager; a manager does it for one direct report or their whole team. Each person is told in their notifications and sees the date on the course card. Reminders go to the bell and by email 7 days before, 1 day before and once on the first day it is overdue, when the manager is told too. A finished course gets no reminders. A team or everyone means the people in it at that moment; someone who joins later gets no date until one is set. Days are counted in UTC.
 
 ## Run it locally

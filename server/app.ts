@@ -742,7 +742,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
    */
   type Target = { people: UserRecord[]; what: string } | { status: number; error: string };
   async function resolveTarget(raw: unknown, role: Role, meId: string): Promise<Target> {
-    const t = (typeof raw === 'object' && raw !== null ? raw : {}) as { kind?: unknown; id?: unknown; ids?: unknown; managerId?: unknown };
+    const t = (typeof raw === 'object' && raw !== null ? raw : {}) as { kind?: unknown; id?: unknown; ids?: unknown; managerId?: unknown; groupId?: unknown };
     const rows = (await (await getStore()).listAll()).filter((r) => !r.user.disabled);
     if (t.kind === 'user' && typeof t.id === 'string') {
       const r = rows.find((x) => x.user.id === t.id);
@@ -763,11 +763,19 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
       if (!mgr) return { status: 404, error: 'Manager not found' };
       return { people: rows.filter((x) => x.user.managerId === t.managerId).map((x) => x.user), what: `the team of ${mgr.user.name}` };
     }
+    if (t.kind === 'group' && typeof t.groupId === 'string') {
+      if (role !== 'admin') return { status: 403, error: 'Only admins pick a group' };
+      const store = await getStore();
+      const g = (await store.listGroups()).find((x) => x.id === t.groupId);
+      if (!g) return { status: 404, error: 'Group not found' };
+      const ids = new Set((await store.listGroupMembers({ groupId: g.id })).map((m) => m.userId));
+      return { people: rows.filter((x) => ids.has(x.user.id)).map((x) => x.user), what: `the group ${g.name}` };
+    }
     if (t.kind === 'all') {
       if (role !== 'admin') return { status: 403, error: 'Only admins set a due date for everyone' };
       return { people: rows.filter((x) => roleOf(x.user) !== 'admin').map((x) => x.user), what: 'every learner and manager' };
     }
-    return { status: 400, error: 'Choose a person, a team or everyone' };
+    return { status: 400, error: 'Choose a person, a team, a group or everyone' };
   }
 
   const findCourse = async (id: unknown): Promise<Course | null> => {
@@ -790,7 +798,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
     if ('error' in tg) return res.status(tg.status).json({ error: tg.error });
     let { people } = tg;
     const { what } = tg;
-    if (!people.length) return res.status(400).json({ error: 'Nobody to set a date for: this team has no members yet' });
+    if (!people.length) return res.status(400).json({ error: `Nobody to set a date for: ${req.body?.target?.kind === 'group' ? 'this group' : 'this team'} has no members yet` });
     // A course for assigned people only: a date applies to the people on its list. Assign it first to add someone.
     if (accessOf(c) === 'assigned') {
       const on = new Set((await store.listEnrollments({ courseId: c.id })).map((e) => e.userId));
@@ -941,7 +949,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
     if (due !== null) { const p = dueProblem(due, utcDay(Date.now())); if (p) return res.status(400).json({ error: p }); }
     const tg = await resolveTarget(req.body?.target, 'admin', me.id);
     if ('error' in tg) return res.status(tg.status).json({ error: tg.error });
-    if (!tg.people.length) return res.status(400).json({ error: 'Nobody to assign: this team has no members yet' });
+    if (!tg.people.length) return res.status(400).json({ error: `Nobody to assign: ${req.body?.target?.kind === 'group' ? 'this group' : 'this team'} has no members yet` });
     const had = new Set((await store.listEnrollments({ courseId: c.id })).map((e) => e.userId));
     const fresh = tg.people.filter((u) => !had.has(u.id));
     const at = Date.now();
@@ -998,6 +1006,82 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer } = {})
       ? `${req.me!.name} made ${c.title} open to assigned people only${kept ? ` (${kept} who started it were kept on the list)` : ''}`
       : `${req.me!.name} opened ${c.title} to everyone`);
     res.json({ course: next, kept });
+  }));
+
+  // ---- Groups: departments, projects or cohorts that cut across managers. Admins only ----
+  const GROUP_NAME_MAX = 60, GROUP_DESC_MAX = 200;
+  const groupInput = (b: any): { ok: true; name: string; description: string } | { ok: false; error: string } => {
+    const name = typeof b?.name === 'string' ? b.name.trim().replace(/\s+/g, ' ') : '';
+    const description = typeof b?.description === 'string' ? b.description.trim() : '';
+    if (name.length < 2 || name.length > GROUP_NAME_MAX) return { ok: false, error: `A group name must be 2 to ${GROUP_NAME_MAX} characters` };
+    if (description.length > GROUP_DESC_MAX) return { ok: false, error: `The description must be at most ${GROUP_DESC_MAX} characters` };
+    return { ok: true, name, description };
+  };
+  const nameTaken = async (name: string, except?: string) => (await (await getStore()).listGroups()).some((g) => g.id !== except && g.name.toLowerCase() === name.toLowerCase());
+
+  app.get('/api/admin/groups', requireUser, requireRole('admin'), wrap(async (_req, res) => {
+    const store = await getStore();
+    const members = await store.listGroupMembers();
+    const by = new Map<string, string[]>();
+    for (const m of members) by.set(m.groupId, [...(by.get(m.groupId) ?? []), m.userId]);
+    res.json({ groups: (await store.listGroups()).map((g) => ({ id: g.id, name: g.name, description: g.description, createdAt: g.createdAt, memberIds: by.get(g.id) ?? [] })) });
+  }));
+
+  app.post('/api/admin/groups', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const v = groupInput(req.body);
+    if (!v.ok) return res.status(400).json({ error: v.error });
+    if (await nameTaken(v.name)) return res.status(409).json({ error: `There is already a group called ${v.name}` });
+    const g = { id: randomUUID(), name: v.name, description: v.description, createdBy: req.me!.id, createdAt: Date.now() };
+    await (await getStore()).putGroup(g);
+    await logActivity(req.me!.id, `${req.me!.name} created the group ${g.name}`);
+    res.status(201).json({ group: { ...g, memberIds: [] } });
+  }));
+
+  app.patch('/api/admin/groups/:id', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const store = await getStore();
+    const g = (await store.listGroups()).find((x) => x.id === req.params.id);
+    if (!g) return res.status(404).json({ error: 'Group not found' });
+    const v = groupInput({ name: req.body?.name ?? g.name, description: req.body?.description ?? g.description });
+    if (!v.ok) return res.status(400).json({ error: v.error });
+    if (await nameTaken(v.name, g.id)) return res.status(409).json({ error: `There is already a group called ${v.name}` });
+    await store.putGroup({ ...g, name: v.name, description: v.description });
+    if (v.name !== g.name) await logActivity(req.me!.id, `${req.me!.name} renamed the group ${g.name} to ${v.name}`);
+    res.json({ ok: true });
+  }));
+
+  app.delete('/api/admin/groups/:id', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const store = await getStore();
+    const g = (await store.listGroups()).find((x) => x.id === req.params.id);
+    if (!g) return res.status(404).json({ error: 'Group not found' });
+    await store.deleteGroup(g.id);
+    await logActivity(req.me!.id, `${req.me!.name} deleted the group ${g.name}`);
+    res.json({ ok: true });
+  }));
+
+  app.post('/api/admin/groups/:id/members', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const store = await getStore();
+    const g = (await store.listGroups()).find((x) => x.id === req.params.id);
+    if (!g) return res.status(404).json({ error: 'Group not found' });
+    const ids = req.body?.userIds;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 1000 || !ids.every((x) => typeof x === 'string')) return res.status(400).json({ error: 'Send the people to add as userIds' });
+    const known = new Set((await store.listAll()).map((r) => r.user.id));
+    if (ids.some((x) => !known.has(x))) return res.status(404).json({ error: 'One of these people was not found' });
+    const had = new Set((await store.listGroupMembers({ groupId: g.id })).map((m) => m.userId));
+    const fresh = [...new Set(ids as string[])].filter((x) => !had.has(x));
+    const at = Date.now();
+    await store.addGroupMembers(fresh.map((userId) => ({ groupId: g.id, userId, at })));
+    if (fresh.length) await logActivity(req.me!.id, `${req.me!.name} added ${fresh.length} ${fresh.length === 1 ? 'person' : 'people'} to the group ${g.name}`);
+    res.json({ ok: true, added: fresh.length });
+  }));
+
+  app.delete('/api/admin/groups/:id/members/:userId', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const store = await getStore();
+    const g = (await store.listGroups()).find((x) => x.id === req.params.id);
+    if (!g) return res.status(404).json({ error: 'Group not found' });
+    if (!(await store.removeGroupMember(g.id, req.params.userId))) return res.status(404).json({ error: 'This person is not in the group' });
+    const u = await store.findById(req.params.userId);
+    await logActivity(req.me!.id, `${req.me!.name} took ${u?.name ?? 'someone'} out of the group ${g.name}`);
+    res.json({ ok: true });
   }));
 
   // Admin authoring. The FDE course is built in and cannot be changed here.

@@ -9,10 +9,12 @@ import { useApi } from '../lib/api';
 import { Badge, Button } from '../ui';
 import { Icon } from '../ui/icons';
 import { refreshMenuCourses } from './Courses';
+import { PeoplePicker, type PickPerson } from '../components/PeoplePicker';
+import type { Group } from './Groups';
 
 interface Member { userId: string; name: string; email: string; role: string; disabled: boolean; manager: string | null; by: string | null; at: number; due: string | null; started: boolean; done: boolean }
-interface Person { id: string; name: string; email: string; role: 'admin' | 'manager' | 'learner'; managerId: string | null; disabled: boolean }
-type Kind = 'users' | 'team' | 'all';
+type Person = PickPerson;
+type Kind = 'users' | 'team' | 'group' | 'all';
 
 async function call(method: string, url: string, body?: unknown): Promise<{ error?: string; [k: string]: unknown }> {
   try {
@@ -27,12 +29,13 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
 }) {
   const list = useApi(`/api/admin/courses/${courseId}/members`, (j) => (j.members ?? []) as Member[]);
   const people = useApi('/api/admin/users', (j) => ((j.users ?? []) as Person[]).filter((p) => !p.disabled));
+  const groups = useApi('/api/admin/groups', (j) => (j.groups ?? []) as Group[]);
+  const [groupId, setGroupId] = useState('');
   const today = utcDay(Date.now());
   const [kind, setKind] = useState<Kind>('users');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [managerId, setManagerId] = useState('');
   const [day, setDay] = useState('');
-  const [find, setFind] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
 
@@ -40,11 +43,9 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
   const onList = useMemo(() => new Set(members.map((m) => m.userId)), [members]);
   const everyone = people.state === 'ok' ? people.data : [];
   const managers = everyone.filter((p) => p.role === 'manager');
-  // People to pick from: not on the list yet, best match first.
-  const q = find.trim().toLowerCase();
-  const choices = everyone.filter((p) => !onList.has(p.id) && (!q || `${p.name} ${p.email}`.toLowerCase().includes(q))).slice(0, 50);
-  const reach = kind === 'users' ? picked.size : kind === 'team' ? everyone.filter((p) => p.managerId === managerId).length : everyone.filter((p) => p.role !== 'admin').length;
-  const problem = kind === 'users' && !picked.size ? 'Pick at least one person' : kind === 'team' && !managerId ? 'Pick a manager' : day ? dueProblem(day, today) : null;
+  const groupList = groups.state === 'ok' ? groups.data : [];
+  const reach = kind === 'users' ? picked.size : kind === 'team' ? everyone.filter((p) => p.managerId === managerId).length : kind === 'group' ? (groupList.find((g) => g.id === groupId)?.memberIds.filter((m) => everyone.some((p) => p.id === m)).length ?? 0) : everyone.filter((p) => p.role !== 'admin').length;
+  const problem = kind === 'users' && !picked.size ? 'Pick at least one person' : kind === 'team' && !managerId ? 'Pick a manager' : kind === 'group' && !groupId ? (groupList.length ? 'Pick a group' : 'No groups yet. Create one on the Groups page.') : day ? dueProblem(day, today) : null;
 
   const setAccess = async (a: CourseAccess) => {
     if (a === access) return;
@@ -61,14 +62,14 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
 
   const assign = async () => {
     setBusy(true); setNote(null);
-    const target = kind === 'users' ? { kind, ids: [...picked] } : kind === 'team' ? { kind, managerId } : { kind };
+    const target = kind === 'users' ? { kind, ids: [...picked] } : kind === 'team' ? { kind, managerId } : kind === 'group' ? { kind, groupId } : { kind };
     const r = await call('POST', `/api/admin/courses/${courseId}/members`, { target, due: day || null });
     setBusy(false);
     if (r.error) return setNote({ text: r.error, bad: true });
     const added = Number(r.added ?? 0), already = Number(r.already ?? 0);
     const told = status === 'published' ? ' They were told in their notifications and by email.' : ' They will be told when you publish the course.';
     setNote({ text: `${added ? `Assigned to ${added} ${added === 1 ? 'person' : 'people'}.${told}` : 'Nobody new to add.'}${already ? ` ${already} already on the list${day ? ' got the new due date' : ''}.` : ''}`, bad: false });
-    setPicked(new Set()); setFind(''); list.reload(); refreshMenuCourses();
+    setPicked(new Set()); list.reload(); refreshMenuCourses();
   };
 
   const remove = async (m: Member) => {
@@ -78,7 +79,6 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
     if (!r.error) list.reload();
   };
 
-  const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   return (
     <section className="card stack bld-sec" aria-labelledby="bld-who">
@@ -102,6 +102,7 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
               <select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
                 <option value="users">Chosen people</option>
                 <option value="team">A manager's team</option>
+                <option value="group">A group</option>
                 <option value="all">Every learner and manager</option>
               </select>
             </label>
@@ -113,30 +114,19 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
                 </select>
               </label>
             )}
+            {kind === 'group' && (
+              <label>Group
+                <select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                  <option value="">Pick a group</option>
+                  {groupList.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.memberIds.length})</option>)}
+                </select>
+              </label>
+            )}
             <label>Finish by (optional)
               <input type="date" value={day} min={today} onChange={(e) => setDay(e.target.value)} />
             </label>
           </div>
-          {kind === 'users' && (
-            <div className="asg-pick">
-              <input className="duefind" type="search" placeholder="Search people by name or email" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Search people to assign" />
-              {people.state === 'loading' ? <p className="muted small">Loading people...</p>
-                : choices.length === 0 ? <p className="muted small">{q ? 'Nobody matches this search, or they are already on the list.' : 'Everyone is already on the list.'}</p>
-                : (
-                  <ul className="asg-list" aria-label="People">
-                    {choices.map((p) => (
-                      <li key={p.id}>
-                        <label className={picked.has(p.id) ? 'on' : ''}>
-                          <input type="checkbox" checked={picked.has(p.id)} onChange={() => toggle(p.id)} />
-                          <span className="asg-who"><b>{p.name}</b><span className="small muted">{p.email}</span></span>
-                          {p.role !== 'learner' && <Badge>{p.role === 'admin' ? 'Admin' : 'Manager'}</Badge>}
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-            </div>
-          )}
+          {kind === 'users' && <PeoplePicker people={everyone} exclude={onList} picked={picked} onChange={setPicked} loading={people.state === 'loading'} label="Search people to assign" />}
           <div className="row duebar">
             <Button variant="primary" disabled={busy || !!problem} onClick={() => void assign()}><Icon name="users" size={16} />{busy ? 'Saving...' : 'Assign'}</Button>
             <span className="small muted">{problem ?? `Adds ${reach} ${reach === 1 ? 'person' : 'people'}${day ? `, due ${longDay(day)}` : ''}. People who join later are not added.`}</span>

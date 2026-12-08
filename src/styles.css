@@ -1191,3 +1191,13 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .asg-who b, .asg-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bld-filter button:disabled { opacity: .6; cursor: default; }
 .asg-pick .duefind { max-width: none; width: 100%; }
+
+/* Groups */
+.grp-new { gap: 10px; flex-wrap: wrap; }
+.grp-new .duefind { max-width: none; flex: 1 1 240px; }
+.grp-grid { list-style: none; margin: 0; padding: 0; }
+.grp-card { display: grid; gap: 6px; height: 100%; }
+.grp-card p { margin: 0; }
+.grp-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asg-findrow { gap: 12px; flex-wrap: wrap; }
+.asg-findrow .duefind { flex: 1 1 220px; }
