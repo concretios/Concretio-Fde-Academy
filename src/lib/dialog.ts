@@ -67,16 +67,27 @@ function refocus(opener: HTMLElement, home: Element | null, label: string) {
   main?.focus(noScroll);
 }
 
-/** Give focus back now. The action behind a confirm usually re-renders the page a moment later, so for a few seconds also watch: if the opener is replaced and focus fell to body, run the fallback. */
+const isOff = (el: HTMLElement) => (el as HTMLButtonElement).disabled === true;
+
+/** Give focus back now. The action behind a confirm usually re-renders the page a moment later (the opener is replaced, or stays but is
+ *  disabled while busy, and the browser drops focus to body), so for 4 s (6 s while still busy) also watch. Whenever focus is on body:
+ *  opener attached and enabled -> focus it; attached but disabled -> wait for it to enable; detached -> fallback. If focus is anywhere
+ *  else (the person moved it), stop at once and never steal it. */
 function giveFocusBack(opener: HTMLElement, home: Element | null, label: string) {
   refocus(opener, home, label);
   if (!opener.isConnected || opener === document.body) return;
-  const stop = () => { mo.disconnect(); clearTimeout(timer); };
-  const mo = new MutationObserver(() => {
-    if (opener.isConnected) return;
+  let slowTimer = 0;
+  const stop = () => { mo.disconnect(); clearTimeout(timer); clearTimeout(slowTimer); };
+  const check = () => {
+    const at = document.activeElement;
+    if (at && at !== document.body && at !== opener) return stop();
+    if (at === opener || (opener.isConnected && isOff(opener))) return; // still ours, or wait until it is enabled
+    refocus(opener, home, label);
     stop();
-    if (!document.activeElement || document.activeElement === document.body) refocus(opener, home, label);
-  });
-  const timer = setTimeout(stop, 4000);
-  mo.observe(document.body, { childList: true, subtree: true });
+  };
+  const mo = new MutationObserver(check);
+  const timer = setTimeout(() => {
+    if (opener.isConnected && isOff(opener)) slowTimer = window.setTimeout(stop, 2000); else stop();
+  }, 4000);
+  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
 }

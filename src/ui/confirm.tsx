@@ -29,6 +29,7 @@ export function ask(o: AskOptions): Promise<boolean> {
 }
 
 const SHIELD_MS = 350;
+const stopDefault = (e: { preventDefault: () => void }) => e.preventDefault(); // a click on the shield must not move focus to body
 
 export function ConfirmHost() {
   const p = useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => pending);
@@ -47,7 +48,7 @@ export function ConfirmHost() {
   return (
     <>
       {p && <ConfirmDialog key={p.id} p={p} />}
-      {shield && !p && createPortal(<div aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 280 }} />, document.body)}
+      {shield && !p && createPortal(<div aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 280 }} onMouseDown={stopDefault} onPointerDown={stopDefault} onClick={stopDefault} />, document.body)}
     </>
   );
 }
