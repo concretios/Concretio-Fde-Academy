@@ -36,7 +36,7 @@ export function Progress({ value, tone }: { value: number; tone?: 'ok' }) {
 export function Ring({ value, label }: { value: number; label?: string }) {
   return (
     <div className="ring" style={{ ['--p' as string]: value }} aria-label={`${value}% complete`}>
-      <div><span>{value}%{label && <small className="muted" style={{ display: 'block', fontSize: '.65rem', fontWeight: 500 }}>{label}</small>}</span></div>
+      <div><span>{value}%{label && <small className="muted" style={{ display: 'block', fontSize: '.75rem', fontWeight: 500 }}>{label}</small>}</span></div>
     </div>
   );
 }
