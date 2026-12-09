@@ -15,6 +15,7 @@ import { uploadMedia, type StoredMedia } from '../lib/media';
 import { parseYouTube, YOUTUBE_HELP } from '../../shared/youtube';
 import { YouTubePlayer } from '../components/YouTubePlayer';
 import { refreshMenuCourses, type CourseCard } from './Courses';
+import { SUBMISSION_LABEL, SUBMISSION_LIMITS, type SubmissionRecord, type SubmissionStatus } from '../../shared/submissions';
 
 const STATUS_TONE = { draft: 'warn', published: 'ok', archived: undefined } as const;
 const STATUS_LABEL = { draft: 'Draft', published: 'Published', archived: 'Archived' } as const;
@@ -298,6 +299,8 @@ function CourseEditor({ slug }: { slug: string | null }) {
         </div>
       </section>
 
+      {course && kinds.assignment > 0 && <HandIns courseId={course.id} />}
+
       {course && media.state === 'ok' && <CourseFiles courseId={course.id} enabled={media.data.enabled} missing={media.data.missing} tick={filesTick} />}
 
       <section className="card stack bld-sec" aria-labelledby="bld-quiz">
@@ -523,6 +526,74 @@ function QuestionEditor({ q, i, n, onChange, onMove, onRemove }: {
         ))}
         {q.options.length < LIMITS.options && <div><Button size="sm" variant="ghost" onClick={() => onChange({ options: [...q.options, ''] })}><Icon name="plus" size={15} />Add option</Button></div>}
       </fieldset>
+    </li>
+  );
+}
+
+type HandIn = SubmissionRecord & { lessonTitle: string; name: string; email: string; reviewer: string | null };
+
+/** Assignment hand-ins of this course: waiting ones first, each with accept or ask for changes. */
+function HandIns({ courseId }: { courseId: string }) {
+  const list = useApi(`/api/admin/courses/${courseId}/submissions`, (j) => (j.submissions ?? []) as HandIn[]);
+  const [show, setShow] = useState<'waiting' | 'all'>('waiting');
+  const all = list.state === 'ok' ? list.data : [];
+  const waiting = all.filter((x) => x.status === 'submitted');
+  const rows = (show === 'waiting' ? waiting : all).slice().sort((a, b) => (a.status === 'submitted' ? 0 : 1) - (b.status === 'submitted' ? 0 : 1) || b.submittedAt - a.submittedAt);
+  return (
+    <section className="card stack bld-sec" aria-labelledby="bld-handins">
+      <div className="row">
+        <h2 id="bld-handins" className="grow">Assignment hand-ins <span className="count">{all.length}</span></h2>
+        <div className="bld-filter sm" role="tablist" aria-label="Which hand-ins">
+          <button role="tab" aria-selected={show === 'waiting'} className={show === 'waiting' ? 'on' : ''} onClick={() => setShow('waiting')}>Waiting ({waiting.length})</button>
+          <button role="tab" aria-selected={show === 'all'} className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All</button>
+        </div>
+      </div>
+      {list.state === 'loading' && <p className="muted small">Loading...</p>}
+      {list.state === 'error' && <p className="small warnText">{list.error}</p>}
+      {list.state === 'ok' && rows.length === 0 && <p className="muted small">{show === 'waiting' ? 'Nothing waiting for review.' : 'No hand-ins yet. Learners hand in from the assignment step of the course.'}</p>}
+      <ul className="handins">{rows.map((x) => <HandInRow key={`${x.userId}:${x.lessonId}`} x={x} courseId={courseId} onDone={list.reload} />)}</ul>
+    </section>
+  );
+}
+
+function HandInRow({ x, courseId, onDone }: { x: HandIn; courseId: string; onDone: () => void }) {
+  const [open, setOpen] = useState(x.status === 'submitted');
+  const [feedback, setFeedback] = useState(x.feedback ?? '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const review = async (status: Exclude<SubmissionStatus, 'submitted'>) => {
+    setBusy(true); setErr('');
+    try {
+      const r = await fetch(`/api/admin/courses/${courseId}/submissions/${encodeURIComponent(x.userId)}/${encodeURIComponent(x.lessonId)}`, {
+        method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, feedback }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setErr(j.error || `Could not save (${r.status})`); return; }
+      onDone();
+    } catch { setErr('The server is not reachable. Try again.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <li className={`handin ${x.status}`}>
+      <button type="button" className="handin-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="grow"><b>{x.name}</b> <span className="muted small">{x.lessonTitle}</span></span>
+        <span className="muted small">{new Date(x.submittedAt).toLocaleDateString()}{x.attempts > 1 ? `, attempt ${x.attempts}` : ''}</span>
+        <Badge tone={x.status === 'reviewed' ? 'ok' : x.status === 'redo' ? 'warn' : undefined}>{SUBMISSION_LABEL[x.status]}</Badge>
+      </button>
+      {open && (
+        <div className="stack handin-body">
+          {x.text && <p className="asg-text">{x.text}</p>}
+          {x.link && <a href={x.link} target="_blank" rel="noreferrer">{x.link}</a>}
+          {x.reviewer && x.status !== 'submitted' && <span className="muted small">Reviewed by {x.reviewer}{x.reviewedAt ? ` on ${new Date(x.reviewedAt).toLocaleDateString()}` : ''}.</span>}
+          <label className="stack"><span className="small"><b>Feedback</b> <span className="muted">(needed when asking for changes)</span></span>
+            <textarea className="bld-text" rows={3} value={feedback} maxLength={SUBMISSION_LIMITS.feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="What was good, what to change" /></label>
+          <div className="row">
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => void review('reviewed')}><Icon name="check" size={15} />Accept</Button>
+            <Button size="sm" disabled={busy || !feedback.trim()} title={!feedback.trim() ? 'Write what to change first' : undefined} onClick={() => void review('redo')}>Ask for changes</Button>
+            {err && <span className="small warnText" role="alert">{err}</span>}
+          </div>
+        </div>
+      )}
     </li>
   );
 }

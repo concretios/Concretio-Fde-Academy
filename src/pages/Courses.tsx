@@ -16,6 +16,7 @@ import { Icon } from '../ui/icons';
 import { CourseCertificate, type MyCertificate } from './Certificates';
 import { YouTubePlayer } from '../components/YouTubePlayer';
 import { completion } from '../../shared/certificates';
+import { SUBMISSION_LABEL, SUBMISSION_LIMITS, type SubmissionRecord } from '../../shared/submissions';
 
 export { coursePct };
 export type { CourseCard };
@@ -389,10 +390,72 @@ function QuizView({ c }: { c: Course }) {
   );
 }
 
-/** The task of an assignment step and the learner's answer. Filled in by the assignments step. */
+type MySubmission = SubmissionRecord & { reviewer: string | null };
+
+/** Where the learner hands in an assignment step (a written answer, a link, or both) and sees the review. */
 function AssignmentBox({ c, l }: { c: Course; l: CourseLesson }) {
-  void c; void l;
-  return <div className="card notice">Handing in answers opens soon.</div>;
+  const auth = useAuth();
+  const url = `/api/courses/${encodeURIComponent(c.slug)}/lessons/${encodeURIComponent(l.id)}/submission`;
+  const mine = useApi(url, (j) => (j.submission ?? null) as MySubmission | null);
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const sub = mine.state === 'ok' ? mine.data : null;
+  useEffect(() => { if (sub) { setText(sub.text); setLink(sub.link ?? ''); } }, [sub?.submittedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (auth.status !== 'user') return <div className="card notice">Sign in to hand in this assignment.</div>;
+  if (mine.state === 'loading') return <div className="card muted">Loading your hand-in...</div>;
+  if (mine.state === 'error') return <div className="card notice">{mine.error}</div>;
+  const open = c.status === 'published';
+  const showForm = open && (!sub || editing) && sub?.status !== 'reviewed';
+
+  const send = async () => {
+    setBusy(true); setErr('');
+    try {
+      const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, link }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setErr(j.error || `Could not hand in (${r.status})`); return; }
+      if (j.progress) actions.setCourseProgress(c.id, j.progress, `Handed in: ${l.title}`);
+      setEditing(false); mine.reload();
+    } catch { setErr('The server is not reachable. Your answer is still here; try again.'); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <section className="card stack asg" aria-labelledby={`asg-${l.id}`}>
+      <div className="row"><h2 id={`asg-${l.id}`} className="grow">Your hand-in</h2>{sub && <Badge tone={sub.status === 'reviewed' ? 'ok' : sub.status === 'redo' ? 'warn' : undefined}>{SUBMISSION_LABEL[sub.status]}</Badge>}</div>
+      {sub?.feedback && (
+        <div className={`asg-feedback ${sub.status}`}>
+          <b>{sub.status === 'redo' ? 'What to change' : 'Feedback'}{sub.reviewer ? ` from ${sub.reviewer}` : ''}</b>
+          <p>{sub.feedback}</p>
+        </div>
+      )}
+      {sub && !showForm && (
+        <div className="stack asg-answer">
+          {sub.text && <p className="asg-text">{sub.text}</p>}
+          {sub.link && <a href={sub.link} target="_blank" rel="noreferrer">{sub.link}</a>}
+          <span className="muted small">Handed in {new Date(sub.submittedAt).toLocaleString()}{sub.attempts > 1 ? `, attempt ${sub.attempts}` : ''}.</span>
+          {open && sub.status !== 'reviewed' && <div><Button variant={sub.status === 'redo' ? 'primary' : undefined} onClick={() => setEditing(true)}>{sub.status === 'redo' ? 'Hand in again' : 'Change my answer'}</Button></div>}
+        </div>
+      )}
+      {!open && !sub && <p className="muted">This course is {c.status}, so hand-ins are closed.</p>}
+      {showForm && (
+        <div className="stack">
+          <label className="stack"><span className="small"><b>Your answer</b></span>
+            <textarea className="bld-text" rows={7} value={text} maxLength={SUBMISSION_LIMITS.text} onChange={(e) => setText(e.target.value)} placeholder="Write your answer here" /></label>
+          <label className="stack"><span className="small"><b>Link</b> <span className="muted">(optional) a document, repository or recording</span></span>
+            <input className="input" type="url" inputMode="url" value={link} maxLength={SUBMISSION_LIMITS.link} onChange={(e) => setLink(e.target.value)} placeholder="https://..." /></label>
+          <div className="row">
+            <Button variant="primary" disabled={busy || (!text.trim() && !link.trim())} onClick={() => void send()}>{busy ? 'Handing in...' : sub ? 'Hand in again' : 'Hand in'}</Button>
+            {editing && <Button variant="ghost" onClick={() => { setEditing(false); setErr(''); }}>Cancel</Button>}
+            <span className="muted small">An admin reviews it and you get a notification.</span>
+            {err && <span className="warnText" role="alert">{err}</span>}
+          </div>
+        </div>
+      )}
+    </section>
+  );
 }
 
 /* ---------------- Profile ---------------- */

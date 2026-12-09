@@ -8,7 +8,10 @@
 // - Each Zoho lesson becomes one lesson; a lesson inside a chapter is titled "Chapter: Lesson". YouTube videos stay in
 //   place in the text. Zoho uploaded videos, pictures and documents are copied to storage (AWS_* and MEDIA_BUCKET in
 //   .env) when their file is in .data/zoho/files/<attachment id>.<ext>; until then they are listed as missing.
-// - Zoho quizzes are listed as skipped: their questions are not in the download.
+// - A Zoho quiz becomes a quiz step with its questions, when the download has them (they come with an attempt).
+//   Right answers are known only from a graded attempt; a quiz without them comes in as a draft step whose right
+//   answers an admin ticks in the course builder before publishing. Quizzes with no questions are listed as skipped.
+// - A Zoho lesson named "Assignment ..." becomes an assignment step: learners hand in work and an admin reviews it.
 // - Running it again updates the same courses (ids zoho-<Zoho id>). A course that is no longer a draft is left alone
 //   unless --force is given, so edits made in the academy after publishing are not overwritten.
 // --dry: read and convert everything, print the report, write nothing.
@@ -23,16 +26,18 @@ const fs = await import('node:fs');
 const path = await import('node:path');
 const { htmlToLesson, decode } = await import('./zoho-html.js');
 const { parseYouTube, youTubeLink } = await import('../shared/youtube.js');
-const { LIMITS, slugify } = await import('../shared/courses.js');
+const { LIMITS, rightOf, slugify } = await import('../shared/courses.js');
 const { MEDIA_TYPES, mediaMarkup, safeFileName } = await import('../shared/media.js');
 type Course = import('../shared/courses.js').Course;
 type CourseLesson = import('../shared/courses.js').CourseLesson;
+type CourseQuestion = import('../shared/courses.js').CourseQuestion;
 type MediaRecord = import('../shared/media.js').MediaRecord;
 
 const RAW = path.join(process.cwd(), '.data', 'zoho', 'raw');
 const FILES = path.join(process.cwd(), '.data', 'zoho', 'files');
 if (!fs.existsSync(RAW)) { console.error('Nothing to import: run npm run zoho:download first.'); process.exit(1); }
 
+type Attempt = { questions?: { question?: { id?: string; title?: string; type?: string; answers?: { content?: string; order?: string }[] }; answers?: { type?: string; content?: string }[] }[] };
 type Z = Record<string, unknown> & { id: string; url: string; name: string; type: string; lessons?: Z[]; description?: string; lessonMeta?: Record<string, string> };
 type Item = Record<string, unknown> & { type: string; content?: string; url?: string; VIDEO_TYPE?: string; VIDEO_ID?: string; ATTACHMENT_ID?: string; FILE_NAME?: string; FILE_TYPE?: string; FILE_SIZE?: number; EXTENSION?: string };
 
@@ -41,9 +46,36 @@ interface Wanted { courseId: string; zid: string; name: string; type: string; si
 
 const plainText = (html: string) => decode(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 3).trimEnd()}...` : s);
+// Builds quiz questions from the attempts saved with a Zoho quiz. Every attempt holds the questions and their options;
+// a graded attempt also marks the right options (RIGHT_CHOICE), so right answers are collected across attempts.
+const quizOf = (meta: Record<string, unknown> | undefined) => {
+  const atts = (Array.isArray(meta?.allAttemptsQuestions) ? meta!.allAttemptsQuestions : []) as Attempt[];
+  const byId = new Map<string, CourseQuestion>();
+  const opt = (html: string | undefined) => cut(plainText(html ?? '') || '(a picture in Zoho)', LIMITS.option);
+  for (const a of atts) for (const it of a.questions ?? []) {
+    const q = it.question;
+    if (!q?.id) continue;
+    const options = [...(q.answers ?? [])].sort((x, y) => Number(x.order ?? 0) - Number(y.order ?? 0)).map((x) => opt(x.content)).slice(0, LIMITS.options);
+    if (options.length < 2) continue;
+    const multi = q.type === 'MULTIPLE_RESPONSE';
+    const right = (it.answers ?? []).filter((x) => x.type === 'RIGHT_CHOICE').map((x) => options.indexOf(opt(x.content))).filter((x) => x >= 0);
+    const old = byId.get(q.id);
+    if (old && (old.multi ? old.answers?.length : old.answer >= 0)) continue; // already has its right answers
+    const picks = [...new Set(right)].sort((x, y) => x - y);
+    byId.set(q.id, multi
+      ? { id: `q${q.id.slice(-12)}`, q: cut(plainText(q.title ?? ''), LIMITS.question), options, answer: picks[0] ?? -1, multi: true, answers: picks }
+      : { id: `q${q.id.slice(-12)}`, q: cut(plainText(q.title ?? ''), LIMITS.question), options, answer: picks[0] ?? -1 });
+  }
+  const questions = [...byId.values()].filter((q) => q.q).slice(0, LIMITS.questions);
+  const need = Number(meta?.passingScore);
+  const passMark = questions.length && Number.isFinite(need) && need > 0 ? Math.min(100, Math.round((need / questions.length) * 100)) : 70;
+  return { questions, passMark, unmarked: questions.filter((q) => rightOf(q).length === 0).length };
+};
+// "Assignment 1", "Assignment - 2", "Data Management - Assignment - 2", "Assignment: SOQL..." but not the Salesforce topic "Assignment Rules".
+const isAssignment = (name: string) => /^assignment\b(?!\s+rules)/i.test(name.trim()) || /-\s*assignment\b/i.test(name);
 const label = (s: string) => s.replace(/[[\]\n]/g, ' ').replace(/\.[a-z0-9]{2,5}$/i, '').trim();
 
-const report: { course: string; lessons: number; videos: number; files: number; quizzes: string[]; empty: string[]; images: number }[] = [];
+const report: { course: string; lessons: number; videos: number; files: number; quizzes: string[]; empty: string[]; images: number; quizSteps: number; unmarked: string[]; assignments: number }[] = [];
 const built: { course: Course; files: Wanted[]; banner: string | null }[] = [];
 
 for (const dir of fs.readdirSync(RAW).sort()) {
@@ -53,7 +85,7 @@ for (const dir of fs.readdirSync(RAW).sort()) {
   const courseId = `zoho-${z.id}`;
   const lessons: CourseLesson[] = [];
   const files: Wanted[] = [];
-  const r = { course: z.name, lessons: 0, videos: 0, files: 0, quizzes: [] as string[], empty: [] as string[], images: 0 };
+  const r = { course: z.name, lessons: 0, videos: 0, files: 0, quizzes: [] as string[], empty: [] as string[], images: 0, quizSteps: 0, unmarked: [] as string[], assignments: 0 };
 
   const leaves: { l: Z; chapter: string | null }[] = [];
   const walk = (ns: Z[] = [], chapter: string | null) => { for (const n of ns) { if (n.type === 'CHAPTER') walk(n.lessons, n.name.trim()); else leaves.push({ l: n, chapter }); } };
@@ -61,8 +93,16 @@ for (const dir of fs.readdirSync(RAW).sort()) {
 
   for (const { l: outline, chapter } of leaves) {
     const title = cut(chapter && chapter.toLowerCase() !== outline.name.trim().toLowerCase() ? `${chapter}: ${outline.name.trim()}` : outline.name.trim(), LIMITS.lessonTitle);
-    if (outline.type === 'QUIZ' || outline.type === 'ASSIGNMENT') { r.quizzes.push(title); continue; }
     const saved = path.join(RAW, dir, 'lessons', `${outline.id}.json`);
+    if (outline.type === 'QUIZ') {
+      const qz = fs.existsSync(saved) ? quizOf((JSON.parse(fs.readFileSync(saved, 'utf8')) as Z).lessonMeta) : null;
+      if (!qz?.questions.length) { r.quizzes.push(title); continue; }
+      lessons.push({ id: `z${outline.id}`, title, body: '', kind: 'quiz', questions: qz.questions, passMark: qz.passMark });
+      r.quizSteps++;
+      if (qz.unmarked) r.unmarked.push(`${title} (${qz.unmarked} of ${qz.questions.length} without a right answer)`);
+      continue;
+    }
+    if (outline.type === 'ASSIGNMENT' && !fs.existsSync(saved)) { lessons.push({ id: `z${outline.id}`, title, body: 'Hand in your work for this assignment.', kind: 'assignment' }); r.assignments++; continue; }
     if (!fs.existsSync(saved)) { r.empty.push(`${title} (not downloaded)`); continue; }
     const l = JSON.parse(fs.readFileSync(saved, 'utf8')) as Z;
     const parts: string[] = [];
@@ -92,6 +132,11 @@ for (const dir of fs.readdirSync(RAW).sort()) {
     }
     let body = parts.filter((p) => p.trim()).join('\n\n');
     if (body.length > LIMITS.lessonBody) body = `${body.slice(0, LIMITS.lessonBody - 60)}\n\n(The rest of this lesson was too long to bring over.)`;
+    if (outline.type === 'ASSIGNMENT' || isAssignment(outline.name)) {
+      lessons.push({ id: `z${outline.id}`, title, body: body.trim() || 'Hand in your work for this assignment.', kind: 'assignment' });
+      r.assignments++;
+      continue;
+    }
     if (!body.trim()) r.empty.push(title);
     lessons.push({ id: `z${outline.id}`, title, body });
   }
@@ -182,9 +227,11 @@ if (!dry) {
   }
 }
 
-console.log('\n| Course | Lessons | YouTube | Zoho files | Quizzes skipped | Empty |');
-console.log('|---|---|---|---|---|---|');
-for (const r of report) console.log(`| ${r.course} | ${r.lessons} | ${r.videos} | ${r.files} | ${r.quizzes.length} | ${r.empty.length} |`);
+console.log('\n| Course | Steps | Quizzes | Assignments | YouTube | Zoho files | Quizzes skipped (no questions) | Empty |');
+console.log('|---|---|---|---|---|---|---|---|');
+for (const r of report) console.log(`| ${r.course} | ${r.lessons} | ${r.quizSteps} | ${r.assignments} | ${r.videos} | ${r.files} | ${r.quizzes.length} | ${r.empty.length} |`);
+const unmarked = report.flatMap((r) => r.unmarked.map((e) => `${r.course} / ${e}`));
+if (unmarked.length) { console.log('\nQuizzes that need right answers ticked in the course builder before publishing:'); for (const e of unmarked) console.log(`  ${e}`); }
 const empty = report.flatMap((r) => r.empty.map((e) => `${r.course} / ${e}`));
 if (empty.length) { console.log('\nLessons with no content:'); for (const e of empty) console.log(`  ${e}`); }
 const pics = report.reduce((n, r) => n + r.images, 0);

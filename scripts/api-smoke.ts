@@ -351,8 +351,12 @@ try {
       quiz: [], passMark: 70,
     },
   };
-  const noRight = { ...chap, body: { ...chap.body, lessons: [chap.body.lessons[0], { ...chap.body.lessons[1], questions: [{ id: 'm', q: 'Pick', options: ['a', 'b'], answer: -1, multi: true, answers: [] }] }] } };
-  check('a select-all question needs at least one right answer', (await boss.call('POST', '/api/admin/courses', noRight)).s === 400);
+  const noRight = { ...chap, title: 'Unmarked quiz', body: { ...chap.body, lessons: [chap.body.lessons[0], { ...chap.body.lessons[1], questions: [{ id: 'm', q: 'Pick', options: ['a', 'b'], answer: -1, multi: true, answers: [] }] }] } };
+  const unmarked = (await boss.call('POST', '/api/admin/courses', noRight)).j?.course;
+  check('a chapter quiz can be saved as a draft before its right answers are set', unmarked?.status === 'draft' && unmarked?.body?.lessons?.[1]?.questions?.[0]?.answers?.length === 0, JSON.stringify(unmarked?.body?.lessons?.[1]));
+  const unpub = await boss.call('PATCH', `/api/admin/courses/${unmarked?.id}/status`, { status: 'published' });
+  check('a chapter quiz without right answers cannot be published', unpub.s === 400 && /has no right answer yet/.test(unpub.j?.error ?? ''), JSON.stringify(unpub.j));
+  await boss.call('DELETE', `/api/admin/courses/${unmarked?.id}`, { confirm: 'Unmarked quiz' });
   const cq = (await boss.call('POST', '/api/admin/courses', chap)).j?.course;
   const steps = cq?.body?.lessons ?? [];
   check('a course keeps quiz and assignment steps in order', steps.map((l: { kind?: string }) => l.kind ?? 'lesson').join() === 'lesson,quiz,assignment' && steps[1]?.passMark === 100 && steps[1]?.questions?.[0]?.answers?.join() === '0,2', JSON.stringify(steps.map((l: { kind?: string }) => l.kind)));
@@ -373,6 +377,28 @@ try {
   const forgedQ = { ...pwp, courses: { ...pwp.courses, [cq?.id]: { ...pwp.courses[cq?.id], quizzes: { cq: { best: 0, total: 2, passed: false, at: 1, attempts: 9 }, task: { best: 9, total: 9, passed: true, at: 1, attempts: 1 } } } } };
   const keptQ = (await pw.call('PUT', '/api/progress', { data: forgedQ })).j?.data?.courses?.[cq?.id]?.quizzes;
   check('a browser cannot change chapter quiz results', keptQ?.cq?.passed === true && keptQ?.cq?.attempts === 3 && !keptQ?.task, JSON.stringify(keptQ));
+  // Assignment hand-ins and their review.
+  const subUrl = (lesson = 'task') => `/api/courses/chapter-quizzes/lessons/${lesson}/submission`;
+  check('no hand-in yet', (await pw.call('GET', subUrl())).j?.submission === null);
+  check('only assignment steps take a hand-in', (await pw.call('POST', subUrl('read'), { text: 'x' })).s === 404);
+  check('a hand-in needs an answer or a link', (await pw.call('POST', subUrl(), { text: '  ', link: '' })).s === 400);
+  check('a hand-in link must be a web link', (await pw.call('POST', subUrl(), { link: 'javascript:alert(1)' })).s === 400);
+  const handed = await pw.call('POST', subUrl(), { text: 'My five lines.', link: 'https://example.com/doc' });
+  check('a learner hands in and the step counts as done', handed.j?.submission?.status === 'submitted' && handed.j?.submission?.attempts === 1 && !!handed.j?.progress?.lessons?.task, JSON.stringify(handed.j));
+  await settle();
+  const listed = (await boss.call('GET', `/api/admin/courses/${cq?.id}/submissions`)).j?.submissions ?? [];
+  check('the admin sees the hand-in with the learner and step names', listed.length === 1 && listed[0]?.lessonTitle === 'Write a summary' && listed[0]?.text === 'My five lines.' && !!listed[0]?.name, JSON.stringify(listed));
+  check('a learner cannot list hand-ins', (await pw.call('GET', `/api/admin/courses/${cq?.id}/submissions`)).s === 403);
+  const pwId = listed[0]?.userId;
+  const revUrl = `/api/admin/courses/${cq?.id}/submissions/${pwId}/task`;
+  check('asking for changes needs feedback', (await boss.call('PUT', revUrl, { status: 'redo', feedback: '' })).s === 400);
+  check('asking for changes is saved', (await boss.call('PUT', revUrl, { status: 'redo', feedback: 'Add an example.' })).j?.submission?.status === 'redo');
+  const mineNow = (await pw.call('GET', subUrl())).j?.submission;
+  check('the learner sees what to change and who asked', mineNow?.status === 'redo' && mineNow?.feedback === 'Add an example.' && !!mineNow?.reviewer, JSON.stringify(mineNow));
+  const handed2 = await pw.call('POST', subUrl(), { text: 'My five lines, with an example.' });
+  check('handing in again asks for a new review', handed2.j?.submission?.status === 'submitted' && handed2.j?.submission?.attempts === 2 && handed2.j?.submission?.link === null);
+  check('accepting is saved', (await boss.call('PUT', revUrl, { status: 'reviewed', feedback: 'Good.' })).j?.submission?.status === 'reviewed');
+  check('an accepted hand-in cannot be changed', (await pw.call('POST', subUrl(), { text: 'changed' })).s === 409);
 
   // ---- IN3-T557: certificates with a public verify page ----
   const claim = (c: Client, slug = 'expense-policy') => c.call('POST', `/api/courses/${slug}/certificate`, {});

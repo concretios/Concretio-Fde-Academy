@@ -111,7 +111,9 @@ export function validateCourseInput(input: unknown, makeId: () => string): Resul
     return id;
   };
   /** Reads one list of questions; where says which quiz, for the messages. */
-  const readQuestions = (raw: unknown[], where: string): { ok: true; list: CourseQuestion[] } | { ok: false; error: string } => {
+  // needRight: the final quiz needs its right answers on every save. A quiz among the lessons may be saved without them
+  // (an imported quiz whose answers are not known yet); publishProblem refuses to publish it until they are set.
+  const readQuestions = (raw: unknown[], where: string, needRight = true): { ok: true; list: CourseQuestion[] } | { ok: false; error: string } => {
     if (raw.length > LIMITS.questions) return { ok: false, error: `${where} can have at most ${LIMITS.questions} questions` };
     const list: CourseQuestion[] = [];
     const pre = where === 'The quiz' ? '' : `${where}, `;
@@ -124,11 +126,12 @@ export function validateCourseInput(input: unknown, makeId: () => string): Resul
       if (options.length < 2 || options.length > LIMITS.options || options.some((op) => !op || op.length > LIMITS.option)) return { ok: false, error: `${n} needs 2 to ${LIMITS.options} filled in options` };
       if (o.multi === true) {
         const picks = Array.isArray(o.answers) ? [...new Set(o.answers)].filter((x): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) < options.length).sort((a, b) => a - b) : [];
-        if (!picks.length) return { ok: false, error: `${n} needs at least one right answer` };
-        list.push({ id: idOf(o.id), q: text, options, answer: picks[0]!, multi: true, answers: picks });
+        if (!picks.length && needRight) return { ok: false, error: `${n} needs at least one right answer` };
+        list.push({ id: idOf(o.id), q: text, options, answer: picks[0] ?? -1, multi: true, answers: picks });
       } else {
-        if (!Number.isInteger(o.answer) || (o.answer as number) < 0 || (o.answer as number) >= options.length) return { ok: false, error: `${n} needs one correct answer` };
-        list.push({ id: idOf(o.id), q: text, options, answer: o.answer as number });
+        const fits = Number.isInteger(o.answer) && (o.answer as number) >= 0 && (o.answer as number) < options.length;
+        if (!fits && needRight) return { ok: false, error: `${n} needs one correct answer` };
+        list.push({ id: idOf(o.id), q: text, options, answer: fits ? o.answer as number : -1 });
       }
     }
     return { ok: true, list };
@@ -150,7 +153,7 @@ export function validateCourseInput(input: unknown, makeId: () => string): Resul
     }
     const kind = o.kind === 'quiz' || o.kind === 'assignment' ? o.kind : 'lesson';
     if (kind === 'quiz') {
-      const qs = readQuestions(Array.isArray(o.questions) ? o.questions : [], `Quiz "${t}"`);
+      const qs = readQuestions(Array.isArray(o.questions) ? o.questions : [], `Quiz "${t}"`, false);
       if (!qs.ok) return qs;
       const pm = readPassMark(o.passMark);
       if (pm === null) return { ok: false, error: `Quiz "${t}": the pass mark must be a percentage from 0 to 100` };

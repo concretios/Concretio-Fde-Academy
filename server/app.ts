@@ -11,6 +11,7 @@ import { finalTitle, gradeFinal, nextFinal } from '../shared/fdeFinal.js';
 import { dueProblem, longDay, stageOf, type DueRecord, type Stage } from '../shared/due.js';
 import { final as fdeFinal } from '../src/content/final.js';
 import { MEDIA_MAX, MEDIA_TYPES, mediaIdsIn, mediaProblem, safeFileName, type MediaRecord } from '../shared/media.js';
+import { readReview, readSubmission } from '../shared/submissions.js';
 import { mediaSettings, s3Storage, type MediaStorage } from './media.js';
 import { defaultMailer, emailConfigured, layout, type Mailer } from './email.js';
 import { googleConfigured, newPkce, randomToken, realGoogle, type GoogleClient } from './google.js';
@@ -700,6 +701,71 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.post('/api/courses/:slug/quiz', requireUser, wrap((req, res) => gradeQuiz(req, res, null)));
   app.post('/api/courses/:slug/lessons/:lessonId/quiz', requireUser, wrap((req, res) => gradeQuiz(req, res, req.params.lessonId!)));
 
+  // Assignment steps: the learner hands in a written answer or a link; an admin reviews it.
+  const assignmentStep = async (req: AuthedRequest) => {
+    const store = await getStore();
+    const c = await store.getCourseBySlug(req.params.slug!);
+    if (!c || c.status === 'draft' || !c.body || !mayOpen(c, await isAdmin(req), await assignedTo(req.userId!))) return null;
+    const step = c.body.lessons.find((l) => l.id === req.params.lessonId && kindOf(l) === 'assignment');
+    return step ? { store, c, step } : null;
+  };
+  app.get('/api/courses/:slug/lessons/:lessonId/submission', requireUser, wrap(async (req, res) => {
+    const at = await assignmentStep(req);
+    if (!at) return res.status(404).json({ error: 'Assignment not found' });
+    const mine = await at.store.getSubmission(req.userId!, at.c.id, at.step.id);
+    const by = mine?.reviewedBy ? await at.store.findById(mine.reviewedBy) : null;
+    res.json({ submission: mine ? { ...mine, reviewer: by?.name ?? null } : null });
+  }));
+  app.post('/api/courses/:slug/lessons/:lessonId/submission', requireUser, wrap(async (req, res) => {
+    const at = await assignmentStep(req);
+    if (!at) return res.status(404).json({ error: 'Assignment not found' });
+    if (at.c.status !== 'published') return res.status(400).json({ error: `This course is ${at.c.status}, so hand-ins are closed.` });
+    if (limited(`submit:${req.userId}`, 20, 60_000)) return res.status(429).json({ error: 'Too many hand-ins. Wait a minute and try again.' });
+    const r = readSubmission(req.body);
+    if (!r.ok) return res.status(400).json({ error: r.error });
+    const { store, c, step } = at;
+    const old = await store.getSubmission(req.userId!, c.id, step.id);
+    if (old?.status === 'reviewed') return res.status(409).json({ error: 'This hand-in is already reviewed and accepted.' });
+    const now = Date.now();
+    const sub = { userId: req.userId!, courseId: c.id, lessonId: step.id, text: r.text, link: r.link, status: 'submitted' as const,
+      feedback: old?.feedback ?? null, reviewedBy: old?.reviewedBy ?? null, submittedAt: now, reviewedAt: old?.reviewedAt ?? null, attempts: (old?.attempts ?? 0) + 1 };
+    await store.putSubmission(sub);
+    // Handing in counts the step as done; a review that asks for changes does not undo it.
+    const rec = await store.getProgress(req.userId!);
+    const data = rec?.data ?? sanitize(null);
+    const prev = data.courses[c.id] ?? { lessons: {}, quiz: null };
+    if (!prev.lessons[step.id]) { data.courses[c.id] = { ...prev, lessons: { ...prev.lessons, [step.id]: now } }; await store.saveProgress(req.userId!, data); }
+    const me = await store.findById(req.userId!);
+    await notifyAdmins(`${me?.name ?? 'A learner'} handed in "${step.title}" in ${c.title}${old ? ' again' : ''}.`, `#/build/${c.slug}`, req.userId!);
+    res.json({ submission: { ...sub, reviewer: null }, progress: data.courses[c.id] ?? prev });
+  }));
+  app.get('/api/admin/courses/:id/submissions', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const store = await getStore();
+    const c = await store.getCourse(req.params.id!);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    const titles = new Map((c.body?.lessons ?? []).map((l) => [l.id, l.title]));
+    const people = new Map((await store.listAll()).map((r) => [r.user.id, r.user]));
+    res.json({ submissions: (await store.listSubmissions({ courseId: c.id })).map((x) => ({
+      ...x, lessonTitle: titles.get(x.lessonId) ?? '(step removed)', name: people.get(x.userId)?.name ?? 'Unknown', email: people.get(x.userId)?.email ?? '',
+      reviewer: x.reviewedBy ? people.get(x.reviewedBy)?.name ?? null : null,
+    })) });
+  }));
+  app.put('/api/admin/courses/:id/submissions/:userId/:lessonId', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const store = await getStore();
+    const c = await store.getCourse(req.params.id!);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    const old = await store.getSubmission(req.params.userId!, c.id, req.params.lessonId!);
+    if (!old) return res.status(404).json({ error: 'Hand-in not found' });
+    const r = readReview(req.body);
+    if (!r.ok) return res.status(400).json({ error: r.error });
+    const next = { ...old, status: r.status, feedback: r.feedback, reviewedBy: req.userId!, reviewedAt: Date.now() };
+    await store.putSubmission(next);
+    const title = c.body?.lessons.find((l) => l.id === old.lessonId)?.title ?? 'your assignment';
+    await notify([{ userId: old.userId, text: r.status === 'reviewed' ? `${req.me!.name} reviewed "${title}" in ${c.title}.` : `${req.me!.name} asked for changes to "${title}" in ${c.title}.`, link: `#/courses/${c.slug}/lesson/${old.lessonId}` }]);
+    await logActivity(req.userId!, `Reviewed a hand-in for "${title}" in ${c.title}: ${r.status === 'reviewed' ? 'accepted' : 'needs work'}.`);
+    res.json({ submission: { ...next, reviewer: req.me!.name } });
+  }));
+
   // The FDE Program final exam, marked here so a pass (and the certificate it earns) cannot be forged in the browser.
   app.post('/api/fde/final', requireUser, wrap(async (req, res) => {
     if (limited(`final:${req.userId}`, 20, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
@@ -1185,7 +1251,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const v = validateCourseInput(req.body, shortId);
     if (!v.ok) return res.status(400).json({ error: v.error });
     const next: Course = { ...c, ...v.value, updatedAt: Date.now() };
-    if (next.status === 'published') { const p = publishProblem(next); if (p) return res.status(400).json({ error: `${p}. A published course must keep at least one lesson.` }); }
+    if (next.status === 'published') { const p = publishProblem(next); if (p) return res.status(400).json({ error: next.body?.lessons.length ? `${p}. Fix it before saving a published course.` : `${p}. A published course must keep at least one lesson.` }); }
     await store.putCourse(next);
     await logActivity(req.me!.id, `${req.me!.name} edited the course ${next.title}`);
     res.json({ course: next });

@@ -1054,6 +1054,18 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .bld-pass .input { width: 76px; }
 .bld-n.k-quiz, .bld-n.k-assignment { border-radius: 8px; }
 .bld-multi { gap: 8px; margin: 2px 0 6px; color: var(--muted); }
+.asg-feedback { border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 8px; padding: 10px 14px; }
+.asg-feedback.redo { border-color: var(--warn); background: var(--warn-soft); }
+.asg-feedback.reviewed { border-color: var(--ok); background: var(--ok-soft); }
+.asg-feedback p { margin: 4px 0 0; white-space: pre-wrap; }
+.asg-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; background: var(--surface2); border-radius: 8px; padding: 10px 14px; }
+.asg-answer a, .handin-body a { overflow-wrap: anywhere; }
+.handins { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.handin { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.handin.submitted { border-color: var(--accent); }
+.handin-head { width: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; text-align: left; background: none; border: 0; padding: 10px 14px; color: inherit; cursor: pointer; }
+.handin-head:hover { background: var(--surface2); }
+.handin-body { padding: 0 14px 14px; }
 .rich-code { background: var(--surface2); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; overflow-x: auto; font-size: .85rem; line-height: 1.5; }
 .rich-code code { background: none; padding: 0; white-space: pre; }
 @media (max-width: 600px) {
