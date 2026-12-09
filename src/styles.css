@@ -41,8 +41,8 @@
   --side-active-bg: rgba(242, 183, 48, .13); --side-active-text: #f3c35a;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: auto; scrollbar-gutter: stable; }
-html.scroll-lock { overflow: hidden; } /* an overlay is open: the page behind stays put. The gutter above keeps the width the same. */
+html { scroll-behavior: auto; }
+html.scroll-lock { overflow: hidden; padding-right: var(--sbw, 0px); } /* an overlay is open: the page behind stays put. --sbw (set in dialog.ts) replaces the scrollbar width. */
 html.scroll-lock .notif-desk { visibility: hidden; } /* the bell would sit on top of the drawer header */
 html, body { max-width: 100%; overflow-x: clip; } /* clip, not hidden: hidden breaks the sticky sidebar */
 body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14.5px; line-height: 1.65; -webkit-font-smoothing: antialiased; transition: background-color var(--mid) ease, color var(--mid) ease; }
@@ -310,10 +310,11 @@ textarea { min-height: 70px; resize: vertical; }
 kbd { font-family: var(--mono); font-size: .75rem; background: var(--surface2); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; color: var(--muted); }
 /* search palette */
 .palette { position: fixed; top: 12vh; left: 50%; transform: translateX(-50%); width: min(640px, calc(100vw - 24px)); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.35); overflow: hidden; }
-.palette > input { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 14px 16px; font-size: 1rem; }
-.palette > input:focus { outline: none; }
+.palette .phead { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-bottom: 1px solid var(--border); }
+.palette .phead input { flex: 1; min-width: 0; border: 0; border-radius: 0; padding: 14px 16px; font-size: 1rem; }
+.palette .phead input:focus { outline: none; }
 .palette .results { max-height: min(55vh, 460px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
-.palette.help { padding: 20px; }
+.palette.help { padding: 20px; max-height: calc(100dvh - 12vh - 12px); overflow-y: auto; overscroll-behavior: contain; }
 .palette .grp { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 6px 10px; }
 .palette .empty { padding: 18px; color: var(--muted); }
 .palette .res { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 9px; }
@@ -534,7 +535,7 @@ th { font-weight: 600; }
 .treecard { position: relative; width: 100%; max-width: 520px; max-height: calc(100vh - 28px); overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 22px 24px 20px; box-shadow: 0 24px 80px rgba(0,0,0,.5); will-change: transform, opacity; }
 .treehead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .treehead h2 { margin: 2px 0 6px; font-size: 1.5rem; }
-.treex { font-size: 1.5rem; line-height: 1; width: 34px; height: 34px; color: var(--muted); }
+.treex { color: var(--muted); }
 .treestat { display: grid; gap: 6px; margin: 6px 0 10px; text-align: center; }
 .treestat b { font-size: 1.05rem; }
 .treestat span { display: block; color: var(--muted); font-size: .86rem; }

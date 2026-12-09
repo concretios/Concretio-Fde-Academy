@@ -52,11 +52,14 @@ export function SearchPalette() {
 
   return (
     <Modal open onClose={() => setSearchOpen(false)} label="Search the academy" kind="dialog" className="palette" onKeyDown={onKey}>
-      <input
-        ref={inputRef} type="text" value={q} onChange={(e) => setQ(e.target.value)}
-        placeholder="Search courses, lessons, concepts, exercises..." aria-label="Search"
-        role="combobox" aria-expanded aria-controls="search-results" aria-activedescendant={results[i] ? 'sr-' + results[i].id : undefined}
-      />
+      <div className="phead">
+        <input
+          ref={inputRef} type="text" value={q} onChange={(e) => setQ(e.target.value)}
+          placeholder="Search courses, lessons, concepts, exercises..." aria-label="Search"
+          role="combobox" aria-expanded aria-controls="search-results" aria-activedescendant={results[i] ? 'sr-' + results[i].id : undefined}
+        />
+        <CloseButton onClick={() => setSearchOpen(false)} />
+      </div>
       <div className="results" id="search-results" role="listbox" ref={listRef}>
         {results.length === 0 && <div className="empty">No matches for "{q}". Try a command like "compact" or a topic like "hooks".</div>}
         {!q.trim() && <div className="grp">Jump to</div>}

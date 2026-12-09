@@ -6,8 +6,12 @@ let locks = 0;
 export function useScrollLock(active: boolean) {
   useEffect(() => {
     if (!active) return;
-    if (locks++ === 0) document.documentElement.classList.add('scroll-lock');
-    return () => { if (--locks === 0) document.documentElement.classList.remove('scroll-lock'); };
+    const root = document.documentElement;
+    if (locks++ === 0) {
+      root.style.setProperty('--sbw', `${window.innerWidth - root.clientWidth}px`); // measured before overflow turns hidden, so the page does not shift
+      root.classList.add('scroll-lock');
+    }
+    return () => { if (--locks === 0) { root.classList.remove('scroll-lock'); root.style.removeProperty('--sbw'); } };
   }, [active]);
 }
 
@@ -26,7 +30,8 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     const items = () => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
     if (!root.hasAttribute('tabindex')) root.tabIndex = -1; // so the panel itself can hold focus when it has no control
     layers.push(ref);
-    (initial?.current ?? items()[0] ?? root).focus({ preventScroll: true });
+    // Next frame, so the keypress that opened this cannot land on a control inside it (Enter on a row would click Close).
+    const raf = requestAnimationFrame(() => (initial?.current ?? items()[0] ?? root).focus({ preventScroll: true }));
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab' || !isTopLayer(ref)) return;
       const list = items();
@@ -39,6 +44,7 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     };
     document.addEventListener('keydown', onKey);
     return () => {
+      cancelAnimationFrame(raf);
       document.removeEventListener('keydown', onKey);
       layers.splice(layers.indexOf(ref), 1);
       if (opener?.isConnected) opener.focus({ preventScroll: true });

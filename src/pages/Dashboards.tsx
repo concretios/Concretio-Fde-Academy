@@ -185,7 +185,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
             <tbody>
               {rows.length === 0 && <tr><td colSpan={courses.length + 2} className="muted">No people match "{q.trim()}".</td></tr>}
               {rows.map((p) => (
-                <tr key={p.id} onClick={() => setSel(p.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setSel(p.id); }}>
+                <tr key={p.id} onClick={() => setSel(p.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(p.id); } }}>
                   <td><span className="pwho"><Avatar name={p.name} /><span><b>{p.name}</b><small className={`st-${p.state}`}>{STATE_LABEL[p.state]}</small></span></span></td>
                   {courses.map((c) => {
                     const s = p.course[c.id]!;
@@ -351,7 +351,7 @@ export function AdminHome() {
               <thead><tr><th>Team</th><th>People</th><th>Active this week</th><th>Average progress</th><th>Need attention</th></tr></thead>
               <tbody>
                 {teamStats.map((t) => (
-                  <tr key={t.id} onClick={() => { window.location.hash = href('team', t.id); }} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') window.location.hash = href('team', t.id); }}>
+                  <tr key={t.id} onClick={() => { window.location.hash = href('team', t.id); }} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); window.location.hash = href('team', t.id); } }}>
                     <td><span className="pwho"><Avatar name={t.name} /><span><b>{t.name}</b><small>{t.reports ? 'Manager' : 'No reports yet'}</small></span></span></td>
                     <td>{t.reports}</td>
                     <td>{t.activeWeek} <span className="muted">of {t.reports}</span></td>

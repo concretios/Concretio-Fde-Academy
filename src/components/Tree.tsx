@@ -3,6 +3,7 @@ import { modules } from '../content';
 import { PART_NAMES, headStart, partProgress, treeStage } from '../lib/tree';
 import { useProgress } from '../lib/store';
 import { Button } from '../ui';
+import { CloseButton } from '../ui/Modal';
 import { useFocusTrap, useScrollLock } from '../lib/dialog';
 import { levelMilestone, milestoneAt } from '../../shared/milestones';
 import { SF_LABEL } from '../lib/sfProgram';
@@ -278,7 +279,7 @@ export function TreeOverlay() {
             <div className="kicker">{m === 'intro' ? 'Your growth tree' : 'Your tree'}</div>
             <h2>{m === 'intro' ? 'Every step grows it.' : s.name}</h2>
           </div>
-          {m === 'view' && <button className="iconbtn treex" onClick={close} aria-label="Close and shrink the tree to the sidebar">×</button>}
+          {m === 'view' && <CloseButton className="treex" onClick={close} />}
         </div>
 
         <TreeSvg parts={parts} sun={!!p.final?.passed} hot={hot} head={head} />
