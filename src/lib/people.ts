@@ -9,9 +9,23 @@ export interface CohortRow {
   id: string; name: string; email: string; role?: Role; managerId?: string | null; disabled?: boolean;
   joined: number; updatedAt: number; data: ProgressData | null;
 }
+const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+/** What a course holds, for its card: "27 lessons, 14 quizzes, 16 assignments", plus the final quiz if it has one. */
+export function courseContents(c: Pick<CourseCard, 'lessons' | 'questions' | 'quizzes' | 'assignments'>): string {
+  const q = c.quizzes ?? 0, a = c.assignments ?? 0;
+  const parts = [n((c.lessons ?? 0) - q - a, 'lesson')];
+  if (q) parts.push(n(q, 'quiz', 'quizzes'));
+  if (a) parts.push(n(a, 'assignment'));
+  if (c.questions) parts.push(`final quiz of ${c.questions}`);
+  return parts.join(', ');
+}
+
 export interface CourseCard {
   id: string; slug: string; title: string; summary: string; status: 'draft' | 'published' | 'archived'; builtin: boolean;
+  /** Every step (lessons, quizzes and assignments among them); questions is the final quiz only. */
   lessons: number | null; questions: number | null; updatedAt: number; publishedAt: number | null;
+  /** Quiz and assignment steps among the lessons. */
+  quizzes?: number; assignments?: number;
   /** Link to the course's cover picture, or null for the plain card. */
   cover?: string | null;
   /** Who made the course (admins' and learners' lists). */

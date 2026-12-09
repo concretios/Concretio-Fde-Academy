@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LIMITS, accessOf, kindOf, rightOf, validateCourseInput, type Course, type LessonKind, type CourseLesson, type CourseQuestion, type CourseStatus } from '../../shared/courses';
 import { useApi } from '../lib/api';
+import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
 import { Badge, Button, LinkButton, PageHead, Rich } from '../ui';
@@ -84,7 +85,7 @@ function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
   const title = c.builtin ? 'FDE Program' : c.title;
   const open = c.builtin ? '#/fde' : href('build', c.slug);
   const facts = c.builtin ? 'Nine modules. Content lives in the code.'
-    : `${c.lessons ?? 0} lesson${c.lessons === 1 ? '' : 's'}, ${c.questions ? `quiz of ${c.questions}` : 'no quiz'}${c.members ? `, ${c.members} assigned` : ''}`;
+    : `${courseContents(c)}${c.quizzes || c.questions ? '' : ', no quiz'}${c.members ? `, ${c.members} assigned` : ''}`;
   return (
     <li className="card bld-card" style={{ ['--i' as string]: i }}>
       <a className="bld-cover" href={open} aria-label={`${c.builtin ? 'Open' : 'Edit'} ${title}`}>

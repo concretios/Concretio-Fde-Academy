@@ -7,7 +7,7 @@ import { FDE_COURSE, kindOf, type Course, type CourseLesson, type CourseQuestion
 import type { CourseProgress, CourseQuizResult } from '../../shared/progress';
 import { useApi } from '../lib/api';
 import { roleOf, signOut, useAuth, type AuthUser } from '../lib/auth';
-import { coursePct, fdeLastAt, shortTitle, type CourseCard } from '../lib/people';
+import { courseContents, coursePct, fdeLastAt, shortTitle, type CourseCard } from '../lib/people';
 import { href } from '../lib/router';
 import { nextAction, overall } from '../lib/stats';
 import { actions, useProgress } from '../lib/store';
@@ -78,7 +78,7 @@ function CourseTile({ c, pct, i, due, today }: { c: CourseCard; pct: number; i: 
       <h3>{c.builtin ? 'FDE Program' : shortTitle(c.title)}</h3>
       {c.summary && <p className="muted cc-sum">{c.summary}</p>}
       <div className="cc-meta muted">
-        {c.builtin ? '9 modules, playground, assignments and a final' : `${c.lessons ?? 0} lesson${c.lessons === 1 ? '' : 's'}${c.questions ? `, quiz of ${c.questions}` : ''}`}
+        {c.builtin ? '9 modules, playground, assignments and a final' : courseContents(c)}
       </div>
       <div className="cc-prog"><Progress value={pct} tone={pct === 100 ? 'ok' : undefined} /><span>{pct === 100 ? 'Done' : pct ? `${pct}%` : 'Not started'}</span></div>
     </a>

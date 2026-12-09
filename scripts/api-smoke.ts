@@ -367,6 +367,8 @@ try {
   const steps = cq?.body?.lessons ?? [];
   check('a course keeps quiz and assignment steps in order', steps.map((l: { kind?: string }) => l.kind ?? 'lesson').join() === 'lesson,quiz,assignment' && steps[1]?.passMark === 100 && steps[1]?.questions?.[0]?.answers?.join() === '0,2', JSON.stringify(steps.map((l: { kind?: string }) => l.kind)));
   await boss.call('PATCH', `/api/admin/courses/${cq?.id}/status`, { status: 'published' });
+  const cqCard = (await pw.call('GET', '/api/courses')).j?.courses?.find((c: { slug: string }) => c.slug === 'chapter-quizzes');
+  check('the course card counts quiz and assignment steps', cqCard?.lessons === 3 && cqCard?.quizzes === 1 && cqCard?.assignments === 1, JSON.stringify(cqCard));
   const seenCq = (await pw.call('GET', '/api/courses/chapter-quizzes')).j?.course;
   const seenQ = seenCq?.body?.lessons?.[1]?.questions ?? [];
   check('a learner sees the chapter quiz without its answers', seenQ.length === 2 && seenQ[0]?.multi === true && seenQ[0]?.answers === undefined && seenQ.every((q: { answer: number }) => q.answer === -1), JSON.stringify(seenQ));
