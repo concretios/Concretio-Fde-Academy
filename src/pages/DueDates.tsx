@@ -51,6 +51,10 @@ export function DueDatesPage() {
   const groupList = groups.state === 'ok' ? groups.data : [];
   const reach = kind === 'all' ? learners.length : kind === 'team' ? all.filter((p) => p.managerId === teamOf).length : kind === 'group' ? (groupList.find((g) => g.id === groupId)?.memberIds.filter((m) => all.some((p) => p.id === m)).length ?? 0) : userId ? 1 : 0;
 
+  // Of the people the target reaches, how many have a date on this course: only they can have one removed.
+  const reached = new Set(kind === 'all' ? learners.map((p) => p.id) : kind === 'team' ? all.filter((p) => p.managerId === teamOf).map((p) => p.id) : kind === 'group' ? groupList.find((g) => g.id === groupId)?.memberIds ?? [] : userId ? [userId] : []);
+  const withDue = list.state === 'ok' ? list.data.due.filter((r) => r.courseId === courseId && reached.has(r.userId)).length : 0;
+
   const rows = useMemo(() => {
     const d = list.state === 'ok' ? list.data.due : [];
     const n = filter.trim().toLowerCase();
@@ -75,7 +79,7 @@ export function DueDatesPage() {
   };
   const removeAll = async () => {
     const title = courseList.find((c) => c.id === courseId)?.title ?? 'the course';
-    if (await ask({ title: `Remove the due date of ${title}?`, body: `Applies to ${reach} ${reach === 1 ? 'person' : 'people'} now.`, confirmLabel: 'Remove due date', tone: 'danger' })) void save(null);
+    if (await ask({ title: `Remove the due date of ${title}?`, body: `Applies to ${withDue} ${withDue === 1 ? 'person' : 'people'} who ${withDue === 1 ? 'has' : 'have'} a due date now.`, confirmLabel: 'Remove due date', tone: 'danger' })) void save(null);
   };
   const removeOne = async (r: DueRow) => {
     if (!(await ask({ title: `Remove the due date of ${r.courseId === 'fde' ? 'FDE Program' : r.courseTitle} for ${r.name}?`, confirmLabel: 'Remove due date', tone: 'danger' }))) return;
@@ -137,7 +141,7 @@ export function DueDatesPage() {
         </div>
         <div className="row duebar">
           <Button variant="primary" disabled={busy || !!problem} onClick={() => void save(day)}>{busy ? 'Saving...' : 'Set due date'}</Button>
-          <Button disabled={busy || !courseId || (kind === 'user' && !userId) || (kind === 'team' && !teamOf) || (kind === 'group' && !groupId)} onClick={() => void removeAll()}>Remove due date</Button>
+          <Button disabled={busy || !courseId || !withDue || (kind === 'user' && !userId) || (kind === 'team' && !teamOf) || (kind === 'group' && !groupId)} onClick={() => void removeAll()}>Remove due date</Button>
           <span className="small muted">{problem && problem !== 'Pick a date' ? problem : reach ? `Applies to ${reach} ${reach === 1 ? 'person' : 'people'} now. People who join later get no date until you set one.` : kind === 'team' ? 'This team has no members yet.' : ''}</span>
         </div>
         {note && <p className={`small ${note.bad ? 'warnText' : 'muted'}`} role="status">{note.text}</p>}

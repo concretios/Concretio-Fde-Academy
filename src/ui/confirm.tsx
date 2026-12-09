@@ -12,6 +12,8 @@ export interface AskOptions {
   tone?: 'danger' | 'primary';
   /** The person must type this exactly before Confirm turns on. */
   typeToConfirm?: string;
+  /** Start on Cancel even when the action is not dangerous, so a stray Enter changes nothing. */
+  cancelFirst?: boolean;
 }
 interface Pending extends AskOptions { id: number; done: (ok: boolean) => void }
 
@@ -65,7 +67,7 @@ function ConfirmDialog({ p }: { p: Pending }) {
   const ready = !p.typeToConfirm || typed.trim() === p.typeToConfirm;
   const finish = (ok: boolean) => { if (settled.current) return; settled.current = true; p.done(ok); };
   return (
-    <Modal open onClose={() => finish(false)} label={p.title} kind="dialog" className="confirm" initialFocus={p.typeToConfirm ? field : danger ? cancel : confirm}>
+    <Modal open onClose={() => finish(false)} label={p.title} kind="dialog" className="confirm" initialFocus={p.typeToConfirm ? field : danger || p.cancelFirst ? cancel : confirm}>
       <h2>{p.title}</h2>
       {p.body && <div className="cbody">{p.body}</div>}
       {p.typeToConfirm && (

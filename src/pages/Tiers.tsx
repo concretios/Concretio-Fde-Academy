@@ -3,7 +3,7 @@ import { href } from '../lib/router';
 import { moduleStats } from '../lib/stats';
 import { useProgress } from '../lib/store';
 import { COVER_LABEL, TIERS, coverCounts, type Area, type Coverage, type RoadmapItem } from '../lib/tiers';
-import { Badge, Card, PageHead, Progress } from '../ui';
+import { Badge, Card, Crumbs, PageHead, Progress } from '../ui';
 
 const AREAS: Area[] = ['Technical', 'Client skills', 'Both'];
 const TONE: Record<Coverage, 'ok' | 'accent' | 'warn' | undefined> = { academy: 'ok', partial: 'accent', external: undefined, gap: 'warn' };
@@ -27,6 +27,7 @@ function ItemRow({ i }: { i: RoadmapItem }) {
 
 export function TiersPage({ tier }: { tier?: string }) {
   const p = useProgress();
+  if (tier && !TIERS.some((x) => String(x.n) === tier)) return <PageHead title="Tier not found" back={{ href: href('tiers'), label: 'Career tiers' }}>There is no tier with this address.</PageHead>;
   const t = TIERS.find((x) => String(x.n) === tier) ?? TIERS[0];
   const mods = t.modules.map((id) => modules.find((m) => m.id === id)).filter((m): m is NonNullable<typeof m> => !!m);
   const pct = mods.length ? Math.round(mods.reduce((s, m) => s + moduleStats(p, m).pct, 0) / mods.length) : 0;
@@ -35,6 +36,7 @@ export function TiersPage({ tier }: { tier?: string }) {
 
   return (
     <>
+      {tier && <Crumbs items={[{ label: 'FDE Program', href: href('fde') }, { label: 'Tiers', href: href('tiers') }, { label: `Tier ${t.n}` }]} />}
       <PageHead kicker="Tiers" title="Career tiers">
         Four levels from the FDE roadmap, from first components to leading engagements. Pick a tier to see what it asks for and how much of it the academy already teaches.
       </PageHead>

@@ -59,6 +59,9 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 /* ---------- layout ---------- */
 .app { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-height: 100vh; }
 .app.collapsed { grid-template-columns: 72px minmax(0, 1fr); }
+.skip { position: absolute; left: 8px; top: -60px; z-index: 400; padding: 10px 16px; border-radius: 9px; background: var(--accent); color: var(--accent-text); font-weight: 600; text-decoration: none; }
+.skip:focus { top: 8px; }
+.main:focus { outline: none; }
 .main { position: relative; min-width: 0; width: 100%; padding: 26px clamp(16px, 3vw, 44px) 80px; }
 .main pre, .main .code, .main .diagram, .main .tablewrap { max-width: 100%; }
 .page-enter { animation: page-in var(--slow) var(--ease) both; }
@@ -83,7 +86,13 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 .searchbtn:hover { color: var(--text); border-color: var(--border-strong); }
 .searchbtn kbd { margin-left: auto; background: var(--surface); border-color: var(--border); color: var(--side-muted); }
 :root[data-theme='dark'] .searchbtn kbd { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
-.nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 6px -12px 0; padding: 0 12px; scrollbar-width: thin; scrollbar-color: var(--side-line) transparent; }
+.nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 6px -12px 0; padding: 0 12px; scrollbar-width: thin; scrollbar-color: var(--side-line) transparent;
+  /* Scroll cue: a thin line shows on an edge only while more items lie beyond it (the opaque 'local' covers hide it at the end of the list). */
+  background:
+    linear-gradient(var(--side-bg), var(--side-bg)) top / 100% 2px no-repeat local,
+    linear-gradient(var(--side-bg), var(--side-bg)) bottom / 100% 2px no-repeat local,
+    linear-gradient(var(--side-line), var(--side-line)) top / 100% 1px no-repeat scroll,
+    linear-gradient(var(--side-line), var(--side-line)) bottom / 100% 1px no-repeat scroll; }
 .navgroup { display: grid; gap: 2px; margin-bottom: 12px; }
 .navhead { padding: 6px 12px 4px; font-size: .75rem; letter-spacing: .14em; text-transform: uppercase; color: var(--side-muted); font-weight: 600; }
 .nav a { position: relative; display: flex; align-items: center; gap: 11px; height: 38px; padding: 0 12px; border-radius: 9px; color: var(--side-text); text-decoration: none; font-weight: 450; font-size: .875rem; transition: background var(--fast), color var(--fast); }
@@ -713,7 +722,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .confetti span, .celebcard { animation: none; } .confetti { display: none; } }
 
 .sfbadges { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
-.sfbadge { display: flex; gap: 10px; align-items: center; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface); color: var(--muted); text-decoration: none; opacity: .75; }
+.sfbadge { display: flex; gap: 10px; align-items: center; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface); color: var(--muted); text-decoration: none; }
 .sfbadge.got { opacity: 1; color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
 .sfbicon { font-size: 1.5rem; }
 .sfbtext { display: flex; flex-direction: column; }
@@ -1047,7 +1056,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .bld-field { display: grid; gap: 5px; font-weight: 600; font-size: .88rem; }
 .bld-field > span { display: flex; justify-content: space-between; gap: 8px; }
 .bld-field input, .bld-field textarea { font-weight: 400; }
-.bld-count { font-weight: 400; font-variant-numeric: tabular-nums; }
+.bld-count { font-size: .75rem; font-weight: 400; font-variant-numeric: tabular-nums; }
 .bld-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: none; }
 .bld-item-ed { border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--surface2); display: grid; gap: 8px; animation: adm-rise var(--mid) var(--ease); transition: border-color var(--fast); }
 .bld-item-ed.open { background: var(--surface); }

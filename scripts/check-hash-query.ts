@@ -1,7 +1,7 @@
 // The pure parts of the URL state helpers (src/lib/hashQuery.ts): parsing a hash query and patching it.
 // Run: npm run test:ui-helpers
 import assert from 'node:assert/strict';
-import { buildHash, isPageHash, oneOf, parseQuery, patchHash, popKind, sameRoute } from '../src/lib/hashQuery';
+import { buildHash, isPageHash, oneOf, parseQuery, patchHash, popKind, sameRoute, undoStep } from '../src/lib/hashQuery';
 
 assert.equal(parseQuery('#/admin?u=7&path=fde').get('u'), '7');
 assert.equal(parseQuery('#/admin?u=7&path=fde').get('path'), 'fde');
@@ -53,5 +53,10 @@ assert.equal(popKind({ t: 12 }, { t: 9 }), 'forward', 'a newer entry is Forward'
 assert.equal(popKind(null, { t: 9 }), 'new', 'state null is a hash set by code, not Back');
 assert.equal(popKind({}, { t: 9 }), 'new', 'no stamp is a new entry');
 assert.equal(popKind({ t: 3 }, null), 'forward', 'no current stamp counts as 0');
+
+// undoStep: the guard restores with history.go, never pushState, so history.length and Forward entries stay
+assert.equal(undoStep('back'), 1, 'Back is undone by going forward');
+assert.equal(undoStep('forward'), -1, 'Forward is undone by going back');
+assert.equal(undoStep('new'), -1, 'a hash set by code is undone by going back');
 
 console.log('hash query helpers: ok');

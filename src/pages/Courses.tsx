@@ -142,7 +142,7 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
 
   return (
     <div className="stack page-gap">
-      <PageHead kicker={home ? 'Concretio Academy' : 'My learning'} title={home ? greeting(auth.user?.name) : 'My courses'}>
+      <PageHead kicker={home ? 'Concretio Academy' : 'My learning'} title={home ? greeting(auth.user?.name) : 'My courses'} back={home ? undefined : { href: href(), label: 'Home' }}>
         {home ? 'Pick up where you left off, or start something new.' : 'Every course open to you, with your progress.'}
       </PageHead>
       {res.state === 'error' && <p className="muted">Could not load the full list: {res.error} Showing the FDE Program only.</p>}

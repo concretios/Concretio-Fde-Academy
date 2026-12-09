@@ -25,7 +25,7 @@ export function CertificatePage({ level }: { level?: string }) {
       return (
         <PageHead kicker="Certificate" title="Final assessment certificate">
           Not unlocked yet: pass the final assessment and it appears here.
-          <div style={{ marginTop: 12 }}><LinkButton variant="primary" href={href('final')}>Go to the final assessment</LinkButton></div>
+          <span style={{ display: 'block', marginTop: 12 }}><LinkButton variant="primary" href={href('final')}>Go to the final assessment</LinkButton></span>
         </PageHead>
       );
     }
@@ -62,7 +62,7 @@ export function CertificatePage({ level }: { level?: string }) {
     return (
       <PageHead kicker="Certificate" title={`${info.title} certificate`}>
         Not unlocked yet: {s.done} of {s.total} required Salesforce items done ({s.pct}%). Finish the rest and it appears here.
-        <div style={{ marginTop: 12 }}><LinkButton variant="primary" href={href('salesforce')}>Back to the Salesforce path</LinkButton></div>
+        <span style={{ display: 'block', marginTop: 12 }}><LinkButton variant="primary" href={href('salesforce')}>Back to the Salesforce path</LinkButton></span>
       </PageHead>
     );
   }

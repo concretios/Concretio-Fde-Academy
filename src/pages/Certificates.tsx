@@ -85,7 +85,7 @@ export function VerifyPage({ id }: { id?: string }) {
   const go = (e: React.FormEvent) => { e.preventDefault(); if (typed.trim()) window.location.hash = href('verify', typed.trim()); };
   return (
     <div className="verifywrap">
-      <div className="verifycard">
+      <main className="verifycard" id="main">
         <a href="#/" className="verifylogo" aria-label="Concretio Academy"><img src={LOGO_FULL} alt="Concretio" height={28} /><span>Academy</span></a>
         <h1>Check a certificate</h1>
         <p className="muted">Type the credential ID printed on the certificate, for example CIO-7KQ2M9XH4P.</p>
@@ -116,7 +116,7 @@ export function VerifyPage({ id }: { id?: string }) {
           {id && res.state !== 'loading' ? <Button size="sm" onClick={() => { window.location.hash = href('verify'); }}>Check another</Button> : <span />}
           <a href="#/" className="small">Open the academy</a>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
@@ -148,7 +148,7 @@ export function CertificatesAdminPage() {
   };
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Certificates">Every certificate issued for a course, with its public verify link. Revoke one if it was earned by mistake; the verify page shows the change at once.</PageHead>
+      <PageHead kicker="Manage" title="Certificates" back={{ href: href(), label: 'Home' }}>Every certificate issued for a course, with its public verify link. Revoke one if it was earned by mistake; the verify page shows the change at once.</PageHead>
       <div className="row">
         <input className="input catq" type="search" placeholder="Search name, email, course or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search certificates" />
         <span className="muted small">{res.data.length} issued{revoked ? `, ${revoked} revoked` : ''}</span>

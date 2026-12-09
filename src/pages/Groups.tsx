@@ -52,7 +52,7 @@ function GroupList({ groups, people, reload }: { groups: Group[]; people: PickPe
   };
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Groups">
+      <PageHead kicker="Manage" title="Groups" back={{ href: href(), label: 'Home' }}>
         Put people together across managers: a department, a project or a batch of new joiners. Then assign a course or set a due date for the whole group in one step.
       </PageHead>
       <form className="card row grp-new" onSubmit={(e) => { e.preventDefault(); void create(); }}>

@@ -31,8 +31,10 @@ export function PlaygroundPage({ id }: { id?: string }) {
     const el = panelRef.current;
     if (el && (el.getBoundingClientRect().top < 0 || window.innerWidth <= 860)) el.scrollIntoView({ block: 'start' });
   }, [curId]);
+  if (id && !allExercises.some((e) => e.exercise.id === id)) return <PageHead title="Exercise not found" back={{ href: href('playground'), label: 'Playground' }}>There is no exercise with this address.</PageHead>;
   return (
     <>
+      {id && cur && <Crumbs items={[{ label: 'FDE Program', href: href('fde') }, { label: 'Playground', href: href('playground') }, { label: cur.exercise.title }]} />}
       <PageHead kicker="Playground" title="Hands-on, simulated practice">
         Pick the command, order the workflow, fix the prompt, find the vulnerability. {solved}/{allExercises.length} solved.
       </PageHead>
@@ -123,7 +125,7 @@ export function AssignmentsPage({ id }: { id?: string }) {
             </label>
           ))}
           <h3 style={{ marginTop: 14 }}>Your notes</h3>
-          <textarea value={st.notes} placeholder="Paste your deliverable, or a link to it (repo, document, gist). Add the prompts you used and what you learned." onChange={(e) => actions.setNotes(a.id, e.target.value)} />
+          <textarea value={st.notes} aria-label="Your deliverable and notes" placeholder="Paste your deliverable, or a link to it (repo, document, gist). Add the prompts you used and what you learned." onChange={(e) => actions.setNotes(a.id, e.target.value)} />
           <div className="row" style={{ marginTop: 12 }}>
             {st.done
               ? <><Badge tone="ok">Completed</Badge><Button onClick={() => actions.completeAssignment(a.id, a.title, false)}>Reopen</Button></>

@@ -108,6 +108,20 @@ function AppInner() {
   // Time on lessons is counted only for signed-in people (see lib/heartbeat).
   useEffect(() => { if (auth.status === 'user') startHeartbeat(); }, [auth.status]);
   useEffect(() => setOpen(false), [now.join('/')]);
+  // Each page gets its own tab title (its heading), and after a move to another page the keyboard starts at the top of it.
+  const mainRef = useRef<HTMLElement>(null);
+  const routeKey = route.join('/');
+  useEffect(() => {
+    const set = () => { const h = document.querySelector('h1')?.textContent?.trim(); document.title = h ? `${h} | Concretio Academy` : 'Concretio Academy'; };
+    set();
+    const t = setTimeout(set, 600); // a page that loads its data shows its real heading a moment later
+    return () => clearTimeout(t);
+  }, [routeKey, auth.status, loaded]);
+  const firstRoute = useRef(true);
+  useEffect(() => {
+    if (firstRoute.current) { firstRoute.current = false; return; }
+    mainRef.current?.focus({ preventScroll: true });
+  }, [routeKey]);
   useEffect(() => {
     if (auth.status !== 'user') setLoaded(false);
     else if (auth.sync === 'saved' || auth.sync === 'error') setLoaded(true);
@@ -195,6 +209,8 @@ function AppInner() {
   const inFde = isFdeRoute(a);
   return (
     <div className={`app${collapsed ? ' rail' : ''}${collapsed && !peek ? ' collapsed' : ''}${collapsed && peek ? ' peek' : ''}`}>
+      {/* A hash link would be read as a route, so the skip link only moves focus. */}
+      <a className="skip" href={window.location.hash || '#/'} onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}>Skip to content</a>
       <div className="mobilebar">
         <button className="iconbtn" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="menu" size={20} /></button>
         <a href="#/" className="mobilebrand" aria-label="Concretio Academy, home"><img src={LOGO_FULL} alt="Concretio" height={22} /><span>Academy</span></a>
@@ -204,7 +220,7 @@ function AppInner() {
       </div>
       <Sidebar active={active} activeSub={now[1]} open={open} collapsed={collapsed && !peek} peeking={collapsed && peek} onToggleCollapsed={lockToggle} onPeek={onPeek} onHelp={openHelp} />
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
-      <main className="main">
+      <main className="main" id="main" tabIndex={-1} ref={mainRef}>
         <NotificationBell className="notif-desk" />
         {inFde && <CourseBar active={now[0]!} />}
         {/* A short fade when moving between sections; pages inside one section keep their state. */}

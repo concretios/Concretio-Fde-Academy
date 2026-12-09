@@ -2,7 +2,7 @@
 // browser's own prompt), a click on an in-app link to another page, and the browser Back and Forward buttons. A change
 // of the query alone (a filter, an open drawer) is the same page and never asks. Cancel keeps everything as it was.
 import { useEffect, useRef } from 'react';
-import { isPageHash, popKind, sameRoute } from './hashQuery';
+import { isPageHash, popKind, sameRoute, undoStep } from './hashQuery';
 import { ask } from '../ui/confirm';
 
 export interface GuardText { title?: string; body?: string; leaveLabel?: string }
@@ -54,27 +54,39 @@ export function useUnsavedGuard(dirty: boolean, opts: GuardText = {}) {
       void confirmLeave().then((ok) => { if (ok) { releaseGuard(); window.location.hash = to; } });
     };
 
-    // Browser Back, Forward, or a hash set by code. The URL has already changed, so put it back at once (React then never
-    // draws the other page). Back: push this page again, which leaves the history the same length as before. Forward and
-    // a new entry: step back with history.go(-1) so no extra entry is added (that pop is the same page and ignored above).
-    // Then ask.
+    // Browser Back, Forward, or a hash set by code. The URL has already changed, so undo the step with history.go (the entries,
+    // history.length and any Forward entry stay exactly as they were). While the undo is on its way `undoing` is set and this
+    // popstate and its hashchange are swallowed (see onHashSwallow), so the router never draws the other page and this one never
+    // unmounts. Then ask. Leave repeats the step the other way.
+    let undoing = false;
+    let undoTimer: ReturnType<typeof setTimeout> | undefined;
     const onPop = (e: PopStateEvent) => {
       if (!top(me)) return;
       const target = window.location.hash;
       if (!isPageHash(target)) return; // an in-page anchor entry, never another page
-      if (sameRoute(target, cur.hash)) { snap(); return; } // a drawer or filter entry of this same page
+      if (sameRoute(target, cur.hash)) { // the undo has landed, or a drawer or filter entry of this same page
+        if (undoing) { undoing = false; clearTimeout(undoTimer); e.stopImmediatePropagation(); } else snap();
+        return;
+      }
+      e.stopImmediatePropagation(); // hooks that read the query must not see the other page either
+      if (undoing) return;
       const kind = popKind(e.state, cur.state);
-      if (kind === 'back') window.history.pushState({ ...cur.state, k: 1 }, '', window.location.pathname + window.location.search + cur.hash);
-      else window.history.go(-1);
+      const undo = undoStep(kind);
+      undoing = true;
+      undoTimer = setTimeout(() => { undoing = false; }, 500); // never swallow for good if the undo cannot land
+      window.history.go(undo);
       if (asking) return;
       void confirmLeave().then((ok) => {
         if (!ok) return;
         releaseGuard();
-        if (kind === 'back') window.history.go(-1); // the entry before the one we pushed is the page they were heading to
-        else if (kind === 'forward') window.history.go(1); // the entry we stepped back from is still ahead
-        else window.location.hash = target; // a new entry: go there as a new step
+        undoing = false;
+        window.history.go(-undo); // the step we undid is still there to redo
+        // A hash set by code: if no entry was there to redo, set it instead.
+        if (kind === 'new') setTimeout(() => { if (sameRoute(window.location.hash, cur.hash)) window.location.hash = target; }, 250);
       });
     };
+    // The hashchange that follows a swallowed popstate (and the one of the undo) must not reach the router.
+    const onHashSwallow = (e: Event) => { if (undoing && !me.off) e.stopImmediatePropagation(); };
     // Entries of this page change when a drawer opens (hashchange) or a filter writes the URL (hashq); the router stamps
     // history.state after its own hashchange, so read it a tick later.
     const later = () => { setTimeout(snap, 0); };
@@ -82,13 +94,16 @@ export function useUnsavedGuard(dirty: boolean, opts: GuardText = {}) {
     window.addEventListener('beforeunload', onUnload);
     document.addEventListener('click', onClick, true);
     window.addEventListener('popstate', onPop, true);
+    window.addEventListener('hashchange', onHashSwallow, true);
     window.addEventListener('hashchange', later);
     window.addEventListener('hashq', snap);
     return () => {
       window.removeEventListener('beforeunload', onUnload);
       document.removeEventListener('click', onClick, true);
       window.removeEventListener('popstate', onPop, true);
+      window.removeEventListener('hashchange', onHashSwallow, true);
       window.removeEventListener('hashchange', later);
+      clearTimeout(undoTimer);
       window.removeEventListener('hashq', snap);
       guards.splice(guards.indexOf(me), 1);
     };

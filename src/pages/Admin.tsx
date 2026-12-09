@@ -8,10 +8,11 @@ import { SF_LEVELS } from '../lib/sfProgram';
 import { requiredSfItems } from '../lib/sfPath';
 import { sfLevelStats } from './Salesforce';
 import { Badge, Button, PageHead, Progress } from '../ui';
+import { href } from '../lib/router';
 import { CloseButton, Modal } from '../ui/Modal';
 import { closeKey, oneOf, orNull, useHashQuery } from '../lib/hashQuery';
 
-interface Learner { id: string; name: string; email: string; joined: number; updatedAt: number; data: ProgressData | null }
+interface Learner { id: string; name: string; email: string; joined: number; updatedAt: number; disabled?: boolean; data: ProgressData | null }
 
 const DAY = 86_400_000;
 const STALLED_DAYS = 7;
@@ -69,7 +70,7 @@ export function AdminPage() {
   const load = () => {
     setErr('');
     fetch('/api/admin/cohort', { credentials: 'same-origin' })
-      .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Failed'); setRows(j.learners); })
+      .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Failed'); setRows((j.learners as Learner[]).filter((l) => !l.disabled)); })
       .catch((e) => setErr(e.message));
   };
   useEffect(() => { if (auth.status === 'user') load(); }, [auth.status]);
@@ -163,7 +164,7 @@ export function AdminPage() {
 
   return (
     <div className="admwide">
-      <PageHead kicker="Manage" title={title}>{team
+      <PageHead kicker="Manage" title={title} back={{ href: href(), label: 'Home' }}>{team
         ? 'FDE Program progress of your direct reports, module by module. Click a row for the full detail.'
         : 'FDE Program progress of every learner, module by module. Filter, export, and click a row for the full detail.'}</PageHead>
       {team && table.length === 0 && <div className="admempty">No one reports to you yet. An admin sets who reports to you on the Teams tab of Members and roles.</div>}

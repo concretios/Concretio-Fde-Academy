@@ -61,7 +61,7 @@ function CourseList() {
   ];
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Course builder">Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
+      <PageHead kicker="Manage" title="Course builder" back={{ href: href(), label: 'Home' }}>Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
       <div className="bld-stats" role="tablist" aria-label="Show courses">
         {stats.map((s) => (
           <button key={s.k} role="tab" aria-selected={f === s.k} className={`card bld-stat ${s.tone}${f === s.k ? ' on' : ''}`} onClick={() => setF(s.k)}>

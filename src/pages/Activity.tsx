@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { roleOf, useAuth } from '../lib/auth';
 import { Button, PageHead } from '../ui';
+import { href } from '../lib/router';
 import { useQueryText } from '../lib/hashQuery';
 
 interface Item { id: string; at: number; text: string; actor: string }
@@ -40,7 +41,7 @@ export function ActivityPage() {
 
   return (
     <div className="admwide">
-      <PageHead kicker="Manage" title={title}>Who changed roles, teams and account status, and who joined. Newest first.</PageHead>
+      <PageHead kicker="Manage" title={title} back={{ href: href(), label: 'Home' }}>Who changed roles, teams and account status, and who joined. Newest first.</PageHead>
       <div className="admbar">
         <input type="text" placeholder="Search the log" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the activity log" />
         <span className="admspacer" />

@@ -29,6 +29,9 @@ export function popKind(to: { t?: number } | null | undefined, from: { t?: numbe
   return to.t <= (from?.t ?? 0) ? 'back' : 'forward';
 }
 
+/** The history.go step that undoes a popstate of this kind: Back is redone by going forward, Forward and a new entry by going back. Leave steps the other way. */
+export const undoStep = (kind: 'back' | 'forward' | 'new'): 1 | -1 => (kind === 'back' ? 1 : -1);
+
 export function buildHash(path: string, params: URLSearchParams): string {
   const s = params.toString();
   return s ? `${path}?${s}` : path;
