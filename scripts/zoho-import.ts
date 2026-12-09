@@ -127,9 +127,18 @@ for (const dir of fs.readdirSync(RAW).sort().filter((d) => !only || d === only))
       for (const it of b.items ?? []) {
         if (typeof it.content === 'string') { // text, in Paragraph or centered items
           const { text, images } = htmlToLesson(it.content ?? '');
-          r.images += images.length;
-          // Pictures pasted into Zoho text are Zoho links that need a Zoho sign in; they cannot be shown here yet.
-          parts.push(text.replace(/\u0000img\d+/g, '(A picture from the Zoho lesson is not shown here yet.)'));
+          // Pictures pasted into Zoho text are Zoho links that need a Zoho sign in. When the picture was saved as
+          // .data/zoho/files/pic<id>.<ext> (downloaded with a signed-in browser), it is uploaded and shown in place.
+          parts.push(text.replace(/\u0000img(\d+)/g, (_, n: string) => {
+            const pid = /\/image\/[A-Z]+\/(\d+)/.exec(images[Number(n)] ?? '')?.[1];
+            const hit = pid && fs.existsSync(FILES) ? fs.readdirSync(FILES).find((f) => f.startsWith(`pic${pid}.`)) : undefined;
+            const ext = hit?.split('.').pop() ?? '';
+            const type = ({ png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' } as Record<string, string>)[ext];
+            if (!pid || !hit || !type) { r.images++; return '(A picture from the Zoho lesson is not shown here yet.)'; }
+            const w: Wanted = { courseId, zid: `pic${pid}`, name: `${label(String(l.name))}.${ext}`, type, size: fs.statSync(path.join(FILES, hit)).size, ext };
+            files.push(w);
+            return `\n\n${mediaMarkup({ id: `zoho-pic${pid}`, kind: 'image', name: w.name })}\n\n`;
+          }));
         } else if (it.VIDEO_TYPE === 'YOUTUBE' || (typeof it.url === 'string' && parseYouTube(it.url))) {
           const v = parseYouTube(String(it.url ?? it.VIDEO_ID ?? ''));
           const name = /title="([^"]*)"/.exec(String(it.embedHtml ?? ''))?.[1];
@@ -221,10 +230,13 @@ if (!dry) {
       try {
         const zid = course.id.replace(/^zoho-/, '');
         const id = `zoho-banner-${zid}`;
-        const r = await fetch(banner);
-        const type = (r.headers.get('content-type') || '').split(';')[0]!.trim();
-        if (r.ok && MEDIA_TYPES[type] === 'image') {
-          const buf = Buffer.from(await r.arrayBuffer());
+        // A banner on Zoho's own address needs a sign in; a copy saved as .data/zoho/files/banner<zid>.<ext> is used instead.
+        const saved = fs.existsSync(FILES) ? fs.readdirSync(FILES).find((f) => f.startsWith(`banner${zid}.`)) : undefined;
+        const savedType = saved ? ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' } as Record<string, string>)[saved.split('.').pop()!] : undefined;
+        const r = saved ? null : await fetch(banner);
+        const type = savedType ?? (r?.headers.get('content-type') || '').split(';')[0]!.trim();
+        if ((saved || r?.ok) && MEDIA_TYPES[type] === 'image') {
+          const buf = saved ? fs.readFileSync(path.join(FILES, saved)) : Buffer.from(await r!.arrayBuffer());
           const m: MediaRecord = { id, courseId: course.id, key: `courses/${course.id}/${id}/banner.${type.split('/')[1]}`, name: `Zoho banner.${type.split('/')[1]}`, type, size: buf.length, kind: 'image', status: 'ready', by: owner.id, at: Date.now() };
           const put = await fetch(await storage.uploadUrl(m.key, m.type), { method: 'PUT', headers: { 'Content-Type': m.type }, body: buf });
           if (put.ok) { await store.putMedia(m); course.cover = id; await store.putCourse(course); }
@@ -243,4 +255,4 @@ if (unmarked.length) { console.log('\nQuizzes that need right answers ticked in 
 const empty = report.flatMap((r) => r.empty.map((e) => `${r.course} / ${e}`));
 if (empty.length) { console.log('\nLessons with no content:'); for (const e of empty) console.log(`  ${e}`); }
 const pics = report.reduce((n, r) => n + r.images, 0);
-if (pics) console.log(`\n${pics} picture(s) inside Zoho text are not copied yet (they need a Zoho download).`);
+if (pics) console.log(`\n${pics} picture(s) inside Zoho text are not copied yet (save them as .data/zoho/files/pic<id>.<ext> first).`);
