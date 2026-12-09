@@ -144,6 +144,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
     flash ? { tone: flash.startsWith('Draft saved, but') ? 'err' : 'ok', text: flash } : null);
   useEffect(() => { flash = null; }, []);
   const [backup, setBackup] = useState<Draft | null>(null);
+  const [ready, setReady] = useState('');  // the backup key whose course has loaded and whose kept draft has been read
   const [open, setOpen] = useState<string | null>(null);
   const media = useApi('/api/admin/media/status', (j) => ({ enabled: !!j.enabled, missing: (j.missing ?? []) as string[] }));
   const [filesTick, setFilesTick] = useState(0);
@@ -157,6 +158,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
         const raw = localStorage.getItem(backupKey(slug));
         if (raw && raw !== JSON.stringify(base)) setBackup(JSON.parse(raw) as Draft);
       } catch { /* ignore */ }
+      setReady(backupKey(slug));
     };
     if (!slug) start(null);
     else if (res.state === 'ok') start(res.data);
@@ -164,9 +166,11 @@ function CourseEditor({ slug }: { slug: string | null }) {
 
   const dirty = JSON.stringify(d) !== saved;
   // Keep unsaved work in this browser, so leaving the page by mistake loses nothing.
+  // Not before the load has read the kept draft (it would erase it first), and a kept draft still on offer stays until Restore or Discard.
   useEffect(() => {
+    if (ready !== backupKey(slug) || (backup && !dirty)) return;
     try { if (dirty) localStorage.setItem(backupKey(slug), JSON.stringify(d)); else localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ }
-  }, [d, dirty, slug]);
+  }, [d, dirty, slug, ready, backup]);
   // Leaving with unsaved edits (tab close, a link, Back) asks first; Cancel keeps the edits. No prompt once saved.
   useUnsavedGuard(dirty, { body: `You have unsaved changes to ${d.title.trim() ? `"${d.title.trim()}"` : 'this course'}. A draft copy is kept in this browser, but it will not reach other devices.` });
 

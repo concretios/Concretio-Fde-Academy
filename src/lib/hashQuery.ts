@@ -19,6 +19,9 @@ export const sameRoute = (a: string, b: string) => {
   return n(a) === n(b);
 };
 
+/** True when a hash names a page: Home ("" or "#") or "#/...". Anything else ("#bld-details") is a jump inside the page. */
+export const isPageHash = (h: string) => h === '' || h === '#' || h.startsWith('#/');
+
 export function buildHash(path: string, params: URLSearchParams): string {
   const s = params.toString();
   return s ? `${path}?${s}` : path;

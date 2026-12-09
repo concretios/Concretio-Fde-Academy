@@ -1,7 +1,7 @@
 // The pure parts of the URL state helpers (src/lib/hashQuery.ts): parsing a hash query and patching it.
 // Run: npm run test:ui-helpers
 import assert from 'node:assert/strict';
-import { buildHash, oneOf, parseQuery, patchHash, sameRoute } from '../src/lib/hashQuery';
+import { buildHash, isPageHash, oneOf, parseQuery, patchHash, sameRoute } from '../src/lib/hashQuery';
 
 assert.equal(parseQuery('#/admin?u=7&path=fde').get('u'), '7');
 assert.equal(parseQuery('#/admin?u=7&path=fde').get('path'), 'fde');
@@ -41,5 +41,9 @@ assert.ok(sameRoute('#/groups/g1/', '#/groups/g1'), 'a trailing slash is the sam
 assert.ok(!sameRoute('#/groups/g1', '#/groups/g2'), 'another group is another page');
 assert.ok(!sameRoute('#/build', '#/build/new-slug'), 'a new course moving to its address is another page');
 assert.ok(!sameRoute('#/', '#/fde'));
+
+// isPageHash: an in-page anchor is never a page change (the guard ignores it on click and on Back/Forward)
+assert.ok(isPageHash('#/build/x') && isPageHash('#/admin?u=7') && isPageHash('#') && isPageHash(''), 'Home and #/ routes are pages');
+assert.ok(!isPageHash('#bld-details') && !isPageHash('#top') && !isPageHash('#a/b'), 'a bare anchor is not a page');
 
 console.log('hash query helpers: ok');

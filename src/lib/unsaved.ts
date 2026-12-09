@@ -2,7 +2,7 @@
 // browser's own prompt), a click on an in-app link to another page, and the browser Back and Forward buttons. A change
 // of the query alone (a filter, an open drawer) is the same page and never asks. Cancel keeps everything as it was.
 import { useEffect, useRef } from 'react';
-import { sameRoute } from './hashQuery';
+import { isPageHash, sameRoute } from './hashQuery';
 import { ask } from '../ui/confirm';
 
 export interface GuardText { title?: string; body?: string; leaveLabel?: string }
@@ -26,7 +26,7 @@ export function useUnsavedGuard(dirty: boolean, opts: GuardText = {}) {
     let asking = false;
     // Where we are, kept current so Back or Forward can be undone: the hash and the history.state of this entry.
     let cur = { hash: window.location.hash, state: window.history.state as { t?: number } | null };
-    const snap = () => { if (top(me)) cur = { hash: window.location.hash, state: window.history.state }; };
+    const snap = () => { if (top(me) && isPageHash(window.location.hash)) cur = { hash: window.location.hash, state: window.history.state }; };
 
     /** Resolves true when the person chooses to leave. A second ask while one is open counts as Cancel. */
     const confirmLeave = async () => {
@@ -48,7 +48,7 @@ export function useUnsavedGuard(dirty: boolean, opts: GuardText = {}) {
       const a = (e.target as Element | null)?.closest?.('a[href^="#"]') as HTMLAnchorElement | null;
       if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
       const to = a.getAttribute('href') ?? '';
-      if (to !== '#' && !to.startsWith('#/')) return; // a jump inside the page, not another page
+      if (!isPageHash(to)) return; // a jump inside the page, not another page
       if (sameRoute(to, window.location.hash)) return;
       e.preventDefault();
       void confirmLeave().then((ok) => { if (ok) { releaseGuard(); window.location.hash = to; } });
@@ -59,6 +59,7 @@ export function useUnsavedGuard(dirty: boolean, opts: GuardText = {}) {
     const onPop = (e: PopStateEvent) => {
       if (!top(me)) return;
       const target = window.location.hash;
+      if (!isPageHash(target)) return; // an in-page anchor entry, never another page
       if (sameRoute(target, cur.hash)) { snap(); return; } // a drawer or filter entry of this same page
       const back = (e.state?.t ?? 0) <= (cur.state?.t ?? 0);
       window.history.pushState({ ...cur.state, k: 1 }, '', window.location.pathname + window.location.search + cur.hash);
