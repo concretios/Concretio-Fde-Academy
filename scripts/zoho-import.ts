@@ -8,7 +8,8 @@
 // - Each Zoho lesson becomes one lesson; a lesson inside a chapter is titled "Chapter: Lesson". YouTube videos stay in
 //   place in the text. Zoho uploaded videos, pictures and documents are copied to storage (AWS_* and MEDIA_BUCKET in
 //   .env) when their file is in .data/zoho/files/<attachment id>.<ext>; until then they are listed as missing.
-// - A Zoho quiz becomes a quiz step with its questions, when the download has them (they come with an attempt).
+// - A Zoho quiz becomes a quiz step with its questions: from questions/<lesson id>.json (the list a course admin sees,
+//   with the right answers marked) or, failing that, from an attempt saved with the lesson.
 //   Right answers are known only from a graded attempt; a quiz without them comes in as a draft step whose right
 //   answers an admin ticks in the course builder before publishing. Quizzes with no questions are listed as skipped.
 // - A Zoho lesson named "Assignment ..." becomes an assignment step: learners hand in work and an admin reviews it.
@@ -50,8 +51,11 @@ const plainText = (html: string) => decode(html.replace(/<[^>]+>/g, ' ')).replac
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 3).trimEnd()}...` : s);
 // Builds quiz questions from the attempts saved with a Zoho quiz. Every attempt holds the questions and their options;
 // a graded attempt also marks the right options (RIGHT_CHOICE), so right answers are collected across attempts.
-const quizOf = (meta: Record<string, unknown> | undefined) => {
-  const atts = (Array.isArray(meta?.allAttemptsQuestions) ? meta!.allAttemptsQuestions : []) as Attempt[];
+// admin: the quiz's question list as a course admin sees it (questions/<lesson id>.json), with every option and the
+// right ones marked. Read first; graded attempts fill in what it lacks.
+const quizOf = (meta: Record<string, unknown> | undefined, admin?: { QUESTIONS?: NonNullable<NonNullable<Attempt['questions']>[number]['question'] & { answers?: { type?: string; content?: string; order?: string }[] }>[] }) => {
+  const fromAdmin: Attempt[] = admin?.QUESTIONS?.some((q) => q.title) ? [{ questions: admin.QUESTIONS.map((q) => ({ question: q, answers: q.answers })) }] : [];
+  const atts = [...fromAdmin, ...(Array.isArray(meta?.allAttemptsQuestions) ? meta!.allAttemptsQuestions : [])] as Attempt[];
   const byId = new Map<string, CourseQuestion>();
   const opt = (html: string | undefined) => cut(plainText(html ?? '') || '(a picture in Zoho)', LIMITS.option);
   for (const a of atts) for (const it of a.questions ?? []) {
@@ -97,7 +101,9 @@ for (const dir of fs.readdirSync(RAW).sort().filter((d) => !only || d === only))
     const title = cut(chapter && chapter.toLowerCase() !== outline.name.trim().toLowerCase() ? `${chapter}: ${outline.name.trim()}` : outline.name.trim(), LIMITS.lessonTitle);
     const saved = path.join(RAW, dir, 'lessons', `${outline.id}.json`);
     if (outline.type === 'QUIZ') {
-      const qz = fs.existsSync(saved) ? quizOf((JSON.parse(fs.readFileSync(saved, 'utf8')) as Z).lessonMeta) : null;
+      const adminFile = path.join(RAW, dir, 'questions', `${outline.id}.json`);
+      const admin = fs.existsSync(adminFile) ? JSON.parse(fs.readFileSync(adminFile, 'utf8')) : undefined;
+      const qz = fs.existsSync(saved) || admin ? quizOf(fs.existsSync(saved) ? (JSON.parse(fs.readFileSync(saved, 'utf8')) as Z).lessonMeta : undefined, admin) : null;
       if (!qz?.questions.length) { r.quizzes.push(title); continue; }
       lessons.push({ id: `z${outline.id}`, title, body: '', kind: 'quiz', questions: qz.questions, passMark: qz.passMark });
       r.quizSteps++;
