@@ -31,12 +31,20 @@ async function send(method: string, url: string, body?: unknown): Promise<string
 }
 
 const CAPS: [string, boolean, boolean, boolean][] = [
-  ['Take courses, quizzes and exercises', true, true, true],
-  ['See own progress and profile', true, true, true],
+  ['Take courses, lessons, quizzes and assignments', true, true, true],
+  ['See own progress, due dates and profile', true, true, true],
+  ['Earn and download own certificates', true, true, true],
   ['See progress of direct reports (My team)', true, true, false],
+  ['Set due dates for direct reports', true, true, false],
   ['See progress of everyone (FDE detail, Teams)', true, false, false],
-  ['Change roles and set teams', true, false, false],
-  ['Disable and enable members', true, false, false],
+  ['Set due dates for anyone, a team or a group', true, false, false],
+  ['Create, edit, publish and delete courses', true, false, false],
+  ['Choose who can open a course and add members to it', true, false, false],
+  ['Review and grade assignment submissions', true, false, false],
+  ['Create groups and manage their members', true, false, false],
+  ['Revoke and reinstate certificates', true, false, false],
+  ['Change roles and set who reports to whom', true, false, false],
+  ['Disable and enable members, send reset links, unlock', true, false, false],
   ['Read the activity log', true, false, false],
 ];
 
