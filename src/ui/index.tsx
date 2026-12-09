@@ -1,6 +1,6 @@
 // Academy UI kit. Every page and block builds on these primitives only.
 // This is the single adapter layer: replacing these with Focus UI components later is a one-folder change.
-import { useEffect, useState, useSyncExternalStore, type ReactNode, type ButtonHTMLAttributes } from 'react';
+import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { conceptMap } from '../content';
 import { MEDIA_LINE, mediaSrc } from '../../shared/media';
 import { parseYouTube } from '../../shared/youtube';
@@ -136,7 +136,7 @@ function Inline({ s }: { s: string }) {
         const link = LINK.exec(p);
         if (link) return link[2]!.startsWith('#/')
           ? <a key={i} href={link[2]}>{link[1]}</a>
-          : <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer">{link[1]}</a>;
+          : <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer" title={link[1] === link[2] ? link[2] : undefined}>{link[1] === link[2] ? shortUrl(link[2]!) : link[1]}</a>;
         if (p.startsWith('`') && p.endsWith('`') && p.length > 2) return <code key={i}>{p.slice(1, -1)}</code>;
         if (p.startsWith('[[') && p.endsWith(']]')) {
           const [id, label] = p.slice(2, -2).split('|');
@@ -149,6 +149,63 @@ function Inline({ s }: { s: string }) {
       })}
     </>
   );
+}
+
+/** A bare link shown as its text reads better short: site and path, cut at 48 characters. */
+function shortUrl(u: string) {
+  try {
+    const x = new URL(u);
+    const t = (x.hostname.replace(/^www\./, '') + decodeURIComponent(x.pathname + x.hash).replace(/\/$/, '')).replace(/^([^/]+)\/#!/, '$1/');
+    return t.length > 48 ? `${t.slice(0, 47)}...` : t;
+  } catch { return u; }
+}
+
+/** A table row in lesson text: | a | b |. A literal <br> in a cell is a line break there. */
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_RULE = /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*:?-{0,}:?\s*\|?\s*$/;
+const cellsOf = (row: string) => row.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+function Cell({ s }: { s: string }) {
+  const parts = s.split(/<br\s*\/?>/i);
+  return <>{parts.map((x, i) => <Fragment key={i}>{i > 0 && <br />}<Inline s={x.trim()} /></Fragment>)}</>;
+}
+function Table({ rows }: { rows: string[] }) {
+  const head = rows.length > 1 && TABLE_RULE.test(rows[1]!) ? cellsOf(rows[0]!) : null;
+  const body = (head ? rows.slice(2) : rows).filter((r) => !TABLE_RULE.test(r)).map(cellsOf);
+  return (
+    <div className="rich-table">
+      <table>
+        {head && <thead><tr>{head.map((c, i) => <th key={i} scope="col"><Cell s={c.replace(/\*\*/g, '')} /></th>)}</tr></thead>}
+        <tbody>{body.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}><Cell s={c} /></td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
+/** A list, nested by indent: two spaces per level. Each item is "- text" or "1. text". */
+const LIST_ITEM = /^(\s*)(-|\d+\.)\s+(.*)$/;
+type Item = { ordered: boolean; text: string; kids: Item[] };
+function List({ lines }: { lines: string[] }) {
+  const root: Item[] = [];
+  const stack: { depth: number; items: Item[] }[] = [{ depth: -1, items: root }];
+  for (const l of lines) {
+    const m = LIST_ITEM.exec(l)!;
+    const depth = Math.floor(m[1]!.replace(/	/g, '  ').length / 2);
+    while (stack.length > 1 && stack[stack.length - 1]!.depth >= depth) stack.pop();
+    const parentItems = stack[stack.length - 1]!.items;
+    const it: Item = { ordered: m[2] !== '-', text: m[3]!, kids: [] };
+    parentItems.push(it);
+    stack.push({ depth, items: it.kids });
+  }
+  const render = (items: Item[], key: number): ReactNode => {
+    // Consecutive items of one kind make one list; a change of kind starts a new one.
+    const runs: Item[][] = [];
+    for (const it of items) { const last = runs[runs.length - 1]; if (last && last[0]!.ordered === it.ordered) last.push(it); else runs.push([it]); }
+    return runs.map((run, r) => {
+      const lis = run.map((it, j) => <li key={j}><Inline s={it.text} />{it.kids.length > 0 && render(it.kids, j)}</li>);
+      return run[0]!.ordered ? <ol key={`${key}-${r}`}>{lis}</ol> : <ul key={`${key}-${r}`}>{lis}</ul>;
+    });
+  };
+  return <>{render(root, 0)}</>;
 }
 
 /** One media line of lesson text: a picture, a video or audio player, or a document to download. */
@@ -179,12 +236,11 @@ export function Rich({ md }: { md: string }) {
       </div>
     );
   }
-  const ul = /^\s*-\s+/, ol = /^\s*\d+\.\s+/;
   for (const para of md.trim().split(/\n\s*\n/)) {
     const lines = para.split('\n');
     let k = 0;
     const heading = /^#{1,4}\s+/;
-    const kindOf = (l: string) => (MEDIA_LINE.test(l.trim()) ? 'm' : heading.test(l) ? 'h' : ul.test(l) ? 'ul' : ol.test(l) ? 'ol' : 'p');
+    const kindOf = (l: string) => (MEDIA_LINE.test(l.trim()) ? 'm' : heading.test(l) ? 'h' : TABLE_ROW.test(l) ? 't' : LIST_ITEM.test(l) ? 'list' : 'p');
     while (k < lines.length) {
       const kind = kindOf(lines[k]);
       if (kind === 'm') {
@@ -201,11 +257,10 @@ export function Rich({ md }: { md: string }) {
       const grp: string[] = [];
       while (k < lines.length && kindOf(lines[k]) === kind) grp.push(lines[k++]);
       const key = out.length;
-      if (kind === 'p') out.push(<p key={key}><Inline s={grp.join(' ')} /></p>);
-      else {
-        const items = grp.map((l, j) => <li key={j}><Inline s={l.replace(kind === 'ul' ? ul : ol, '')} /></li>);
-        out.push(kind === 'ul' ? <ul key={key}>{items}</ul> : <ol key={key}>{items}</ol>);
-      }
+      // In a paragraph, a line ending in two spaces keeps its line break; other lines run on.
+      if (kind === 'p') out.push(<p key={key}>{grp.map((l, j) => <Fragment key={j}>{j > 0 && (/\s{2}$/.test(grp[j - 1]!) ? <br /> : ' ')}<Inline s={l.trim()} /></Fragment>)}</p>);
+      else if (kind === 't') out.push(<Table key={key} rows={grp} />);
+      else out.push(<List key={key} lines={grp} />);
     }
   }
   return <div className="rich">{out}</div>;
