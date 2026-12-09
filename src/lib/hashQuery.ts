@@ -13,6 +13,12 @@ export function parseQuery(hash: string): URLSearchParams {
 /** The hash without its query: "#/admin?u=7" gives "#/admin". */
 export const hashPath = (hash: string) => (hash.indexOf('?') < 0 ? hash : hash.slice(0, hash.indexOf('?')));
 
+/** True when two hashes are the same page, whatever their query: "#/admin?u=7" and "#/admin" are, "#" and "#/" are, "#/a/" and "#/a" are. */
+export const sameRoute = (a: string, b: string) => {
+  const n = (h: string) => hashPath(h).replace(/^#\/?/, '').replace(/\/+$/, '');
+  return n(a) === n(b);
+};
+
 export function buildHash(path: string, params: URLSearchParams): string {
   const s = params.toString();
   return s ? `${path}?${s}` : path;

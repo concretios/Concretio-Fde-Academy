@@ -472,7 +472,7 @@ th { font-weight: 600; }
 :root[data-theme='dark'] .onbtop img { filter: none; }
 .onbprog { flex: 1; height: 6px; border-radius: 99px; background: var(--surface2); overflow: hidden; max-width: 420px; margin: 0 auto; }
 .onbprog i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .35s ease; }
-.onbtop .linklike { margin-left: auto; }
+.onbtop .onbskips { margin-left: auto; display: flex; gap: 16px; white-space: nowrap; }
 .onbmain { flex: 1; width: 100%; max-width: 680px; margin: 0 auto; padding: 24px 22px 48px; position: relative; }
 .onbwelcome { padding-top: 6vh; }
 .onbwelcome h1, .onbq { font-size: 2rem; }

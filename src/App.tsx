@@ -4,6 +4,7 @@ import { Sidebar, LOGO_FULL } from './components/Sidebar';
 import { TreeOverlay } from './components/Tree';
 import { CourseBar } from './components/CourseBar';
 import { initAuth, roleOf, useAuth } from './lib/auth';
+import { isModalOpen } from './lib/dialog';
 import { href, useRouteState } from './lib/router';
 import { nextAction } from './lib/stats';
 import { useProgress } from './lib/store';
@@ -98,6 +99,9 @@ export function App() {
   const lockToggle = useCallback(() => { clearTimeout(peekTimer.current); setPeek(false); toggleCollapsed(); }, [toggleCollapsed]);
   const progressRef = useRef(p);
   progressRef.current = p;
+  // A manager or admin who never answered the FDE setup questions goes Home with the shortcuts, not into the wizard.
+  const homeFirst = useRef(false);
+  homeFirst.current = auth.status === 'user' && roleOf(auth.user) !== 'learner' && !p.profile.done;
 
   useEffect(() => { document.documentElement.dataset.theme = p.theme; }, [p.theme]);
   useEffect(() => { void initAuth(); startAcademyWatch(); }, []);
@@ -111,6 +115,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isModalOpen()) return; // a dialog, drawer or palette owns the keyboard
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen(true); return; }
       if (typing(e.target) || mod || e.altKey) return;
@@ -118,10 +123,10 @@ export function App() {
       else if (e.key === '?') { setHelp(true); }
       else if (e.key === '[') { toggleCollapsed(); }
       else if (e.key === 'Escape') { setHelp(false); }
-      else if (e.key.toLowerCase() === 'c') { window.location.hash = nextAction(progressRef.current).href; }
+      else if (e.key.toLowerCase() === 'c') { window.location.hash = homeFirst.current ? '#/' : nextAction(progressRef.current).href; }
       else if (e.key.toLowerCase() === 'g') { gPressed.current = Date.now(); }
       else if (Date.now() - gPressed.current < 1200) {
-        const dest: Record<string, string> = { h: '#/', d: '#/fde', p: '#/path', l: '#/playground' };
+        const dest: Record<string, string> = { h: '#/', d: homeFirst.current ? '#/' : '#/fde', p: '#/path', l: '#/playground' };
         const k = e.key.toLowerCase();
         if (dest[k]) { window.location.hash = dest[k]; gPressed.current = 0; }
       }

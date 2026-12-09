@@ -11,6 +11,7 @@ import { href } from '../lib/router';
 import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
 import { Badge, Button, Crumbs, LinkButton, PageHead, Rich } from '../ui';
 import { ask } from '../ui/confirm';
+import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
 import { Icon, type IconName } from '../ui/icons';
 import { CourseMembers } from './CourseMembers';
 import { MEDIA_ACCEPT, mediaMarkup, sizeLabel } from '../../shared/media';
@@ -166,12 +167,8 @@ function CourseEditor({ slug }: { slug: string | null }) {
   useEffect(() => {
     try { if (dirty) localStorage.setItem(backupKey(slug), JSON.stringify(d)); else localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ }
   }, [d, dirty, slug]);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  // Leaving with unsaved edits (tab close, a link, Back) asks first; Cancel keeps the edits. No prompt once saved.
+  useUnsavedGuard(dirty, { body: `You have unsaved changes to ${d.title.trim() ? `"${d.title.trim()}"` : 'this course'}. A draft copy is kept in this browser, but it will not reach other devices.` });
 
   const check = useMemo(() => validateCourseInput(toInput(d), newId), [d]);
   const errRef = useRef<HTMLDivElement>(null);
@@ -190,6 +187,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
     const r = course ? await send('PUT', `/api/admin/courses/${course.id}`, toInput(d)) : await send('POST', '/api/admin/courses', toInput(d));
     if (!r.ok) { say('err', r.error); return null; }
     const base = toDraft(r.course);
+    releaseGuard(); // saved: the code below may move to the new address before this page re-renders as clean
     try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ }
     setCourse(r.course); setD(base); setSaved(JSON.stringify(base));
     setFilesTick((t) => t + 1); // which files the saved lessons use may have changed
@@ -334,7 +332,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
 
       {!check.ok && dirty && <p className="muted small" role="note">Before saving: <span className="warnText">{check.error}</span></p>}
 
-      {course && <DeleteCourse course={course} onDeleted={() => { try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ } }} />}
+      {course && <DeleteCourse course={course} onDeleted={() => { releaseGuard(); try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ } }} />}
     </div>
   );
 }

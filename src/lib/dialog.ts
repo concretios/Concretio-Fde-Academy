@@ -17,6 +17,8 @@ export function useScrollLock(active: boolean) {
 
 // Open overlays, oldest first. Only the last one reacts to Tab and Esc.
 const layers: RefObject<HTMLElement | null>[] = [];
+/** True while any modal, drawer or dialog is open: global shortcuts stay quiet then. */
+export const isModalOpen = () => layers.length > 0 || locks > 0;
 export const isTopLayer = (ref: RefObject<HTMLElement | null>) => layers[layers.length - 1] === ref;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';

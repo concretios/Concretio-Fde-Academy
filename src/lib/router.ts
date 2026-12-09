@@ -43,7 +43,7 @@ export function useRouteState(): { now: string[]; page: string[] } {
     let at = routeKey();
     window.history.scrollRestoration = 'manual';
     // Our mark on a history entry. Back and Forward land on marked entries; a new navigation always starts unmarked.
-    const stamp = () => { if (!window.history.state?.k) window.history.replaceState({ ...window.history.state, k: 1 }, ''); };
+    const stamp = () => { if (!window.history.state?.k) window.history.replaceState({ ...window.history.state, k: 1, t: Date.now() }, ''); }; // t: creation time, so the unsaved guard can tell Back from Forward
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     if (nav && (nav.type === 'reload' || nav.type === 'back_forward')) pending.current = scrollMap()[at] ?? null;
     stamp();

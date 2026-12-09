@@ -1,7 +1,7 @@
 // The pure parts of the URL state helpers (src/lib/hashQuery.ts): parsing a hash query and patching it.
 // Run: npm run test:ui-helpers
 import assert from 'node:assert/strict';
-import { buildHash, oneOf, parseQuery, patchHash } from '../src/lib/hashQuery';
+import { buildHash, oneOf, parseQuery, patchHash, sameRoute } from '../src/lib/hashQuery';
 
 assert.equal(parseQuery('#/admin?u=7&path=fde').get('u'), '7');
 assert.equal(parseQuery('#/admin?u=7&path=fde').get('path'), 'fde');
@@ -32,5 +32,14 @@ assert.equal(rt.split('?')[0], '#/admin');
 assert.equal(oneOf(parseQuery('#/x?status=zzz'), 'status', ['a', 'b'] as const, 'a'), 'a');
 assert.equal(oneOf(parseQuery('#/x?status=b'), 'status', ['a', 'b'] as const, 'a'), 'b');
 assert.equal(oneOf(parseQuery('#/x'), 'status', ['a', 'b'] as const, 'a'), 'a');
+
+// sameRoute: the unsaved guard asks only when the page changes, never for a query-only change (filter, drawer)
+assert.ok(sameRoute('#/build/x?u=7', '#/build/x'), 'the query is ignored');
+assert.ok(sameRoute('#/admin?u=1', '#/admin?u=2'));
+assert.ok(sameRoute('#', '#/') && sameRoute('', '#/'), 'the bare hash is Home');
+assert.ok(sameRoute('#/groups/g1/', '#/groups/g1'), 'a trailing slash is the same page');
+assert.ok(!sameRoute('#/groups/g1', '#/groups/g2'), 'another group is another page');
+assert.ok(!sameRoute('#/build', '#/build/new-slug'), 'a new course moving to its address is another page');
+assert.ok(!sameRoute('#/', '#/fde'));
 
 console.log('hash query helpers: ok');
