@@ -9,6 +9,7 @@ import { requiredSfItems } from '../lib/sfPath';
 import { sfLevelStats } from './Salesforce';
 import { Badge, Button, PageHead, Progress } from '../ui';
 import { CloseButton, Modal } from '../ui/Modal';
+import { closeKey, oneOf, orNull, useHashQuery } from '../lib/hashQuery';
 
 interface Learner { id: string; name: string; email: string; joined: number; updatedAt: number; data: ProgressData | null }
 
@@ -23,10 +24,7 @@ const ago = (t: number) => {
   return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
 };
 
-type Path = 'all' | 'sf' | 'claude';
 type Status = 'all' | 'notstarted' | 'inprogress' | 'stalled' | 'finished';
-type Flag = 'all' | 'yes' | 'no';
-type Recent = 'all' | 'day' | 'week' | 'older' | 'never';
 type SortKey = 'name' | 'pct' | 'sf' | 'cur' | 'active';
 
 const SORTS: { key: SortKey; label: string; dir: 1 | -1 }[] = [
@@ -43,17 +41,30 @@ export function AdminPage() {
   const auth = useAuth();
   const [rows, setRows] = useState<Learner[] | null>(null);
   const [err, setErr] = useState('');
-  const [q, setQ] = useState('');
-  const [path, setPath] = useState<Path>('all');
-  const [status, setStatus] = useState<Status>('all');
-  const [day1, setDay1] = useState<Flag>('all');
-  const [fin, setFin] = useState<Flag>('all');
-  const [mod, setMod] = useState('all');
-  const [recent, setRecent] = useState<Recent>('all');
-  const [sortIx, setSortIx] = useState(0);
-  const [sel, setSel] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const sort = SORTS[sortIx];
+  // Filters, sort and the open drawer live in the URL (#/admin?status=stalled&u=<id>); defaults are left out, bad values fall back.
+  const [qs, setQs] = useHashQuery();
+  const q = qs.get('q') ?? '';
+  const path = oneOf(qs, 'path', ['all', 'sf', 'claude'] as const, 'all');
+  const status = oneOf(qs, 'status', ['all', 'notstarted', 'inprogress', 'stalled', 'finished'] as const, 'all');
+  const day1 = oneOf(qs, 'day1', ['all', 'yes', 'no'] as const, 'all');
+  const fin = oneOf(qs, 'fin', ['all', 'yes', 'no'] as const, 'all');
+  const mod = oneOf(qs, 'mod', ['all', ...Array.from({ length: modules.length + 1 }, (_, i) => String(i))], 'all');
+  const recent = oneOf(qs, 'recent', ['all', 'day', 'week', 'older', 'never'] as const, 'all');
+  const sortIx = oneOf(qs, 'sort', SORTS.map((_, i) => String(i)), '0');
+  const sel = qs.get('u');
+  const sort = SORTS[Number(sortIx)];
+  const setQ = (v: string) => setQs({ q: orNull(v) });
+  const setPath = (v: string) => setQs({ path: orNull(v, 'all') });
+  const setStatus = (v: string) => setQs({ status: orNull(v, 'all') });
+  const setDay1 = (v: string) => setQs({ day1: orNull(v, 'all') });
+  const setFin = (v: string) => setQs({ fin: orNull(v, 'all') });
+  const setMod = (v: string) => setQs({ mod: orNull(v, 'all') });
+  const setRecent = (v: string) => setQs({ recent: orNull(v, 'all') });
+  const setSortIx = (i: number) => setQs({ sort: orNull(String(i), '0') });
+  const openRow = (id: string) => setQs({ u: id }, { push: true }); // a history entry: Back closes the drawer and keeps the filters
+  const setSel = (id: string) => setQs({ u: id }); // Previous, Next and the arrow keys replace it
+  const closeSel = () => closeKey('u');
 
   const load = () => {
     setErr('');
@@ -127,7 +138,7 @@ export function AdminPage() {
   if (!rows) return <PageHead title={title}>Loading...</PageHead>;
 
   const anyFilter = !!q || path !== 'all' || status !== 'all' || day1 !== 'all' || fin !== 'all' || mod !== 'all' || recent !== 'all';
-  const clear = () => { setQ(''); setPath('all'); setStatus('all'); setDay1('all'); setFin('all'); setMod('all'); setRecent('all'); };
+  const clear = () => setQs({ q: null, path: null, status: null, day1: null, fin: null, mod: null, recent: null });
 
   const csv = () => {
     const head = ['name', 'email', 'joined', 'last_active', 'path', 'status', 'overall_pct', 'day1_proof', 'final_passed', 'sf_items_done', 'sf_items_total', 'sf_pct', ...SF_LEVELS.map((lv) => `sf_${lv.id}_pct`), ...modules.map((m) => `m${m.number}_pct`)];
@@ -148,7 +159,7 @@ export function AdminPage() {
   );
   const nowOn = (r: Row) => (r.cur >= modules.length ? 'All done' : `M${modules[r.cur].number}`);
   const copy = (t: string) => { navigator.clipboard?.writeText(t).then(() => setCopied(true)).catch(() => undefined); };
-  const keyOpen = (id: string) => (e: ReactKey<HTMLTableRowElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(id); } };
+  const keyOpen = (id: string) => (e: ReactKey<HTMLTableRowElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRow(id); } };
 
   return (
     <div className="admwide">
@@ -175,7 +186,7 @@ export function AdminPage() {
 
       <div className="admbar">
         <input type="text" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search learners" />
-        <select value={path} onChange={(e) => setPath(e.target.value as Path)} aria-label="Program">
+        <select value={path} onChange={(e) => setPath(e.target.value)} aria-label="Program">
           <option value="all">All programs</option><option value="sf">Salesforce FDE</option><option value="claude">Claude academy only</option>
         </select>
         <select value={mod} onChange={(e) => setMod(e.target.value)} aria-label="Currently on module">
@@ -183,16 +194,16 @@ export function AdminPage() {
           {modules.map((m, i) => <option key={m.id} value={i}>Now on M{m.number}</option>)}
           <option value={modules.length}>Finished all modules</option>
         </select>
-        <select value={status} onChange={(e) => setStatus(e.target.value as Status)} aria-label="Status">
+        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
           <option value="all">Any status</option><option value="notstarted">Not started</option><option value="inprogress">In progress</option><option value="stalled">Stalled {STALLED_DAYS}+ days</option><option value="finished">Finished</option>
         </select>
-        <select value={recent} onChange={(e) => setRecent(e.target.value as Recent)} aria-label="Last active">
+        <select value={recent} onChange={(e) => setRecent(e.target.value)} aria-label="Last active">
           <option value="all">Active: any time</option><option value="day">Last 24 hours</option><option value="week">Last 7 days</option><option value="older">Over 7 days ago</option><option value="never">Never</option>
         </select>
-        <select value={day1} onChange={(e) => setDay1(e.target.value as Flag)} aria-label="Day 1 proof">
+        <select value={day1} onChange={(e) => setDay1(e.target.value)} aria-label="Day 1 proof">
           <option value="all">Day 1: any</option><option value="yes">Day 1 done</option><option value="no">Day 1 open</option>
         </select>
-        <select value={fin} onChange={(e) => setFin(e.target.value as Flag)} aria-label="Final exam">
+        <select value={fin} onChange={(e) => setFin(e.target.value)} aria-label="Final exam">
           <option value="all">Final: any</option><option value="yes">Final passed</option><option value="no">Final open</option>
         </select>
         {anyFilter && <Button variant="ghost" size="sm" onClick={clear}>Clear filters</Button>}
@@ -216,7 +227,7 @@ export function AdminPage() {
             </thead>
             <tbody>
               {shown.map((r, ri) => (
-                <tr key={r.id} className={`admrow${sel === r.id ? ' sel' : ''}`} tabIndex={0} onClick={() => setSel(r.id)} onKeyDown={keyOpen(r.id)} style={{ ['--i' as string]: Math.min(ri, 14) }} aria-label={`Open detail for ${r.name}`}>
+                <tr key={r.id} className={`admrow${sel === r.id ? ' sel' : ''}`} tabIndex={0} onClick={() => openRow(r.id)} onKeyDown={keyOpen(r.id)} style={{ ['--i' as string]: Math.min(ri, 14) }} aria-label={`Open detail for ${r.name}`}>
                   <td className="admwho">
                     <b>{r.name}</b>
                     <span className="small muted">{r.email}</span>
@@ -242,14 +253,14 @@ export function AdminPage() {
       )}
 
       {cur && (
-        <Modal open onClose={() => setSel(null)} label={`Detail for ${cur.name}`} kind="drawer" className="admdrawer" onKeyDown={onDrawerKey}>
+        <Modal open onClose={closeSel} label={`Detail for ${cur.name}`} kind="drawer" className="admdrawer" onKeyDown={onDrawerKey}>
           <div className="admdhead">
             <div>
               <h2>{cur.name}</h2>
               <div className="small muted">{cur.email}</div>
               <div className="admtags">{cur.sf ? <Badge tone="ok">Salesforce FDE</Badge> : <Badge>Claude academy</Badge>}{cur.state === 'stalled' && <Badge tone="warn">Stalled</Badge>}{cur.state === 'finished' && <Badge tone="ok">Finished</Badge>}{cur.state === 'notstarted' && <Badge>Not started</Badge>}</div>
             </div>
-            <CloseButton onClick={() => setSel(null)} />
+            <CloseButton onClick={closeSel} />
           </div>
           <div className="admdbody">
             <div className="admdgrid">

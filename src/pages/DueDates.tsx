@@ -7,6 +7,7 @@ import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import type { CohortRow, CourseCard } from '../lib/people';
 import { href } from '../lib/router';
+import { useQueryText } from '../lib/hashQuery';
 import { Badge, Button, PageHead } from '../ui';
 import { ask } from '../ui/confirm';
 
@@ -40,7 +41,7 @@ export function DueDatesPage() {
   const [day, setDay] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useQueryText('filter');
 
   const all = people.state === 'ok' ? people.data.filter((p) => !p.disabled) : [];
   // A manager sees only their reports here; an admin picks among learners and managers.

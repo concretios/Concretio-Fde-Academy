@@ -8,6 +8,7 @@ import { useApi } from '../lib/api';
 import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
+import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
 import { Badge, Button, Crumbs, LinkButton, PageHead, Rich } from '../ui';
 import { ask } from '../ui/confirm';
 import { Icon, type IconName } from '../ui/icons';
@@ -42,7 +43,9 @@ let listFlash: string | null = null; // shown on the list after a course is dele
 
 function CourseList() {
   const res = useApi('/api/courses', (j) => (j.courses ?? []) as CourseCard[]);
-  const [f, setF] = useState<Filter>('all');
+  const [qs, setQs] = useHashQuery(); // the stat-card filter lives in the URL (#/build?f=draft)
+  const f = oneOf<Filter>(qs, 'f', ['all', 'published', 'draft', 'archived'], 'all');
+  const setF = (v: Filter) => setQs({ f: orNull(v, 'all') });
   const [note] = useState(listFlash);
   useEffect(() => { listFlash = null; }, []);
   const all = res.state === 'ok' ? res.data : [];

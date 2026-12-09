@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { roleOf, useAuth } from '../lib/auth';
 import { Button, PageHead } from '../ui';
+import { useQueryText } from '../lib/hashQuery';
 
 interface Item { id: string; at: number; text: string; actor: string }
 
@@ -17,7 +18,7 @@ export function ActivityPage() {
   const auth = useAuth();
   const [items, setItems] = useState<Item[] | null>(null);
   const [err, setErr] = useState('');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useQueryText();
 
   const load = () => {
     setErr('');

@@ -6,6 +6,7 @@ import type { Course } from '../../shared/courses';
 import type { PublicCertificate } from '../../shared/certificates';
 import { useApi } from '../lib/api';
 import { href } from '../lib/router';
+import { useQueryText } from '../lib/hashQuery';
 import { LOGO_FULL } from '../components/Sidebar';
 import { Badge, Button, CopyButton, LinkButton, PageHead } from '../ui';
 import { ask } from '../ui/confirm';
@@ -123,7 +124,7 @@ export function VerifyPage({ id }: { id?: string }) {
 /* ---------------- Admin: every certificate, with revoke ---------------- */
 export function CertificatesAdminPage() {
   const res = useApi('/api/admin/certificates', (j) => (j.certificates ?? []) as AdminCertificate[]);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useQueryText();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState('');
   if (res.state === 'loading') return <p className="muted">Loading certificates...</p>;

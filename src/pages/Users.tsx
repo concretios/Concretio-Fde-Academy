@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
 import { Button, PageHead } from '../ui';
+import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
 import { ask } from '../ui/confirm';
 
 interface Person { id: string; name: string; email: string; joined: number; lastActive: number; role: Role; managerId: string | null; disabled: boolean; lockedUntil: number | null; password: boolean }
@@ -48,9 +49,14 @@ export function UsersPage() {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [err, setErr] = useState('');
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
-  const [tab, setTab] = useState<Tab>('members');
-  const [q, setQ] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'all' | Role>('all');
+  // Tab, search and role filter live in the URL (#/users?tab=teams&role=manager&q=ana) so a reload keeps the view.
+  const [qs, setQs] = useHashQuery();
+  const tab = oneOf<Tab>(qs, 'tab', ['members', 'teams', 'roles'], 'members');
+  const roleFilter = oneOf<'all' | Role>(qs, 'role', ['all', 'admin', 'manager', 'learner'], 'all');
+  const q = qs.get('q') ?? '';
+  const setTab = (t: Tab) => setQs({ tab: orNull(t, 'members') });
+  const setQ = (v: string) => setQs({ q: orNull(v) });
+  const setRoleFilter = (v: 'all' | Role) => setQs({ role: orNull(v, 'all') });
 
   const load = () => {
     setErr('');

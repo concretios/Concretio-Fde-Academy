@@ -8,6 +8,7 @@ import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { ago, pctOf, shortTitle, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
+import { useQueryText } from '../lib/hashQuery';
 import { lessonById } from '../content';
 import { Badge, Button, PageHead, Progress } from '../ui';
 import { Icon } from '../ui/icons';
@@ -108,7 +109,7 @@ function PeopleView({ org }: { org: boolean }) {
   const cohort = useApi('/api/admin/cohort', (j) => (j.learners ?? []) as CohortRow[]);
   const courses = useApi('/api/courses', (j) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.status === 'published'));
   const times = useApi(`/api/insights/people?today=${localDay()}`, (j) => (j.people ?? []) as PersonTime[]);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useQueryText();
   const ready = cohort.state === 'ok' && courses.state === 'ok' && times.state === 'ok';
   const people = useMemo(() => (ready ? summarize(cohort.data.filter((r) => !r.disabled), courses.data) : []), [ready, cohort, courses]);
   if (!ready) {
