@@ -43,6 +43,9 @@ export function DueDatesPage() {
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
   const [filter, setFilter] = useQueryText('filter');
 
+  // Assigned-only courses: the server touches only enrolled people. Admins can read that list; a manager cannot, so the count there stays an upper bound.
+  const assignedOnly = courses.state === 'ok' && courses.data.find((c) => c.id === courseId)?.access === 'assigned';
+  const enrolled = useApi(admin && assignedOnly ? `/api/admin/courses/${courseId}/members` : null, (j) => new Set(((j.members ?? []) as { userId: string }[]).map((m) => m.userId)));
   const all = people.state === 'ok' ? people.data.filter((p) => !p.disabled) : [];
   // A manager sees only their reports here; an admin picks among learners and managers.
   const learners = all.filter((p) => (admin ? p.role !== 'admin' : p.managerId === me));
@@ -52,8 +55,8 @@ export function DueDatesPage() {
   const reach = kind === 'all' ? learners.length : kind === 'team' ? all.filter((p) => p.managerId === teamOf).length : kind === 'group' ? (groupList.find((g) => g.id === groupId)?.memberIds.filter((m) => all.some((p) => p.id === m)).length ?? 0) : userId ? 1 : 0;
 
   // Of the people the target reaches, how many have a date on this course: only they can have one removed.
-  const reached = new Set(kind === 'all' ? learners.map((p) => p.id) : kind === 'team' ? all.filter((p) => p.managerId === teamOf).map((p) => p.id) : kind === 'group' ? groupList.find((g) => g.id === groupId)?.memberIds ?? [] : userId ? [userId] : []);
-  const withDue = list.state === 'ok' ? list.data.due.filter((r) => r.courseId === courseId && reached.has(r.userId)).length : 0;
+  const reached = new Set(kind === 'all' ? learners.map((p) => p.id) : kind === 'team' ? all.filter((p) => p.managerId === teamOf).map((p) => p.id) : kind === 'group' ? (groupList.find((g) => g.id === groupId)?.memberIds ?? []).filter((m) => all.some((p) => p.id === m)) : userId ? [userId] : []);
+  const withDue = list.state === 'ok' ? list.data.due.filter((r) => r.courseId === courseId && reached.has(r.userId) && (!assignedOnly || enrolled.state !== 'ok' || enrolled.data.has(r.userId))).length : 0;
 
   const rows = useMemo(() => {
     const d = list.state === 'ok' ? list.data.due : [];

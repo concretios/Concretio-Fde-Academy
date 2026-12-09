@@ -112,7 +112,13 @@ function AppInner() {
   const mainRef = useRef<HTMLElement>(null);
   const routeKey = route.join('/');
   useEffect(() => {
-    const set = () => { const h = document.querySelector('h1')?.textContent?.trim(); document.title = h ? `${h} | Concretio Academy` : 'Concretio Academy'; };
+    // Sub-routes share a heading with their parent or sibling (#/insights/team and #/team, #/tiers/1), so they add the route's own label.
+    const set = () => {
+      const h = document.querySelector('h1')?.textContent?.trim();
+      const [a, b] = route;
+      const t = !h ? '' : !b ? h : a === 'insights' ? `Insights: ${h}` : a === 'playground' ? `Playground: ${b}` : a === 'tiers' ? `${h}: Tier ${b}` : h;
+      document.title = t ? `${t} | Concretio Academy` : 'Concretio Academy';
+    };
     set();
     const t = setTimeout(set, 600); // a page that loads its data shows its real heading a moment later
     return () => clearTimeout(t);

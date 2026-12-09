@@ -131,6 +131,8 @@ export function AdminPage() {
     else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); const n = shown[Math.max(selIx - 1, 0)]; if (n) setSel(n.id); }
   };
   useEffect(() => { setCopied(false); }, [sel]);
+  // A dead drawer key (disabled or unknown person) is dropped from the URL, replacing the entry.
+  useEffect(() => { if (sel && rows && !rows.some((r) => r.id === sel)) setQs({ u: null }); }, [sel, rows]);
 
   const team = roleOf(auth.user) === 'manager';
   const title = team ? 'FDE detail: my team' : 'FDE detail';
