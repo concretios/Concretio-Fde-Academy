@@ -192,6 +192,9 @@ function CourseCrumbs({ c, here }: { c: Course; here?: string }) {
   return <Crumbs items={[{ label: 'Courses', href: href('courses') }, { label: c.title, href: href('courses', c.slug) }, ...(here ? [{ label: here }] : [])]} />;
 }
 
+/** An admin looking at a draft is previewing it: the way back goes to the editor. Everyone else, and published courses, get no extra link. */
+const editorBack = (c: Course, admin: boolean) => (admin && c.status === 'draft' ? { href: href('build', c.slug), label: 'Back to editor' } : undefined);
+
 function CourseHome({ c }: { c: Course }) {
   const p = useProgress();
   const admin = roleOf(useAuth().user) === 'admin';
@@ -205,7 +208,7 @@ function CourseHome({ c }: { c: Course }) {
   return (
     <div className="stack">
       <CourseCrumbs c={c} />
-      <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title}>{c.summary}</PageHead>
+      <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title} back={editorBack(c, admin)}>{c.summary}</PageHead>
       {admin && <div className="row"><LinkButton size="sm" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit course</LinkButton></div>}
       {c.status === 'archived' && <div className="card notice">This course is archived. You can still read it, but the quiz is closed.</div>}
       {c.status === 'draft' && <div className="card notice">Draft: only admins can see this course.</div>}
@@ -265,7 +268,7 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
   return (
     <div className="stack">
       <CourseCrumbs c={c} here={l.title} />
-      <PageHead kicker={kicker} title={l.title} />
+      <PageHead kicker={kicker} title={l.title} back={editorBack(c, roleOf(auth.user) === 'admin')} />
       {l.video && <YouTubePlayer url={l.video} title={l.title} />}
       {k === 'lesson' && (l.body.trim() || !l.video) && <article className="card">{l.body.trim() ? <Rich md={l.body} /> : <p className="muted">This lesson has no text yet.</p>}</article>}
       {k !== 'lesson' && l.body.trim() && <article className="card">{<Rich md={l.body} />}</article>}
@@ -370,13 +373,14 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
 
 function QuizView({ c }: { c: Course }) {
   const p = useProgress();
+  const admin = roleOf(useAuth().user) === 'admin';
   const quiz = c.body!.quiz;
   if (!quiz.length) return <Problem error="This course has no quiz." what="quiz" back={{ href: href('courses', c.slug), label: 'Back to the course' }} />;
   const last = c.body!.lessons[c.body!.lessons.length - 1];
   return (
     <div className="stack">
       <CourseCrumbs c={c} here="Quiz" />
-      <PageHead kicker="Quiz" title={c.title} back={last ? { href: href('courses', c.slug, 'lesson', last.id), label: 'Back to last lesson' } : undefined} />
+      <PageHead kicker="Quiz" title={c.title} back={editorBack(c, admin) ?? (last ? { href: href('courses', c.slug, 'lesson', last.id), label: 'Back to last lesson' } : undefined)} />
       <QuizBox questions={quiz} passMark={c.body!.passMark} open={c.status === 'published'} closedText={`This course is ${c.status}, so the quiz is closed.`}
         url={`/api/courses/${encodeURIComponent(c.slug)}/quiz`} best={p.courses[c.id]?.quiz}
         onGraded={(j) => { if (j.progress?.quiz) actions.setCourseQuiz(c.id, j.progress.quiz, c.title, j.score, j.total); }}

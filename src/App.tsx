@@ -73,7 +73,7 @@ function NotForYourRole({ admins }: { admins: boolean }) {
   );
 }
 
-export function App() {
+function AppInner() {
   const { now, page: route } = useRouteState();
   const p = useProgress();
   const auth = useAuth();
@@ -126,7 +126,7 @@ export function App() {
       else if (e.key.toLowerCase() === 'c') { window.location.hash = homeFirst.current ? '#/' : nextAction(progressRef.current).href; }
       else if (e.key.toLowerCase() === 'g') { gPressed.current = Date.now(); }
       else if (Date.now() - gPressed.current < 1200) {
-        const dest: Record<string, string> = { h: '#/', d: homeFirst.current ? '#/' : '#/fde', p: '#/path', l: '#/playground' };
+        const dest: Record<string, string> = { h: '#/', d: homeFirst.current ? '#/' : '#/fde', p: homeFirst.current ? '#/' : '#/path', l: homeFirst.current ? '#/' : '#/playground' };
         const k = e.key.toLowerCase();
         if (dest[k]) { window.location.hash = dest[k]; gPressed.current = 0; }
       }
@@ -214,8 +214,12 @@ export function App() {
       <TreeOverlay />
       {help && <ShortcutsHelp onClose={() => setHelp(false)} />}
       <ConceptDrawer />
-      <ConfirmHost />
       <Celebration />
     </div>
   );
+}
+
+// ConfirmHost lives at the root so ask() works in every state: loading, guest, verify and reset pages too.
+export function App() {
+  return <><AppInner /><ConfirmHost /></>;
 }

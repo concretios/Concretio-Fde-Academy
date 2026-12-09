@@ -1,6 +1,6 @@
-// Imperative confirm dialog: `if (!(await ask({ ... }))) return;`. Mount <ConfirmHost /> once (App.tsx).
+// Imperative confirm dialog: `if (!(await ask({ ... }))) return;`. Mount <ConfirmHost /> once at the app root (App.tsx).
 // Only one dialog at a time: a second ask() while one is open resolves false at once (so a double click on a trigger cannot stack dialogs or run the action twice).
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from './Modal';
 import { Button } from './index';
@@ -45,6 +45,8 @@ export function ConfirmHost() {
     const t = setTimeout(() => setShield(false), SHIELD_MS);
     return () => clearTimeout(t);
   }, [p]);
+  // If the host goes away with a dialog open, settle it as Cancel so the caller does not hang and the next ask() is not refused.
+  useEffect(() => () => { pending?.done(false); }, []);
   return (
     <>
       {p && <ConfirmDialog key={p.id} p={p} />}

@@ -82,9 +82,10 @@ export function UsersPage() {
   if (!people) return <PageHead title={title}>Loading...</PageHead>;
 
   const setRole = async (p: Person, role: Role) => {
-    // Only a change to or from Admin asks; the select is controlled, so on Cancel it shows the old role again.
+    // Every role change asks; the select is controlled, so on Cancel it shows the old role again.
     if (role === 'admin' && !(await ask({ title: `Make ${p.name} an admin?`, body: 'Admins manage every member, course and setting, and can see all progress.', confirmLabel: 'Make admin', tone: 'danger' }))) return;
     if (p.role === 'admin' && !(await ask({ title: `Take admin access from ${p.name}?`, body: `They become a ${ROLE_LABEL[role].toLowerCase()} and lose access to the admin pages.`, confirmLabel: `Make ${ROLE_LABEL[role].toLowerCase()}`, tone: 'danger' }))) return;
+    if (role !== 'admin' && p.role !== 'admin' && !(await ask({ title: `Make ${p.name} a ${ROLE_LABEL[role].toLowerCase()}?`, confirmLabel: `Make ${ROLE_LABEL[role]}`, tone: 'primary' }))) return;
     const e = await send('PATCH', `/api/admin/users/${encodeURIComponent(p.id)}/role`, { role });
     setNote({ text: e ?? `${p.name} is now ${ROLE_LABEL[role].toLowerCase()}.`, bad: !!e });
     if (!e) setPeople((all) => all && all.map((x) => (x.id === p.id ? { ...x, role } : x)));

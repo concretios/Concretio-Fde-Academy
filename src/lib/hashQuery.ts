@@ -22,6 +22,13 @@ export const sameRoute = (a: string, b: string) => {
 /** True when a hash names a page: Home ("" or "#") or "#/...". Anything else ("#bld-details") is a jump inside the page. */
 export const isPageHash = (h: string) => h === '' || h === '#' || h.startsWith('#/');
 
+/** What a popstate means for the unsaved guard. `t` is the creation time the router stamps on each entry: an older or equal one is Back, a newer one is Forward,
+ *  and no stamp at all (a hash set by code reaches popstate with state null) is a new navigation, never Back. */
+export function popKind(to: { t?: number } | null | undefined, from: { t?: number } | null | undefined): 'back' | 'forward' | 'new' {
+  if (to?.t == null) return 'new';
+  return to.t <= (from?.t ?? 0) ? 'back' : 'forward';
+}
+
 export function buildHash(path: string, params: URLSearchParams): string {
   const s = params.toString();
   return s ? `${path}?${s}` : path;

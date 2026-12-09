@@ -134,7 +134,8 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
   const avg = started.length ? Math.round(started.reduce((a, p) => a + p.avg, 0) / started.length) : 0;
   const passRate = pctOf(recent.filter((x) => x.passed).length, recent.length);
   const n = q.trim().toLowerCase();
-  const rows = live.filter((p) => (!n || (p.name + ' ' + p.email).toLowerCase().includes(n)) && FILTERS[filter].match(p)).sort((a, b) => {
+  const byQ = live.filter((p) => !n || (p.name + ' ' + p.email).toLowerCase().includes(n));
+  const rows = byQ.filter(FILTERS[filter].match).sort((a, b) => {
     if (sort === 'name') return a.name.localeCompare(b.name);
     if (sort === 'avg') return b.avg - a.avg;
     if (sort === 'active') return b.updatedAt - a.updatedAt;
@@ -197,7 +198,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
       }>
         {filter !== 'all' && (
           <div className="admchips">
-            <button type="button" className="admchip on" onClick={() => setFilter('all')} aria-label={`Showing only: ${FILTERS[filter].label}. Clear this filter`}>{FILTERS[filter].label}: {live.filter(FILTERS[filter].match).length} <Icon name="x" size={12} /></button>
+            <button type="button" className="admchip on" onClick={() => setFilter('all')} aria-label={`Showing only: ${FILTERS[filter].label}. Clear this filter`}>{FILTERS[filter].label}: {byQ.filter(FILTERS[filter].match).length} <Icon name="x" size={12} /></button>
           </div>
         )}
         <div className="matrixwrap">
@@ -247,7 +248,7 @@ export function TeamPage({ home = false, teamId }: { home?: boolean; teamId?: st
   return (
     <div className="stack page-gap dash">
       <div className="dash-head">
-        <PageHead kicker={admin ? 'Manage' : 'Team dashboard'} title={title} back={admin && teamId ? { href: '#/team', label: 'Teams' } : undefined}>
+        <PageHead kicker={admin ? 'Manage' : 'Team dashboard'} title={title} back={admin && teamId ? { href: '#/team', label: 'Teams' } : !home ? { href: '#/', label: 'Home' } : undefined}>
           {admin ? 'Every team at a glance: who needs a nudge, and how each person is doing in each course.' : `${reportLine(people.filter((p) => !p.disabled).length)} Start with the ones who need attention.`}
         </PageHead>
         {admin && (

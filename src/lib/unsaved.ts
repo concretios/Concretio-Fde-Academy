@@ -2,7 +2,7 @@
 // browser's own prompt), a click on an in-app link to another page, and the browser Back and Forward buttons. A change
 // of the query alone (a filter, an open drawer) is the same page and never asks. Cancel keeps everything as it was.
 import { useEffect, useRef } from 'react';
-import { isPageHash, sameRoute } from './hashQuery';
+import { isPageHash, popKind, sameRoute } from './hashQuery';
 import { ask } from '../ui/confirm';
 
 export interface GuardText { title?: string; body?: string; leaveLabel?: string }
@@ -54,21 +54,25 @@ export function useUnsavedGuard(dirty: boolean, opts: GuardText = {}) {
       void confirmLeave().then((ok) => { if (ok) { releaseGuard(); window.location.hash = to; } });
     };
 
-    // Browser Back or Forward. The URL has already changed, so put it back at once (React then never draws the other
-    // page): push this page again, which leaves the history the same length as before for Back. Then ask.
+    // Browser Back, Forward, or a hash set by code. The URL has already changed, so put it back at once (React then never
+    // draws the other page). Back: push this page again, which leaves the history the same length as before. Forward and
+    // a new entry: step back with history.go(-1) so no extra entry is added (that pop is the same page and ignored above).
+    // Then ask.
     const onPop = (e: PopStateEvent) => {
       if (!top(me)) return;
       const target = window.location.hash;
       if (!isPageHash(target)) return; // an in-page anchor entry, never another page
       if (sameRoute(target, cur.hash)) { snap(); return; } // a drawer or filter entry of this same page
-      const back = (e.state?.t ?? 0) <= (cur.state?.t ?? 0);
-      window.history.pushState({ ...cur.state, k: 1 }, '', window.location.pathname + window.location.search + cur.hash);
+      const kind = popKind(e.state, cur.state);
+      if (kind === 'back') window.history.pushState({ ...cur.state, k: 1 }, '', window.location.pathname + window.location.search + cur.hash);
+      else window.history.go(-1);
       if (asking) return;
       void confirmLeave().then((ok) => {
         if (!ok) return;
         releaseGuard();
-        if (back) window.history.go(-1); // the entry before the one we pushed is the page they were heading to
-        else window.location.hash = target; // Forward entries are gone once we pushed, so go there as a new step
+        if (kind === 'back') window.history.go(-1); // the entry before the one we pushed is the page they were heading to
+        else if (kind === 'forward') window.history.go(1); // the entry we stepped back from is still ahead
+        else window.location.hash = target; // a new entry: go there as a new step
       });
     };
     // Entries of this page change when a drawer opens (hashchange) or a filter writes the URL (hashq); the router stamps

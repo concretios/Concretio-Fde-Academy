@@ -10,7 +10,7 @@
   --border: #e2e6ec; --border-strong: #cdd4de;
   --text: #182131; --muted: #5b6676; --faint: #8a94a3;
   --accent: #f2b730; --accent-hover: #e8a915; --accent-soft: #fdf3d9; --accent-text: #1a1f2b; --accent-ink: #8a5c00;
-  --ok: #1d7a4c; --ok-soft: #e3f3ea; --bad: #b42318; --bad-soft: #fdecea; --warn: #8f5e00; --warn-soft: #fdf1d6;
+  --ok: #1d7a4c; --ok-soft: #e3f3ea; --bad: #b42318; --on-bad: #fff; --bad-soft: #fdecea; --warn: #8f5e00; --warn-soft: #fdf1d6;
   --info: #2a61a8; --info-soft: #e6eef9; --code-bg: #141b29; --code-text: #e2e8f2;
   --focus: #2a61a8;
   --radius: 12px; --radius-lg: 16px; --radius-sm: 8px;
@@ -32,7 +32,7 @@
   --border: #253041; --border-strong: #34425a;
   --text: #e5eaf1; --muted: #9ba6b7; --faint: #6f7b8e;
   --accent: #f2b730; --accent-hover: #f6c552; --accent-soft: #2c2614; --accent-text: #141922; --accent-ink: #f3c35a;
-  --ok: #4fbf86; --ok-soft: #132c22; --bad: #f08479; --bad-soft: #351b1a; --warn: #e6b34b; --warn-soft: #302610;
+  --ok: #4fbf86; --ok-soft: #132c22; --bad: #f08479; --on-bad: #141922; --bad-soft: #351b1a; --warn: #e6b34b; --warn-soft: #302610;
   --info: #7fb0ee; --info-soft: #15253b; --code-bg: #0a0f17; --code-text: #e2e8f2;
   --focus: #f3c35a;
   --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 10px rgba(0, 0, 0, .22);
@@ -1041,7 +1041,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .bld-danger h2 { color: var(--bad); }
 .btn.danger, .btn.bld-del { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
 .btn.danger:hover:not(:disabled), .btn.bld-del:hover:not(:disabled) { background: var(--bad-soft); }
-.btn.danger.solid:not(:disabled), .btn.bld-del.solid:not(:disabled) { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn.danger.solid:not(:disabled), .btn.bld-del.solid:not(:disabled) { background: var(--bad); border-color: var(--bad); color: var(--on-bad); }
 .btn.danger.solid:hover:not(:disabled), .btn.bld-del.solid:hover:not(:disabled) { filter: brightness(1.08); }
 .bld-sec h2 { font-size: 1.05rem; margin: 0; }
 .bld-field { display: grid; gap: 5px; font-weight: 600; font-size: .88rem; }

@@ -1,7 +1,7 @@
 // The pure parts of the URL state helpers (src/lib/hashQuery.ts): parsing a hash query and patching it.
 // Run: npm run test:ui-helpers
 import assert from 'node:assert/strict';
-import { buildHash, isPageHash, oneOf, parseQuery, patchHash, sameRoute } from '../src/lib/hashQuery';
+import { buildHash, isPageHash, oneOf, parseQuery, patchHash, popKind, sameRoute } from '../src/lib/hashQuery';
 
 assert.equal(parseQuery('#/admin?u=7&path=fde').get('u'), '7');
 assert.equal(parseQuery('#/admin?u=7&path=fde').get('path'), 'fde');
@@ -45,5 +45,13 @@ assert.ok(!sameRoute('#/', '#/fde'));
 // isPageHash: an in-page anchor is never a page change (the guard ignores it on click and on Back/Forward)
 assert.ok(isPageHash('#/build/x') && isPageHash('#/admin?u=7') && isPageHash('#') && isPageHash(''), 'Home and #/ routes are pages');
 assert.ok(!isPageHash('#bld-details') && !isPageHash('#top') && !isPageHash('#a/b'), 'a bare anchor is not a page');
+
+// popKind: the guard's Back / Forward / new-entry decision from the router's history.state stamps
+assert.equal(popKind({ t: 5 }, { t: 9 }), 'back', 'an older entry is Back');
+assert.equal(popKind({ t: 9 }, { t: 9 }), 'back', 'an equal stamp is Back (the guard re-pushes the same state)');
+assert.equal(popKind({ t: 12 }, { t: 9 }), 'forward', 'a newer entry is Forward');
+assert.equal(popKind(null, { t: 9 }), 'new', 'state null is a hash set by code, not Back');
+assert.equal(popKind({}, { t: 9 }), 'new', 'no stamp is a new entry');
+assert.equal(popKind({ t: 3 }, null), 'forward', 'no current stamp counts as 0');
 
 console.log('hash query helpers: ok');

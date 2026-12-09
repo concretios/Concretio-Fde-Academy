@@ -47,7 +47,7 @@ export function SearchPalette() {
   const onKey = (ev: KeyboardEvent) => {
     if (ev.key === 'ArrowDown') { ev.preventDefault(); setI((x) => Math.min(x + 1, results.length - 1)); }
     else if (ev.key === 'ArrowUp') { ev.preventDefault(); setI((x) => Math.max(x - 1, 0)); }
-    else if (ev.key === 'Enter') { ev.preventDefault(); choose(results[i]); }
+    else if (ev.key === 'Enter' && ev.target === inputRef.current) { ev.preventDefault(); choose(results[i]); } // Enter on Close or a result keeps its own click
   };
 
   return (
