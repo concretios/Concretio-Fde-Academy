@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchOpen } from './SearchPalette';
 import { roleOf, signOut, useAuth } from '../lib/auth';
+import { useFocusTrap, useScrollLock } from '../lib/dialog';
 import { actions, useProgress } from '../lib/store';
 import { Icon } from '../ui/icons';
 
@@ -21,6 +22,9 @@ export function ProfileMenu({ onHelp }: { onHelp: () => void }) {
   const dark = p.theme === 'dark';
   const searching = useSearchOpen();
   useEffect(() => { if (searching) setOpen(false); }, [searching]);
+  // The page behind cannot scroll while the menu is open (a wheel turn or scroll closes it instead), and focus returns to the chip on close.
+  useScrollLock(open);
+  useFocusTrap(menu, open);
 
   useEffect(() => {
     if (!open) return;
@@ -28,16 +32,19 @@ export function ProfileMenu({ onHelp }: { onHelp: () => void }) {
       const t = e.target as Node;
       if (!menu.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
     };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus(); } };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     const close = () => setOpen(false);
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', key);
+    document.addEventListener('wheel', close, { passive: true });
+    window.addEventListener('scroll', close, true);
     window.addEventListener('resize', close);
     window.addEventListener('hashchange', close);
-    menu.current?.querySelector<HTMLElement>('a, button')?.focus();
     return () => {
       document.removeEventListener('mousedown', away);
       document.removeEventListener('keydown', key);
+      document.removeEventListener('wheel', close);
+      window.removeEventListener('scroll', close, true);
       window.removeEventListener('resize', close);
       window.removeEventListener('hashchange', close);
     };
