@@ -6,7 +6,7 @@ import { myInsights, plausibleDay, timeByPerson, utcDay, validateEvents } from '
 import { CREDENTIAL_ALPHABET, CREDENTIAL_ID, completion, normalizeCredential, toPublic, type CertificateRecord } from '../shared/certificates.js';
 import { DAY1_ASSIGNMENT, earnedMilestones, levelPct, reachedLevel } from '../shared/milestones.js';
 import { keepServerQuizzes, mergeProgress, sanitize, type ProgressData } from '../shared/progress.js';
-import { COURSE_ACCESS, COURSE_STATUSES, FDE_COURSE, accessOf, forLearner, publishProblem, slugify, validateCourseInput, type Course, type CourseAccess, type CourseStatus, type EnrollmentRecord } from '../shared/courses.js';
+import { COURSE_ACCESS, COURSE_STATUSES, FDE_COURSE, accessOf, answersProblem, forLearner, isRight, kindOf, publishProblem, slugify, validateCourseInput, type Course, type CourseAccess, type CourseStatus, type EnrollmentRecord, type Picked } from '../shared/courses.js';
 import { finalTitle, gradeFinal, nextFinal } from '../shared/fdeFinal.js';
 import { dueProblem, longDay, stageOf, type DueRecord, type Stage } from '../shared/due.js';
 import { final as fdeFinal } from '../src/content/final.js';
@@ -661,33 +661,44 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.json({ course: admin ? c : forLearner(c) });
   }));
 
-  // Grades a course quiz on the server and saves the result in the learner's progress.
-  app.post('/api/courses/:slug/quiz', requireUser, wrap(async (req, res) => {
+  // Grades a quiz on the server and saves the result in the learner's progress: the course's final quiz, or a quiz
+  // placed among its lessons (lessonId). A multi question needs exactly its right options picked.
+  const gradeQuiz = async (req: AuthedRequest, res: Response, lessonId: string | null) => {
     const store = await getStore();
-    const c = await store.getCourseBySlug(req.params.slug);
+    const c = await store.getCourseBySlug(req.params.slug!);
     if (!c || c.status !== 'published' || !c.body || !mayOpen(c, await isAdmin(req), await assignedTo(req.userId!))) return res.status(404).json({ error: 'Course not found' });
-    const quiz = c.body.quiz;
-    if (!quiz.length) return res.status(400).json({ error: 'This course has no quiz' });
+    const step = lessonId ? c.body.lessons.find((l) => l.id === lessonId && kindOf(l) === 'quiz') : null;
+    if (lessonId && !step) return res.status(404).json({ error: 'Quiz not found' });
+    const quiz = step ? step.questions ?? [] : c.body.quiz;
+    const passMark = step ? step.passMark ?? 70 : c.body.passMark;
+    if (!quiz.length) return res.status(400).json({ error: step ? 'This quiz has no questions yet' : 'This course has no quiz' });
     if (limited(`quiz:${req.userId}`, 30, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
     const answers = req.body?.answers;
-    if (!Array.isArray(answers) || answers.length !== quiz.length || !answers.every((a) => Number.isInteger(a))) return res.status(400).json({ error: `Send one answer for each of the ${quiz.length} questions` });
-    const results = quiz.map((q, i) => answers[i] === q.answer);
+    const bad = answersProblem(quiz, answers);
+    if (bad) return res.status(400).json({ error: bad });
+    const results = quiz.map((q, i) => isRight(q, (answers as Picked[])[i]!));
     const score = results.filter(Boolean).length;
-    const passed = (score / quiz.length) * 100 >= c.body.passMark;
+    const passed = (score / quiz.length) * 100 >= passMark;
     const rec = await store.getProgress(req.userId!);
     const data = rec?.data ?? sanitize(null);
     const prev = data.courses[c.id] ?? { lessons: {}, quiz: null };
-    const old = prev.quiz;
+    const old = step ? prev.quizzes?.[step.id] ?? null : prev.quiz;
     const better = !old || (passed && !old.passed) || (passed === old.passed && score / quiz.length >= old.best / (old.total || 1));
     const at = Date.now();
-    data.courses[c.id] = { ...prev, quiz: { best: better ? score : old!.best, total: better ? quiz.length : old!.total, passed: passed || !!old?.passed, at, attempts: (old?.attempts ?? 0) + 1 } };
+    const result = { best: better ? score : old!.best, total: better ? quiz.length : old!.total, passed: passed || !!old?.passed, at, attempts: (old?.attempts ?? 0) + 1 };
+    data.courses[c.id] = step
+      ? { ...prev, quizzes: { ...prev.quizzes, [step.id]: result }, lessons: result.passed && !prev.lessons[step.id] ? { ...prev.lessons, [step.id]: at } : prev.lessons }
+      : { ...prev, quiz: result };
     await store.saveProgress(req.userId!, data);
     if (passed && !old?.passed) {
       const me = await store.findById(req.userId!);
-      if (me?.managerId) await notify([{ userId: me.managerId, text: `${me.name} passed the quiz of ${c.title} (${score} of ${quiz.length}).`, link: '#/' }]);
+      const what = step ? `the quiz "${step.title}" in ${c.title}` : `the quiz of ${c.title}`;
+      if (me?.managerId) await notify([{ userId: me.managerId, text: `${me.name} passed ${what} (${score} of ${quiz.length}).`, link: '#/' }]);
     }
-    res.json({ score, total: quiz.length, passMark: c.body.passMark, passed, results, progress: data.courses[c.id] });
-  }));
+    res.json({ score, total: quiz.length, passMark, passed, results, progress: data.courses[c.id] });
+  };
+  app.post('/api/courses/:slug/quiz', requireUser, wrap((req, res) => gradeQuiz(req, res, null)));
+  app.post('/api/courses/:slug/lessons/:lessonId/quiz', requireUser, wrap((req, res) => gradeQuiz(req, res, req.params.lessonId!)));
 
   // The FDE Program final exam, marked here so a pass (and the certificate it earns) cannot be forged in the browser.
   app.post('/api/fde/final', requireUser, wrap(async (req, res) => {

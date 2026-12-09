@@ -3,7 +3,7 @@
 // mistake shows before anything is sent. Lesson and question ids are kept on every save, so learners keep
 // their progress when a published course is edited.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LIMITS, accessOf, validateCourseInput, type Course, type CourseLesson, type CourseQuestion, type CourseStatus } from '../../shared/courses';
+import { LIMITS, accessOf, kindOf, rightOf, validateCourseInput, type Course, type LessonKind, type CourseLesson, type CourseQuestion, type CourseStatus } from '../../shared/courses';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
@@ -216,7 +216,11 @@ function CourseEditor({ slug }: { slug: string | null }) {
   const editLesson = (id: string, patch: Partial<CourseLesson>) => set({ lessons: d.lessons.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
   const editQ = (id: string, patch: Partial<CourseQuestion>) => set({ quiz: d.quiz.map((q) => (q.id === id ? { ...q, ...patch } : q)) });
   const move = <T,>(list: T[], i: number, by: number): T[] => { const j = i + by; if (j < 0 || j >= list.length) return list; const n = [...list]; [n[i], n[j]] = [n[j]!, n[i]!]; return n; };
-  const addLesson = () => { const l = { id: newId(), title: '', body: '' }; set({ lessons: [...d.lessons, l] }); setOpen(l.id); };
+  const addLesson = (kind: LessonKind = 'lesson') => {
+    const l: CourseLesson = kind === 'quiz' ? { id: newId(), title: 'Quiz', body: '', kind, questions: [{ id: newId(), q: '', options: ['', ''], answer: -1 }], passMark: 70 }
+      : kind === 'assignment' ? { id: newId(), title: 'Assignment', body: '', kind } : { id: newId(), title: '', body: '' };
+    set({ lessons: [...d.lessons, l] }); setOpen(l.id);
+  };
   const addQ = () => set({ quiz: [...d.quiz, { id: newId(), q: '', options: ['', ''], answer: -1 }] });
   const removeLesson = (l: CourseLesson) => {
     const live = status === 'published' && course?.body?.lessons.some((x) => x.id === l.id);
@@ -225,7 +229,8 @@ function CourseEditor({ slug }: { slug: string | null }) {
   };
   const removeQ = (q: CourseQuestion, i: number) => { if (confirm(`Delete question ${i + 1}?`)) set({ quiz: d.quiz.filter((x) => x.id !== q.id) }); };
 
-  const noAnswer = d.quiz.filter((q) => q.answer < 0 || q.answer >= q.options.length).length;
+  const noAnswer = d.quiz.filter((q) => rightOf(q).length === 0).length;
+  const kinds = { quiz: d.lessons.filter((l) => kindOf(l) === 'quiz').length, assignment: d.lessons.filter((l) => kindOf(l) === 'assignment').length };
   return (
     <div className="stack bld-edit">
       <nav className="crumbs muted" aria-label="Breadcrumb"><a href={href('build')}>Course builder</a> / <span>{course ? course.title : 'New course'}</span></nav>
@@ -275,8 +280,10 @@ function CourseEditor({ slug }: { slug: string | null }) {
         : <section className="card stack bld-sec"><h2>Who can take it</h2><p className="muted small">Save the draft first. Then you can keep the course to the people you assign it to, and assign it.</p></section>}
 
       <section className="card stack bld-sec" aria-labelledby="bld-lessons">
-        <div className="row"><h2 id="bld-lessons" className="grow">Lessons <span className="count">{d.lessons.length}</span></h2></div>
-        {d.lessons.length === 0 && <p className="muted">No lessons yet. A course needs at least one lesson before it can be published.</p>}
+        <div className="row"><h2 id="bld-lessons" className="grow">Lessons <span className="count">{d.lessons.length}</span></h2>
+          {(kinds.quiz > 0 || kinds.assignment > 0) && <span className="muted small">{[kinds.quiz && `${kinds.quiz} quiz${kinds.quiz === 1 ? '' : 'zes'}`, kinds.assignment && `${kinds.assignment} assignment${kinds.assignment === 1 ? '' : 's'}`].filter(Boolean).join(', ')} among them</span>}</div>
+        {d.lessons.length === 0 ? <p className="muted">No lessons yet. A course needs at least one lesson before it can be published.</p>
+          : <p className="muted small">Put a quiz after the lessons it checks, and an assignment where learners should hand in work. Learners go through the steps in this order.</p>}
         <ol className="bld-items">
           {d.lessons.map((l, i) => (
             <LessonEditor key={l.id} l={l} i={i} n={d.lessons.length} open={open === l.id} onOpen={() => setOpen(open === l.id ? null : l.id)}
@@ -284,7 +291,11 @@ function CourseEditor({ slug }: { slug: string | null }) {
               onChange={(patch) => editLesson(l.id, patch)} onMove={(by) => set({ lessons: move(d.lessons, i, by) })} onRemove={() => removeLesson(l)} />
           ))}
         </ol>
-        <div><Button size="sm" disabled={d.lessons.length >= LIMITS.lessons} onClick={addLesson}><Icon name="plus" size={15} />Add lesson</Button></div>
+        <div className="row">
+          <Button size="sm" disabled={d.lessons.length >= LIMITS.lessons} onClick={() => addLesson()}><Icon name="plus" size={15} />Add lesson</Button>
+          <Button size="sm" variant="ghost" disabled={d.lessons.length >= LIMITS.lessons} onClick={() => addLesson('quiz')}><Icon name="help" size={15} />Add quiz</Button>
+          <Button size="sm" variant="ghost" disabled={d.lessons.length >= LIMITS.lessons} onClick={() => addLesson('assignment')}><Icon name="pencil" size={15} />Add assignment</Button>
+        </div>
       </section>
 
       {course && media.state === 'ok' && <CourseFiles courseId={course.id} enabled={media.data.enabled} missing={media.data.missing} tick={filesTick} />}
@@ -406,26 +417,51 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
     setUp(null); cancel.current = null;
     if (pick.current) pick.current.value = '';
   };
+  const k = kindOf(l);
   const videoBad = !!l.video?.trim() && !parseYouTube(l.video);
+  const qs = l.questions ?? [];
+  const editQ = (id: string, patch: Partial<CourseQuestion>) => onChange({ questions: qs.map((q) => (q.id === id ? { ...q, ...patch } : q)) });
+  const moveQ = (j: number, by: number) => { const t = j + by; if (t < 0 || t >= qs.length) return; const list = [...qs]; [list[j], list[t]] = [list[t]!, list[j]!]; onChange({ questions: list }); };
+  const qMissing = qs.filter((q) => rightOf(q).length === 0).length;
+  const what = k === 'quiz' ? 'Quiz' : k === 'assignment' ? 'Assignment' : 'Lesson';
   const addTitle = !courseId ? 'Save the draft first, then add files' : storage === false ? 'File storage is not set up yet' : 'Add a picture, video, audio or document';
   return (
     <li className={`bld-item-ed${open ? ' open' : ''}`}>
       <div className="bld-ihead">
-        <span className="bld-n" aria-hidden="true">{i + 1}</span>
-        <input type="text" value={l.title} maxLength={LIMITS.lessonTitle} onChange={(e) => onChange({ title: e.target.value })} placeholder={`Lesson ${i + 1} title`} aria-label={`Lesson ${i + 1} title`} />
-        <button type="button" className="btn sm ghost" onClick={onOpen} aria-expanded={open}>{open ? 'Close' : l.body.trim() ? 'Edit text' : 'Write'}</button>
-        <MoveButtons i={i} n={n} what="lesson" onMove={onMove} onRemove={onRemove} />
+        <span className={`bld-n${k !== 'lesson' ? ` k-${k}` : ''}`} aria-hidden="true">{k === 'quiz' ? <Icon name="help" size={15} /> : k === 'assignment' ? <Icon name="pencil" size={14} /> : i + 1}</span>
+        <input type="text" value={l.title} maxLength={LIMITS.lessonTitle} onChange={(e) => onChange({ title: e.target.value })} placeholder={`${what} ${i + 1} title`} aria-label={`${what} ${i + 1} title`} />
+        <button type="button" className="btn sm ghost" onClick={onOpen} aria-expanded={open}>{open ? 'Close' : k === 'quiz' ? 'Edit questions' : k === 'assignment' ? 'Edit task' : l.body.trim() ? 'Edit text' : 'Write'}</button>
+        <MoveButtons i={i} n={n} what={what.toLowerCase()} onMove={onMove} onRemove={onRemove} />
       </div>
-      {!open && (l.body.trim() || l.video) && <p className="muted small bld-snip">{l.video ? 'Has a video. ' : ''}{l.body.trim().slice(0, 140)}{l.body.trim().length > 140 ? '...' : ''}</p>}
-      {open && (
+      {!open && k === 'quiz' && <p className="muted small bld-snip">Quiz, {qs.length} question{qs.length === 1 ? '' : 's'}, pass with {l.passMark ?? 70}%.{qMissing > 0 && <> <span className="warnText">{qMissing} without a right answer.</span></>}</p>}
+      {!open && k !== 'quiz' && (l.body.trim() || l.video) && <p className="muted small bld-snip">{k === 'assignment' ? 'Assignment. ' : ''}{l.video ? 'Has a video. ' : ''}{l.body.trim().slice(0, 140)}{l.body.trim().length > 140 ? '...' : ''}</p>}
+      {open && k === 'quiz' && (
         <div className="stack bld-body">
-          <label className="bld-video">
+          <label className="stack"><span className="small"><b>Intro</b> <span className="muted">(optional) shown above the questions</span></span>
+            <textarea className="bld-text" rows={3} value={l.body} maxLength={LIMITS.lessonBody} onChange={(e) => onChange({ body: e.target.value })} aria-label={`Quiz ${i + 1} intro`} placeholder="What this quiz checks" /></label>
+          <div className="row"><label className="row bld-pass">Pass mark
+            <input className="input" type="number" min={1} max={100} step={5} value={l.passMark ?? 70} onChange={(e) => onChange({ passMark: Math.max(1, Math.min(100, Math.round(Number(e.target.value) || 0))) })} aria-label={`Quiz ${i + 1} pass mark in percent`} />%
+          </label><span className="muted small">The step counts as done once the learner passes.</span></div>
+          {qMissing > 0 && <p className="small warnText">{qMissing} question{qMissing === 1 ? '' : 's'} still need{qMissing === 1 ? 's' : ''} a right answer.</p>}
+          <ol className="bld-items">
+            {qs.map((q, j) => (
+              <QuestionEditor key={q.id} q={q} i={j} n={qs.length} onChange={(patch) => editQ(q.id, patch)} onMove={(by) => moveQ(j, by)}
+                onRemove={() => { if (confirm(`Delete question ${j + 1}?`)) onChange({ questions: qs.filter((x) => x.id !== q.id) }); }} />
+            ))}
+          </ol>
+          <div><Button size="sm" disabled={qs.length >= LIMITS.questions} onClick={() => onChange({ questions: [...qs, { id: newId(), q: '', options: ['', ''], answer: -1 }] })}><Icon name="plus" size={15} />Add question</Button></div>
+        </div>
+      )}
+      {open && k !== 'quiz' && (
+        <div className="stack bld-body">
+          {k === 'assignment' && <p className="muted small">Write the task below. Learners hand in a written answer or a link, and you review it from this course.</p>}
+          {k === 'lesson' && <label className="bld-video">
             <span className="small"><b>Video</b> <span className="muted">(optional) YouTube link, shown above the lesson text</span></span>
             <input type="url" inputMode="url" value={l.video ?? ''} maxLength={300} placeholder="https://youtu.be/..." aria-invalid={videoBad}
               onChange={(e) => onChange({ video: e.target.value })} aria-label={`Lesson ${i + 1} YouTube video link`} />
             {videoBad ? <span className="small warnText" role="alert">That is not a link to one YouTube video. {YOUTUBE_HELP}</span>
               : !l.video?.trim() && <span className="muted small">{YOUTUBE_HELP}</span>}
-          </label>
+          </label>}
           <div className="row">
             <div className="bld-filter sm" role="tablist" aria-label="Lesson text view">
               <button role="tab" aria-selected={!preview} className={!preview ? 'on' : ''} onClick={() => setPreview(false)}>Write</button>
@@ -447,8 +483,8 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
           {storage === false && <p className="muted small">Uploading pictures, videos and files needs file storage, which is not set up yet (see "Lesson media" in the README). A YouTube video above works without it.</p>}
           {preview
             ? <div className="bld-preview stack">{l.video && !videoBad && <YouTubePlayer url={l.video} title={l.title || `Lesson ${i + 1}`} />}{l.body.trim() ? <Rich md={l.body} /> : !l.video && <p className="muted">Nothing to preview yet.</p>}</div>
-            : <textarea ref={text} className="bld-text" value={l.body} maxLength={LIMITS.lessonBody} rows={10} onChange={(e) => onChange({ body: e.target.value })} aria-label={`Lesson ${i + 1} text`}
-                placeholder={'Write the lesson. A blank line starts a new paragraph.\n\n## A heading\n- a list item\n**bold**, `code` and [a link](https://example.com)\n\n```\na block of code\n```'} />}
+            : <textarea ref={text} className="bld-text" value={l.body} maxLength={LIMITS.lessonBody} rows={10} onChange={(e) => onChange({ body: e.target.value })} aria-label={`${what} ${i + 1} text`}
+                placeholder={k === 'assignment' ? 'Describe the task: what to do, what to hand in, and how it will be reviewed.' : 'Write the lesson. A blank line starts a new paragraph.\n\n## A heading\n- a list item\n**bold**, `code` and [a link](https://example.com)\n\n```\na block of code\n```'} />}
           <p className="muted small">Formatting: <code>## heading</code>, <code>- list</code>, <code>1. steps</code>, <code>**bold**</code>, <code>`code`</code>, <code>[text](https://...)</code>, and <code>```</code> lines around a block of code. A file you add shows as a line like <code>![caption](media:...)</code>: edit the caption between the brackets, or move the line.</p>
         </div>
       )}
@@ -459,9 +495,13 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
 function QuestionEditor({ q, i, n, onChange, onMove, onRemove }: {
   q: CourseQuestion; i: number; n: number; onChange: (p: Partial<CourseQuestion>) => void; onMove: (by: number) => void; onRemove: () => void;
 }) {
-  const missing = q.answer < 0 || q.answer >= q.options.length;
+  const right = rightOf(q);
+  const missing = right.length === 0;
   const setOpt = (k: number, v: string) => onChange({ options: q.options.map((o, j) => (j === k ? v : o)) });
-  const dropOpt = (k: number) => onChange({ options: q.options.filter((_, j) => j !== k), answer: q.answer === k ? -1 : q.answer > k ? q.answer - 1 : q.answer });
+  const shift = (x: number, k: number) => (x === k ? -1 : x > k ? x - 1 : x);
+  const dropOpt = (k: number) => onChange({ options: q.options.filter((_, j) => j !== k), answer: shift(q.answer, k), ...(q.multi ? { answers: right.map((x) => shift(x, k)).filter((x) => x >= 0) } : {}) });
+  const toggleRight = (k: number) => { const next = right.includes(k) ? right.filter((x) => x !== k) : [...right, k].sort((a, b) => a - b); onChange({ answers: next, answer: next[0] ?? -1 }); };
+  const setMulti = (on: boolean) => onChange(on ? { multi: true, answers: right, answer: right[0] ?? -1 } : { multi: undefined, answers: undefined, answer: right[0] ?? -1 });
   return (
     <li className="bld-item-ed open">
       <div className="bld-ihead">
@@ -470,10 +510,13 @@ function QuestionEditor({ q, i, n, onChange, onMove, onRemove }: {
         <MoveButtons i={i} n={n} what="question" onMove={onMove} onRemove={onRemove} />
       </div>
       <fieldset className="bld-opts">
-        <legend className="muted small">Options: pick the right one{missing && <> <Badge tone="warn">No right answer yet</Badge></>}</legend>
+        <legend className="muted small">Options: {q.multi ? 'tick every right one' : 'pick the right one'}{missing && <> <Badge tone="warn">No right answer yet</Badge></>}</legend>
+        <label className="row small bld-multi"><input type="checkbox" checked={!!q.multi} onChange={(e) => setMulti(e.target.checked)} />Several right answers (learners select all that apply)</label>
         {q.options.map((o, k) => (
-          <div key={k} className={`bld-opt${q.answer === k ? ' right' : ''}`}>
-            <input type="radio" name={`ans-${q.id}`} checked={q.answer === k} onChange={() => onChange({ answer: k })} aria-label={`Option ${k + 1} is the right answer`} />
+          <div key={k} className={`bld-opt${right.includes(k) ? ' right' : ''}`}>
+            {q.multi
+              ? <input type="checkbox" checked={right.includes(k)} onChange={() => toggleRight(k)} aria-label={`Option ${k + 1} is a right answer`} />
+              : <input type="radio" name={`ans-${q.id}`} checked={q.answer === k} onChange={() => onChange({ answer: k })} aria-label={`Option ${k + 1} is the right answer`} />}
             <input type="text" value={o} maxLength={LIMITS.option} onChange={(e) => setOpt(k, e.target.value)} placeholder={`Option ${k + 1}`} aria-label={`Question ${i + 1}, option ${k + 1}`} />
             <button type="button" className="iconbtn" disabled={q.options.length <= 2} onClick={() => dropOpt(k)} aria-label={`Remove option ${k + 1}`} title="Remove option"><Icon name="x" size={15} /></button>
           </div>

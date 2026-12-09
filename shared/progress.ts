@@ -22,7 +22,11 @@ export interface Profile { goal: Goal | null; time: TimeBudget | null; done: boo
 /** Result of a course quiz. Graded by the server only: a browser can never write it (see keepServerQuizzes). */
 export interface CourseQuizResult { best: number; total: number; passed: boolean; at: number; attempts: number }
 /** Progress in one admin-made course. lessons maps a lesson id to when it was first marked done. */
-export interface CourseProgress { lessons: Record<string, number>; quiz: CourseQuizResult | null }
+export interface CourseProgress {
+  lessons: Record<string, number>; quiz: CourseQuizResult | null;
+  /** Quizzes placed among the lessons, by lesson id. Graded by the server only, like quiz. */
+  quizzes?: Record<string, CourseQuizResult>;
+}
 export interface ProgressData {
   theme: 'light' | 'dark';
   /** Admin-made courses, by course id. The FDE Program keeps using the fields below, unchanged. */
@@ -89,8 +93,10 @@ function sanitizeCourses(v: unknown): Record<string, CourseProgress> {
     const c = v[id];
     if (!isObj(c)) continue;
     const lessons: Record<string, number> = {};
-    if (isObj(c.lessons)) for (const l of Object.keys(c.lessons).filter((k) => ID.test(k)).slice(0, 100)) if (num(c.lessons[l])) lessons[l] = c.lessons[l];
-    out[id] = { lessons, quiz: sanitizeCourseQuiz(c.quiz) };
+    if (isObj(c.lessons)) for (const l of Object.keys(c.lessons).filter((k) => ID.test(k)).slice(0, 150)) if (num(c.lessons[l])) lessons[l] = c.lessons[l];
+    const quizzes: Record<string, CourseQuizResult> = {};
+    if (isObj(c.quizzes)) for (const l of Object.keys(c.quizzes).filter((k) => ID.test(k)).slice(0, 150)) { const q = sanitizeCourseQuiz(c.quizzes[l]); if (q) quizzes[l] = q; }
+    out[id] = { lessons, quiz: sanitizeCourseQuiz(c.quiz), ...(Object.keys(quizzes).length ? { quizzes } : {}) };
   }
   return out;
 }
@@ -107,7 +113,11 @@ function mergeCourseQuiz(a: CourseQuizResult | null, b: CourseQuizResult | null)
  */
 export function keepServerQuizzes(incoming: ProgressData, stored: ProgressData | null): ProgressData {
   const courses: Record<string, CourseProgress> = {};
-  for (const [id, c] of Object.entries(incoming.courses)) courses[id] = { ...c, quiz: stored?.courses[id]?.quiz ?? null };
+  for (const [id, c] of Object.entries(incoming.courses)) {
+    const { quizzes: _sent, ...rest } = c; // lesson quiz results too come only from the server
+    const kept = stored?.courses[id]?.quizzes;
+    courses[id] = { ...rest, quiz: stored?.courses[id]?.quiz ?? null, ...(kept && Object.keys(kept).length ? { quizzes: kept } : {}) };
+  }
   // The FDE final is marked by the server. A browser never sets or changes a server result, and never claims one.
   const browserFinal = (f: FinalState | null): FinalState | null => {
     if (!f) return null;
@@ -175,7 +185,12 @@ export function mergeProgress(a: ProgressData, b: ProgressData): ProgressData {
     const lessons: Record<string, number> = {};
     for (const l of new Set([...Object.keys(x?.lessons ?? {}), ...Object.keys(y?.lessons ?? {})]))
       lessons[l] = Math.min(x?.lessons[l] ?? Infinity, y?.lessons[l] ?? Infinity); // first time done wins
-    out.courses[id] = { lessons, quiz: mergeCourseQuiz(x?.quiz ?? null, y?.quiz ?? null) };
+    const quizzes: Record<string, CourseQuizResult> = {};
+    for (const l of new Set([...Object.keys(x?.quizzes ?? {}), ...Object.keys(y?.quizzes ?? {})])) {
+      const q = mergeCourseQuiz(x?.quizzes?.[l] ?? null, y?.quizzes?.[l] ?? null);
+      if (q) quizzes[l] = q;
+    }
+    out.courses[id] = { lessons, quiz: mergeCourseQuiz(x?.quiz ?? null, y?.quiz ?? null), ...(Object.keys(quizzes).length ? { quizzes } : {}) };
   }
   // The most recently saved answers win, so changing them on one device carries to the others.
   out.profile = a.profile.done && (!b.profile.done || a.profile.at >= b.profile.at) ? a.profile : b.profile;

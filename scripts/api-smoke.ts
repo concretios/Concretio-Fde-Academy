@@ -336,6 +336,44 @@ try {
   check('IN3-T554: a published course cannot be emptied of lessons', (await boss.call('PUT', `/api/admin/courses/${made?.id}`, { ...built, body: { ...built.body, lessons: [] } })).s === 400);
   check('IN3-T554: the learner can pass the edited quiz', (await pw.call('POST', '/api/courses/expense-policy/quiz', { answers: [0, 0, 0, 0, 0] })).j?.passed === true);
 
+  // ---- Quizzes among the lessons, with "select all that apply" questions, and assignment steps ----
+  const chap = {
+    title: 'Chapter quizzes', summary: 'Steps of every kind.',
+    body: {
+      lessons: [
+        { id: 'read', title: 'Read this', body: 'Some text.' },
+        { id: 'cq', title: 'Chapter 1 quiz', body: 'Check what you read.', kind: 'quiz', passMark: 100, questions: [
+          { id: 'm', q: 'Which are colours?', options: ['Red', 'Table', 'Blue'], answer: 0, multi: true, answers: [0, 2] },
+          { id: 's', q: 'Two plus two?', options: ['3', '4'], answer: 1 },
+        ] },
+        { id: 'task', title: 'Write a summary', body: 'Hand in five lines.', kind: 'assignment' },
+      ],
+      quiz: [], passMark: 70,
+    },
+  };
+  const noRight = { ...chap, body: { ...chap.body, lessons: [chap.body.lessons[0], { ...chap.body.lessons[1], questions: [{ id: 'm', q: 'Pick', options: ['a', 'b'], answer: -1, multi: true, answers: [] }] }] } };
+  check('a select-all question needs at least one right answer', (await boss.call('POST', '/api/admin/courses', noRight)).s === 400);
+  const cq = (await boss.call('POST', '/api/admin/courses', chap)).j?.course;
+  const steps = cq?.body?.lessons ?? [];
+  check('a course keeps quiz and assignment steps in order', steps.map((l: { kind?: string }) => l.kind ?? 'lesson').join() === 'lesson,quiz,assignment' && steps[1]?.passMark === 100 && steps[1]?.questions?.[0]?.answers?.join() === '0,2', JSON.stringify(steps.map((l: { kind?: string }) => l.kind)));
+  await boss.call('PATCH', `/api/admin/courses/${cq?.id}/status`, { status: 'published' });
+  const seenCq = (await pw.call('GET', '/api/courses/chapter-quizzes')).j?.course;
+  const seenQ = seenCq?.body?.lessons?.[1]?.questions ?? [];
+  check('a learner sees the chapter quiz without its answers', seenQ.length === 2 && seenQ[0]?.multi === true && seenQ[0]?.answers === undefined && seenQ.every((q: { answer: number }) => q.answer === -1), JSON.stringify(seenQ));
+  const lq = (answers: unknown, lesson = 'cq') => pw.call('POST', `/api/courses/chapter-quizzes/lessons/${lesson}/quiz`, { answers });
+  check('a select-all question takes a list of picks', (await lq([0, 1])).s === 400);
+  check('a single-answer question takes one pick', (await lq([[0, 2], [1]])).s === 400);
+  check('only quiz steps can be taken as a quiz', (await lq([[0, 2], 1], 'read')).s === 404);
+  const half = await lq([[0], 1]);
+  check('picking only some right options is wrong', half.j?.results?.join() === 'false,true' && half.j?.passed === false && !half.j?.progress?.lessons?.cq, JSON.stringify(half.j));
+  check('picking a wrong option too is wrong', (await lq([[0, 1, 2], 1])).j?.results?.[0] === false);
+  const full = await lq([[2, 0], 1]);
+  check('exactly the right options pass and the step counts as done', full.j?.score === 2 && full.j?.passed === true && full.j?.progress?.quizzes?.cq?.passed === true && full.j?.progress?.quizzes?.cq?.attempts === 3 && !!full.j?.progress?.lessons?.cq, JSON.stringify(full.j?.progress));
+  const pwp = (await pw.call('GET', '/api/progress')).j?.data;
+  const forgedQ = { ...pwp, courses: { ...pwp.courses, [cq?.id]: { ...pwp.courses[cq?.id], quizzes: { cq: { best: 0, total: 2, passed: false, at: 1, attempts: 9 }, task: { best: 9, total: 9, passed: true, at: 1, attempts: 1 } } } } };
+  const keptQ = (await pw.call('PUT', '/api/progress', { data: forgedQ })).j?.data?.courses?.[cq?.id]?.quizzes;
+  check('a browser cannot change chapter quiz results', keptQ?.cq?.passed === true && keptQ?.cq?.attempts === 3 && !keptQ?.task, JSON.stringify(keptQ));
+
   // ---- IN3-T557: certificates with a public verify page ----
   const claim = (c: Client, slug = 'expense-policy') => c.call('POST', `/api/courses/${slug}/certificate`, {});
   const early = await claim(pw);

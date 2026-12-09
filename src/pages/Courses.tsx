@@ -2,9 +2,9 @@
 // The FDE Program is course 1: its card opens its own dashboard (#/fde), so nothing inside it changes.
 import { dueLabel } from '../../shared/due';
 import { utcDay } from '../../shared/insights';
-import { useEffect, useState } from 'react';
-import { FDE_COURSE, type Course } from '../../shared/courses';
-import type { CourseProgress } from '../../shared/progress';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { FDE_COURSE, kindOf, type Course, type CourseLesson, type CourseQuestion, type Picked } from '../../shared/courses';
+import type { CourseProgress, CourseQuizResult } from '../../shared/progress';
 import { useApi } from '../lib/api';
 import { roleOf, signOut, useAuth, type AuthUser } from '../lib/auth';
 import { coursePct, fdeLastAt, shortTitle, type CourseCard } from '../lib/people';
@@ -200,7 +200,8 @@ function CourseHome({ c }: { c: Course }) {
   const body = c.body!;
   const ids = body.lessons.map((l) => l.id);
   const pct = coursePct({ lessons: ids.length, questions: body.quiz.length }, cp, ids);
-  const next = body.lessons.find((l) => !cp?.lessons[l.id]);
+  const stepDone = (l: CourseLesson) => (kindOf(l) === 'quiz' ? !!cp?.quizzes?.[l.id]?.passed : !!cp?.lessons[l.id]);
+  const next = body.lessons.find((l) => !stepDone(l));
   const done = completion(c, cp);
   return (
     <div className="stack">
@@ -220,13 +221,17 @@ function CourseHome({ c }: { c: Course }) {
       </div>
       <ol className="lessonlist">
         {body.lessons.map((l, i) => {
-          const done = !!cp?.lessons[l.id];
+          const done = stepDone(l);
+          const k = kindOf(l);
+          const qr = k === 'quiz' ? cp?.quizzes?.[l.id] : undefined;
+          const note = k === 'quiz' ? (qr ? `Best ${qr.best} of ${qr.total}${qr.passed ? ', passed' : ''}` : `Quiz, ${l.questions?.length ?? 0} question${l.questions?.length === 1 ? '' : 's'}`)
+            : k === 'assignment' ? (done ? 'Handed in' : 'Assignment') : done ? 'Done' : '';
           return (
-            <li key={l.id}>
+            <li key={l.id} className={k !== 'lesson' ? `ll-${k}` : undefined}>
               <a href={href('courses', c.slug, 'lesson', l.id)} className={done ? 'done' : ''}>
-                <span className="ll-n" aria-hidden="true">{done ? <Icon name="check" size={16} /> : i + 1}</span>
+                <span className="ll-n" aria-hidden="true">{done ? <Icon name="check" size={16} /> : k === 'quiz' ? <Icon name="help" size={16} /> : k === 'assignment' ? <Icon name="pencil" size={15} /> : i + 1}</span>
                 <span className="ll-t">{l.title}</span>
-                <span className="muted ll-s">{done ? 'Done' : ''}</span>
+                <span className="muted ll-s">{note}</span>
               </a>
             </li>
           );
@@ -252,21 +257,32 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
   const i = lessons.findIndex((l) => l.id === lessonId);
   if (i < 0) return <Problem error="not-found" what="lesson" />;
   const l = lessons[i]!;
-  const done = !!p.courses[c.id]?.lessons[l.id];
+  const k = kindOf(l);
+  const cp = p.courses[c.id];
+  const done = k === 'quiz' ? !!cp?.quizzes?.[l.id]?.passed : !!cp?.lessons[l.id];
   const prev = lessons[i - 1], next = lessons[i + 1];
   const quiz = c.body!.quiz.length > 0;
+  const kicker = k === 'quiz' ? 'Quiz' : k === 'assignment' ? 'Assignment' : `Lesson ${i + 1}`;
   return (
     <div className="stack">
-      <Crumbs c={c} here={`Lesson ${i + 1} of ${lessons.length}`} />
-      <PageHead kicker={`Lesson ${i + 1}`} title={l.title} />
+      <Crumbs c={c} here={`Step ${i + 1} of ${lessons.length}`} />
+      <PageHead kicker={kicker} title={l.title} />
       {l.video && <YouTubePlayer url={l.video} title={l.title} />}
-      {(l.body.trim() || !l.video) && <article className="card">{l.body.trim() ? <Rich md={l.body} /> : <p className="muted">This lesson has no text yet.</p>}</article>}
+      {k === 'lesson' && (l.body.trim() || !l.video) && <article className="card">{l.body.trim() ? <Rich md={l.body} /> : <p className="muted">This lesson has no text yet.</p>}</article>}
+      {k !== 'lesson' && l.body.trim() && <article className="card">{<Rich md={l.body} />}</article>}
+      {k === 'quiz' && (
+        <QuizBox key={l.id} questions={l.questions ?? []} passMark={l.passMark ?? 70} open={c.status === 'published'} closedText={`This course is ${c.status}, so the quiz is closed.`}
+          url={`/api/courses/${encodeURIComponent(c.slug)}/lessons/${encodeURIComponent(l.id)}/quiz`} best={cp?.quizzes?.[l.id]}
+          onGraded={(j) => actions.setCourseProgress(c.id, j.progress, `Quiz ${j.score}/${j.total}: ${l.title}`)}
+          extra={() => next && <LinkButton variant="primary" href={href('courses', c.slug, 'lesson', next.id)}>Next: {next.title}</LinkButton>} />
+      )}
+      {k === 'assignment' && <AssignmentBox c={c} l={l} />}
       <div className="row lessonnav">
         {prev ? <LinkButton href={href('courses', c.slug, 'lesson', prev.id)}>Previous</LinkButton> : <LinkButton href={href('courses', c.slug)}>Course home</LinkButton>}
         <span className="grow" />
-        {done ? <Badge tone="ok">Done</Badge>
-          : auth.status === 'user' && <Button variant="primary" onClick={() => actions.markCourseLesson(c.id, l.id, l.title)}>Mark as done</Button>}
-        {next ? <LinkButton href={href('courses', c.slug, 'lesson', next.id)}>Next lesson</LinkButton>
+        {done ? <Badge tone="ok">{k === 'quiz' ? 'Passed' : k === 'assignment' ? 'Handed in' : 'Done'}</Badge>
+          : k === 'lesson' && auth.status === 'user' && <Button variant="primary" onClick={() => actions.markCourseLesson(c.id, l.id, l.title)}>Mark as done</Button>}
+        {next ? <LinkButton href={href('courses', c.slug, 'lesson', next.id)}>{kindOf(next) === 'quiz' ? 'Next: quiz' : kindOf(next) === 'assignment' ? 'Next: assignment' : 'Next lesson'}</LinkButton>
           : quiz ? <LinkButton href={href('courses', c.slug, 'quiz')}>Go to the quiz</LinkButton>
           : <LinkButton href={href('courses', c.slug)}>Finish</LinkButton>}
       </div>
@@ -275,58 +291,70 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
 }
 
 interface Graded { score: number; total: number; passMark: number; passed: boolean; results: boolean[]; progress: CourseProgress }
+const answered = (a: Picked) => (Array.isArray(a) ? a.length > 0 : a >= 0);
 
-function QuizView({ c }: { c: Course }) {
-  const p = useProgress();
-  const quiz = c.body!.quiz;
-  const [answers, setAnswers] = useState<number[]>(() => quiz.map(() => -1));
+/**
+ * Questions marked by the server: the final quiz of a course, or a quiz among its lessons. A question with several
+ * right options ("select all that apply") takes several picks and is right only when exactly those are picked.
+ */
+function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, extra }: {
+  questions: CourseQuestion[]; passMark: number; url: string; open: boolean; closedText: string; best?: CourseQuizResult | null;
+  onGraded: (g: Graded) => void; extra?: (g: Graded) => ReactNode;
+}) {
+  const blank = () => questions.map((q): Picked => (q.multi ? [] : -1));
+  const [answers, setAnswers] = useState<Picked[]>(blank);
   const [result, setResult] = useState<Graded | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const best = p.courses[c.id]?.quiz;
-  if (!quiz.length) return <Problem error="This course has no quiz." what="quiz" />;
-  const open = c.status === 'published';
-  const left = answers.filter((a) => a < 0).length;
+  const top = useRef<HTMLDivElement>(null);
+  if (!questions.length) return <div className="card notice">This quiz has no questions yet.</div>;
+  const left = answers.filter((a) => !answered(a)).length;
+  const pick = (qi: number, oi: number) => setAnswers((all) => all.map((a, k) => {
+    if (k !== qi) return a;
+    if (!questions[qi]!.multi) return oi;
+    const list = a as number[];
+    return list.includes(oi) ? list.filter((x) => x !== oi) : [...list, oi];
+  }));
+  const isPicked = (a: Picked, oi: number) => (Array.isArray(a) ? a.includes(oi) : a === oi);
 
   const submit = async () => {
     setBusy(true); setErr('');
     try {
-      const r = await fetch(`/api/courses/${encodeURIComponent(c.slug)}/quiz`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answers }) });
+      const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answers }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { setErr(j.error || `Could not submit (${r.status})`); return; }
       setResult(j as Graded);
-      if (j.progress?.quiz) actions.setCourseQuiz(c.id, j.progress.quiz, c.title, j.score, j.total);
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      onGraded(j as Graded);
+      top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch { setErr('The server is not reachable. Your answers are still here; try again.'); }
     finally { setBusy(false); }
   };
-  const retry = () => { setResult(null); setAnswers(quiz.map(() => -1)); };
+  const retry = () => { setResult(null); setAnswers(blank()); };
 
   return (
-    <div className="stack">
-      <Crumbs c={c} here="Quiz" />
-      <PageHead kicker="Quiz" title={c.title}>{quiz.length} question{quiz.length === 1 ? '' : 's'}. You pass with {c.body!.passMark}% or more. Your answers are marked by the server.</PageHead>
-      {best && !result && <p className="muted">Your best so far: {best.best} of {best.total}{best.passed ? ' (passed)' : ''}, {best.attempts} attempt{best.attempts === 1 ? '' : 's'}.</p>}
-      {!open && <div className="card notice">This course is {c.status}, so the quiz is closed.</div>}
+    <div className="stack quizbox" ref={top}>
+      <p className="muted">{questions.length} question{questions.length === 1 ? '' : 's'}. You pass with {passMark}% or more. Your answers are marked by the server.{best && !result ? ` Your best so far: ${best.best} of ${best.total}${best.passed ? ' (passed)' : ''}, ${best.attempts} attempt${best.attempts === 1 ? '' : 's'}.` : ''}</p>
+      {!open && <div className="card notice">{closedText}</div>}
       {result && (
         <div className={`card quizresult ${result.passed ? 'pass' : 'fail'}`} role="status">
           <b>{result.passed ? 'Passed' : 'Not passed yet'}: {result.score} of {result.total} ({Math.round((result.score / result.total) * 100)}%)</b>
           <span className="muted">{result.passed ? 'Well done. Your result is saved.' : `You need ${result.passMark}%. Read the lessons again and retry.`}</span>
-          <div className="row">
-            {result.passed && completion(c, p.courses[c.id]).complete && <LinkButton variant="primary" href={href('courses', c.slug, 'certificate')}><Icon name="award" size={16} />Get your certificate</LinkButton>}
-            <Button onClick={retry}>Try again</Button><LinkButton href={href('courses', c.slug)}>Course home</LinkButton>
-          </div>
+          <div className="row">{extra?.(result)}<Button onClick={retry}>Try again</Button></div>
         </div>
       )}
-      {quiz.map((q, qi) => (
+      {questions.map((q, qi) => (
         <fieldset key={q.id} className="card quizq">
           <legend><b>{qi + 1}. {q.q}</b>{result && <span className={result.results[qi] ? 'qok' : 'qbad'}>{result.results[qi] ? 'Right' : 'Wrong'}</span>}</legend>
-          {q.options.map((o, oi) => (
-            <button key={oi} type="button" disabled={!!result || !open}
-              className={`opt${answers[qi] === oi ? ' sel' : ''}${result && answers[qi] === oi ? (result.results[qi] ? ' right' : ' wrong') : ''}`}
-              aria-pressed={answers[qi] === oi}
-              onClick={() => setAnswers((a) => a.map((x, k) => (k === qi ? oi : x)))}>{o}</button>
-          ))}
+          {q.multi && <span className="muted small quizmulti">Select all that apply</span>}
+          {q.options.map((o, oi) => {
+            const on = isPicked(answers[qi]!, oi);
+            return (
+              <button key={oi} type="button" disabled={!!result || !open}
+                className={`opt${q.multi ? ' multi' : ''}${on ? ' sel' : ''}${result && on ? (result.results[qi] ? ' right' : ' wrong') : ''}`}
+                role={q.multi ? 'checkbox' : undefined} aria-checked={q.multi ? on : undefined} aria-pressed={q.multi ? undefined : on}
+                onClick={() => pick(qi, oi)}>{q.multi && <span className="optbox" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>}{o}</button>
+            );
+          })}
         </fieldset>
       ))}
       {!result && open && (
@@ -338,6 +366,33 @@ function QuizView({ c }: { c: Course }) {
       )}
     </div>
   );
+}
+
+function QuizView({ c }: { c: Course }) {
+  const p = useProgress();
+  const quiz = c.body!.quiz;
+  if (!quiz.length) return <Problem error="This course has no quiz." what="quiz" />;
+  return (
+    <div className="stack">
+      <Crumbs c={c} here="Quiz" />
+      <PageHead kicker="Quiz" title={c.title} />
+      <QuizBox questions={quiz} passMark={c.body!.passMark} open={c.status === 'published'} closedText={`This course is ${c.status}, so the quiz is closed.`}
+        url={`/api/courses/${encodeURIComponent(c.slug)}/quiz`} best={p.courses[c.id]?.quiz}
+        onGraded={(j) => { if (j.progress?.quiz) actions.setCourseQuiz(c.id, j.progress.quiz, c.title, j.score, j.total); }}
+        extra={(r) => (
+          <>
+            {r.passed && completion(c, p.courses[c.id]).complete && <LinkButton variant="primary" href={href('courses', c.slug, 'certificate')}><Icon name="award" size={16} />Get your certificate</LinkButton>}
+            <LinkButton href={href('courses', c.slug)}>Course home</LinkButton>
+          </>
+        )} />
+    </div>
+  );
+}
+
+/** The task of an assignment step and the learner's answer. Filled in by the assignments step. */
+function AssignmentBox({ c, l }: { c: Course; l: CourseLesson }) {
+  void c; void l;
+  return <div className="card notice">Handing in answers opens soon.</div>;
 }
 
 /* ---------------- Profile ---------------- */

@@ -37,7 +37,8 @@ export interface Completion { complete: boolean; lessonsDone: number; lessonsTot
 /** Whether stored progress completes a course. Lessons count only if they still exist in the course. */
 export function completion(c: Course, cp: CourseProgress | undefined): Completion {
   const lessons = c.body?.lessons ?? [];
-  const lessonsDone = lessons.filter((l) => cp?.lessons[l.id]).length;
+  // A quiz among the lessons counts once it is passed (a server result); every other step once it is done.
+  const lessonsDone = lessons.filter((l) => (l.kind === 'quiz' ? !!cp?.quizzes?.[l.id]?.passed : !!cp?.lessons[l.id])).length;
   const quizNeeded = (c.body?.quiz.length ?? 0) > 0;
   const quizPassed = !!cp?.quiz?.passed;
   return { complete: lessons.length > 0 && lessonsDone === lessons.length && (!quizNeeded || quizPassed), lessonsDone, lessonsTotal: lessons.length, quizNeeded, quizPassed };

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 const KEY = 'cca-progress-v1';
 
-import { emptyProgress, sanitize, type CourseQuizResult, type AssignmentState, type FinalState, type Goal, type ProgressData, type SfLevel, type QuizResult, type TimeBudget, type Track } from '../../shared/progress';
+import { emptyProgress, sanitize, type CourseProgress, type CourseQuizResult, type AssignmentState, type FinalState, type Goal, type ProgressData, type SfLevel, type QuizResult, type TimeBudget, type Track } from '../../shared/progress';
 import { newMilestones } from '../../shared/milestones';
 import { celebrate } from './celebrate';
 export type { AssignmentState, FinalState, Goal, QuizResult, SfLevel, TimeBudget, Track };
@@ -132,6 +132,11 @@ export const actions = {
   setCourseQuiz(courseId: string, quiz: CourseQuizResult, title: string, score: number, total: number) {
     const c = state.courses[courseId] ?? { lessons: {}, quiz: null };
     commit({ ...state, courses: { ...state.courses, [courseId]: { ...c, quiz } } }, `Quiz ${score}/${total}: ${title}`);
+  },
+  /** Store the course progress the server sent after grading a quiz among the lessons, or after an assignment was handed in. */
+  setCourseProgress(courseId: string, progress: CourseProgress, note: string) {
+    const c = state.courses[courseId] ?? { lessons: {}, quiz: null };
+    commit({ ...state, courses: { ...state.courses, [courseId]: { ...c, ...progress, lessons: { ...progress.lessons, ...c.lessons } } } }, note);
   },
   /** Replace everything (used after sign-in merge and on sign-out). Silent: does not trigger a cloud save. */
   replaceProgress(next: Progress, silent = true) { commit({ ...next, theme: state.theme }, undefined, silent); },
