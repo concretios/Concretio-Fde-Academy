@@ -28,7 +28,7 @@ export function Badge({ tone, children }: { tone?: 'ok' | 'accent' | 'warn' | 'b
 export function Progress({ value, tone }: { value: number; tone?: 'ok' }) {
   return (
     <div className={`progress ${tone ?? ''}`} role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
-      <i style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+      {value >= 1 && <i style={{ width: `${Math.min(100, value)}%` }} />}
     </div>
   );
 }
