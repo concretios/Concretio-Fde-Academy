@@ -35,7 +35,7 @@ import { LoginPage } from './pages/Login';
 import { Dashboard, ProgressPage } from './pages/Overview';
 import { GlossaryPage, StartPage } from './pages/Start';
 import { AssignmentsPage, FinalPage, PlaygroundPage, ResourcesPage } from './pages/Practice';
-import { ConceptDrawer, PageHead } from './ui';
+import { Button, ConceptDrawer, LinkButton, PageHead } from './ui';
 import { Icon } from './ui/icons';
 
 const COLLAPSE_KEY = 'cca-sidebar-collapsed';
@@ -55,11 +55,19 @@ const ROUTE_ROLES: Record<string, readonly ('admin' | 'manager' | 'learner')[]> 
   due: ['admin', 'manager'], team: ['admin', 'manager'], admin: ['admin', 'manager'],
 };
 
+/** The two exits of a dead end: Home, and one step back in history. */
+function Exits() {
+  return <div className="row" style={{ marginTop: 12 }}><LinkButton href={href()}>Back to Home</LinkButton><Button variant="ghost" onClick={() => window.history.back()}>Go back</Button></div>;
+}
+
 function NotForYourRole({ admins }: { admins: boolean }) {
   return (
-    <PageHead title="Not available">
-      {admins ? 'This page is for admins only.' : 'This page is for managers and admins.'} Ask an admin if you need access. <a href={href()}>Back to Home</a>
-    </PageHead>
+    <>
+      <PageHead title="Not available">
+        {admins ? 'This page is for admins only.' : 'This page is for managers and admins.'} Ask an admin if you need access.
+      </PageHead>
+      <Exits />
+    </>
   );
 }
 
@@ -173,7 +181,7 @@ export function App() {
   else if (a === 'insights') page = <InsightsPage key={b ?? ''} tab={b} />;
   else if (a === 'certificates') page = <CertificatesAdminPage />;
   else if (a === 'build') page = <CourseBuilderPage key={b ?? ''} slug={b} />;
-  else page = <PageHead title="Page not found"><a href={href()}>Back to Home</a></PageHead>;
+  else page = <><PageHead title="Page not found">This page does not exist.</PageHead><Exits /></>;
 
   // The highlight follows the click immediately; the page below catches up without blocking it.
   const activeRoute = now[0];

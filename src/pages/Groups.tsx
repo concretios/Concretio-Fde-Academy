@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
-import { Badge, Button, LinkButton, PageHead } from '../ui';
+import { Badge, Button, Crumbs, LinkButton, PageHead } from '../ui';
 import { Icon } from '../ui/icons';
 import { PeoplePicker, type PickPerson } from '../components/PeoplePicker';
 
@@ -111,7 +111,7 @@ function GroupDetail({ g, people, loading, reload }: { g: Group; people: PickPer
 
   return (
     <div className="stack page-gap">
-      <nav className="crumbs muted" aria-label="Breadcrumb"><a href={href('groups')}>Groups</a> / <span>{g.name}</span></nav>
+      <Crumbs items={[{ label: 'Groups', href: href('groups') }, { label: g.name }]} />
       <PageHead kicker="Group" title={g.name}>
         To give this group a course, open the course in the course builder and pick "A group" under Who can take it. Due dates work the same way.
       </PageHead>

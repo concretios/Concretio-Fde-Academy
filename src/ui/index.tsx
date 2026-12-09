@@ -40,9 +40,32 @@ export function Ring({ value, label }: { value: number; label?: string }) {
   );
 }
 
-export function PageHead({ kicker, title, children }: { kicker?: string; title: string; children?: ReactNode }) {
+/** The way back, with a chevron. Use it for one parent page; use Crumbs for a trail. */
+export function BackLink({ href, children }: { href: string; children: ReactNode }) {
+  return <a href={href} className="backlink"><Icon name="chevronLeft" size={16} />{children}</a>;
+}
+
+/** A trail of pages. An item with an href is a link; the last item is the page you are on. */
+export function Crumbs({ items }: { items: { label: string; href?: string }[] }) {
+  return (
+    <nav className="crumbs muted" aria-label="Breadcrumb">
+      {items.map((it, i) => {
+        const last = i === items.length - 1;
+        return (
+          <Fragment key={i}>
+            {i > 0 && ' / '}
+            {it.href && !last ? <a href={it.href}>{it.label}</a> : <span aria-current={last ? 'page' : undefined}>{it.label}</span>}
+          </Fragment>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function PageHead({ kicker, title, back, children }: { kicker?: string; title: string; back?: { href: string; label: string }; children?: ReactNode }) {
   return (
     <div className="page-head">
+      {back && <BackLink href={back.href}>{back.label}</BackLink>}
       {kicker && <div className="kicker">{kicker}</div>}
       <h1>{title}</h1>
       {children && <p>{children}</p>}

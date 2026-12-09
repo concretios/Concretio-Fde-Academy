@@ -6,6 +6,7 @@ import { utcDay } from '../../shared/insights';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import type { CohortRow, CourseCard } from '../lib/people';
+import { href } from '../lib/router';
 import { Badge, Button, PageHead } from '../ui';
 
 interface DueRow { userId: string; name: string; email: string; courseId: string; courseTitle: string; due: string; done: boolean; setBy: string | null }
@@ -78,7 +79,7 @@ export function DueDatesPage() {
 
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Due dates">
+      <PageHead kicker="Manage" title="Due dates" back={{ href: href(), label: 'Home' }}>
         {admin ? 'Set the date a course should be finished by, for one person, a team or everyone.' : 'Set the date a course should be finished by, for one of your direct reports or your whole team.'} Each person is told, and gets a reminder 7 days and 1 day before, and once if it is missed.
       </PageHead>
 

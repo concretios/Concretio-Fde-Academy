@@ -9,7 +9,7 @@ import { href } from '../lib/router';
 import { requiredSfItems } from '../lib/sfPath';
 import { actions, useProgress } from '../lib/store';
 import { Icon } from '../ui/icons';
-import { Badge, Button, Card, CopyButton, LinkButton, PageHead, Progress, Rich } from '../ui';
+import { Badge, Button, Card, Crumbs, CopyButton, LinkButton, PageHead, Progress, Rich } from '../ui';
 
 const CATS: Record<string, string> = { all: 'All', command: 'Commands', workflow: 'Workflows', prompt: 'Prompts', security: 'Security', approach: 'Approach' };
 
@@ -87,7 +87,7 @@ function mentorSummary(a: { title: string; checklist: string[] }, moduleNo: numb
 export function AssignmentsPage({ id }: { id?: string }) {
   const p = useProgress();
   const f = id ? assignmentById(id) : undefined;
-  if (id && !f) return <PageHead title="Assignment not found" />;
+  if (id && !f) return <><PageHead title="Assignment not found" /><LinkButton href={href('assignments')}>Back to assignments</LinkButton></>;
   if (f) {
     const { assignment: a, module: m } = f;
     const st = p.assignments[a.id] ?? { checked: [], done: false, notes: '' };
@@ -95,8 +95,8 @@ export function AssignmentsPage({ id }: { id?: string }) {
     const hasEvidence = st.notes.trim().length >= MIN_EVIDENCE;
     return (
       <>
-        <div className="small muted"><a href={href('assignments')}>Assignments</a> / Module {m.number}</div>
-        <PageHead kicker="Practical assignment" title={a.title} />
+        <Crumbs items={[{ label: 'FDE Program', href: href('fde') }, { label: 'Assignments', href: href('assignments') }, { label: a.title }]} />
+        <PageHead kicker="Practical assignment" title={a.title} back={{ href: href('assignments'), label: 'Back to assignments' }} />
         <div className="row" style={{ marginBottom: 12 }}>
           {a.minutes && <Badge>About {a.minutes} min</Badge>}
           <Badge tone="accent">Module {m.number}: {m.title}</Badge>
@@ -231,7 +231,7 @@ export function FinalPage() {
   } : null, [fa, last]);
   const qs = useMemo(() => (scoped ? shuffle(scoped.questions) : []), [scoped, started]);
   const sfQs = useMemo(() => (sfx ? shuffle(sfx.questions) : []), [sfx, sfStarted]);
-  if (!fa || !scoped) return <PageHead title="Final assessment" kicker="Final">The final assessment is being prepared.</PageHead>;
+  if (!fa || !scoped) return <><PageHead title="Final assessment" kicker="Final">The final assessment is being prepared.</PageHead><LinkButton href={href('fde')}>Back to Overview</LinkButton></>;
   // The server marks the exam and keeps the result, so a pass (and its certificate) cannot be forged in the browser.
   const submitFinal = (answers: number[]) => {
     setMark({ state: 'saving' });
@@ -256,7 +256,7 @@ export function FinalPage() {
   const all = p.profile.sf && p.profile.all;
   return (
     <>
-      <PageHead kicker="Final assessment" title="Show you can do it">
+      <PageHead kicker="Final assessment" title="Show you can do it" back={{ href: href('fde'), label: 'Overview' }}>
         {sfx
           ? `Part 1 is a ${scoped.questions.length}-question academy exam. Part 2 is a ${sfx.questions.length}-question Salesforce exam. Part 3 is ${tasks.length} practical tasks you complete in a real repository or sandbox and self-certify. Pass mark ${fa.passMark}%.`
           : `Part 1 is a ${scoped.questions.length}-question scenario exam (pass mark ${fa.passMark}%). Part 2 is ${tasks.length} practical task${tasks.length === 1 ? '' : 's'} you complete in a real repository and self-certify.`}

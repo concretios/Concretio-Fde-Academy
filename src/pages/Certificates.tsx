@@ -110,6 +110,10 @@ export function VerifyPage({ id }: { id?: string }) {
             <span className="muted small">{res.data.status === 'valid' ? 'This certificate was issued by Concretio Academy and is valid.' : 'Concretio Academy revoked this certificate. It is no longer valid.'}</span>
           </div>
         )}
+        <div className="row spread">
+          {id && res.state !== 'loading' ? <Button size="sm" onClick={() => { window.location.hash = href('verify'); }}>Check another</Button> : <span />}
+          <a href="#/" className="small">Open the academy</a>
+        </div>
       </div>
     </div>
   );
@@ -155,7 +159,7 @@ export function CertificatesAdminPage() {
               <span className="muted small">{c.email} <span className="certcode">{c.id}</span></span>
             </div>
             <div className="row bld-acts">
-              <LinkButton size="sm" href={href('verify', c.id)}>Verify page</LinkButton>
+              <a className="btn sm" href={href('verify', c.id)} target="_blank" rel="noopener noreferrer">Verify page</a>
               <Button size="sm" disabled={busy === c.id} onClick={() => void flip(c)}>{c.status === 'valid' ? 'Revoke' : 'Reinstate'}</Button>
             </div>
           </li>

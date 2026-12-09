@@ -8,7 +8,7 @@ import { useApi } from '../lib/api';
 import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
-import { Badge, Button, LinkButton, PageHead, Rich } from '../ui';
+import { Badge, Button, Crumbs, LinkButton, PageHead, Rich } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { CourseMembers } from './CourseMembers';
 import { MEDIA_ACCEPT, mediaMarkup, sizeLabel } from '../../shared/media';
@@ -235,7 +235,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
   const kinds = { quiz: d.lessons.filter((l) => kindOf(l) === 'quiz').length, assignment: d.lessons.filter((l) => kindOf(l) === 'assignment').length };
   return (
     <div className="stack bld-edit">
-      <nav className="crumbs muted" aria-label="Breadcrumb"><a href={href('build')}>Course builder</a> / <span>{course ? course.title : 'New course'}</span></nav>
+      <Crumbs items={[{ label: 'Course builder', href: href('build') }, { label: course ? course.title : 'New course' }]} />
       <PageHead kicker={course ? STATUS_LABEL[status] : 'New course'} title={d.title.trim() || 'Untitled course'} />
 
       <div className="bld-bar" role="toolbar" aria-label="Course actions">
