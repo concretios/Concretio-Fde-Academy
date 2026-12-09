@@ -15,9 +15,11 @@
 // - Running it again updates the same courses (ids zoho-<Zoho id>). A course that is no longer a draft is left alone
 //   unless --force is given, so edits made in the academy after publishing are not overwritten.
 // --dry: read and convert everything, print the report, write nothing.
+// --only <zoho course url>: import just that course (the folder name in .data/zoho/raw).
 const target = (process.env.IMPORT_DATABASE_URL || '').trim();
 const dry = process.argv.includes('--dry');
 const force = process.argv.includes('--force');
+const onlyAt = process.argv.indexOf('--only'); const only = onlyAt > 0 ? process.argv[onlyAt + 1] ?? '' : ''; // a Zoho course url (folder name) to import alone
 if (!target && !dry) { console.error('Set IMPORT_DATABASE_URL to the database to import into (staging first). DATABASE_URL in .env is not used.'); process.exit(1); }
 if (target) process.env.DATABASE_URL = target; // set before .env loads: values already set win
 await import('../server/env.js');
@@ -78,7 +80,7 @@ const label = (s: string) => s.replace(/[[\]\n]/g, ' ').replace(/\.[a-z0-9]{2,5}
 const report: { course: string; lessons: number; videos: number; files: number; quizzes: string[]; empty: string[]; images: number; quizSteps: number; unmarked: string[]; assignments: number }[] = [];
 const built: { course: Course; files: Wanted[]; banner: string | null }[] = [];
 
-for (const dir of fs.readdirSync(RAW).sort()) {
+for (const dir of fs.readdirSync(RAW).sort().filter((d) => !only || d === only)) {
   const file = path.join(RAW, dir, 'course.json');
   if (!fs.existsSync(file)) continue;
   const z = JSON.parse(fs.readFileSync(file, 'utf8')) as Z;
