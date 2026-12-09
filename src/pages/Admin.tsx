@@ -8,6 +8,7 @@ import { SF_LEVELS } from '../lib/sfProgram';
 import { requiredSfItems } from '../lib/sfPath';
 import { sfLevelStats } from './Salesforce';
 import { Badge, Button, PageHead, Progress } from '../ui';
+import { CloseButton, Modal } from '../ui/Modal';
 
 interface Learner { id: string; name: string; email: string; joined: number; updatedAt: number; data: ProgressData | null }
 
@@ -112,16 +113,11 @@ export function AdminPage() {
 
   const selIx = sel ? shown.findIndex((r) => r.id === sel) : -1;
   const cur = selIx >= 0 ? shown[selIx] : null;
-  useEffect(() => {
-    if (!sel) return;
-    const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSel(null);
-      else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); const n = shown[Math.min(selIx + 1, shown.length - 1)]; if (n) setSel(n.id); }
-      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); const n = shown[Math.max(selIx - 1, 0)]; if (n) setSel(n.id); }
-    };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [sel, selIx, shown]);
+  // Arrow keys step through the people while the drawer is open (Esc is the Modal's).
+  const onDrawerKey = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); const n = shown[Math.min(selIx + 1, shown.length - 1)]; if (n) setSel(n.id); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); const n = shown[Math.max(selIx - 1, 0)]; if (n) setSel(n.id); }
+  };
   useEffect(() => { setCopied(false); }, [sel]);
 
   const team = roleOf(auth.user) === 'manager';
@@ -246,46 +242,43 @@ export function AdminPage() {
       )}
 
       {cur && (
-        <>
-          <div className="admscrim" onClick={() => setSel(null)} />
-          <aside className="admdrawer" role="dialog" aria-label={`Detail for ${cur.name}`}>
-            <div className="admdhead">
-              <div>
-                <h2>{cur.name}</h2>
-                <div className="small muted">{cur.email}</div>
-                <div className="admtags">{cur.sf ? <Badge tone="ok">Salesforce FDE</Badge> : <Badge>Claude academy</Badge>}{cur.state === 'stalled' && <Badge tone="warn">Stalled</Badge>}{cur.state === 'finished' && <Badge tone="ok">Finished</Badge>}{cur.state === 'notstarted' && <Badge>Not started</Badge>}</div>
-              </div>
-              <button type="button" className="iconbtn" onClick={() => setSel(null)} aria-label="Close detail">✕</button>
+        <Modal open onClose={() => setSel(null)} label={`Detail for ${cur.name}`} kind="drawer" className="admdrawer" onKeyDown={onDrawerKey}>
+          <div className="admdhead">
+            <div>
+              <h2>{cur.name}</h2>
+              <div className="small muted">{cur.email}</div>
+              <div className="admtags">{cur.sf ? <Badge tone="ok">Salesforce FDE</Badge> : <Badge>Claude academy</Badge>}{cur.state === 'stalled' && <Badge tone="warn">Stalled</Badge>}{cur.state === 'finished' && <Badge tone="ok">Finished</Badge>}{cur.state === 'notstarted' && <Badge>Not started</Badge>}</div>
             </div>
-            <div className="admdbody">
-              <div className="admdgrid">
-                <div><span className="small muted">Overall</span><b>{cur.pct}%</b></div>
-                <div><span className="small muted">Now on</span><b>{nowOn(cur)}</b></div>
-                <div><span className="small muted">Day 1 proof</span><b>{cur.day1 ? 'Done' : 'Open'}</b></div>
-                <div><span className="small muted">Final</span><b>{cur.final ? 'Passed' : 'Open'}</b></div>
-                <div><span className="small muted">Joined</span><b>{shownDay(cur.joined)}</b></div>
-                <div><span className="small muted">Last active</span><b>{ago(cur.active)}</b></div>
-              </div>
-              <h3>Modules</h3>
-              {modules.map((m, i) => (
-                <div key={m.id} className="admmrow"><span className="small">M{m.number} {m.title}</span><Progress value={cur.mods[i]} tone={cur.mods[i] === 100 ? 'ok' : undefined} /><span className="small">{cur.mods[i]}%</span></div>
-              ))}
-              <h3>Salesforce program</h3>
-              {cur.sf ? (
-                <>
-                  <div className="admmrow"><span className="small"><b>Required items</b></span><Progress value={cur.sfPct} /><span className="small">{cur.sfDone} of {cur.sfTotal}</span></div>
-                  {SF_LEVELS.map((lv, i) => <div key={lv.id} className="admmrow"><span className="small">{lv.title}</span><Progress value={cur.sfLevels[i]} tone={cur.sfLevels[i] === 100 ? 'ok' : undefined} /><span className="small">{cur.sfLevels[i]}%</span></div>)}
-                </>
-              ) : <p className="small muted">Not on the Salesforce program.</p>}
+            <CloseButton onClick={() => setSel(null)} />
+          </div>
+          <div className="admdbody">
+            <div className="admdgrid">
+              <div><span className="small muted">Overall</span><b>{cur.pct}%</b></div>
+              <div><span className="small muted">Now on</span><b>{nowOn(cur)}</b></div>
+              <div><span className="small muted">Day 1 proof</span><b>{cur.day1 ? 'Done' : 'Open'}</b></div>
+              <div><span className="small muted">Final</span><b>{cur.final ? 'Passed' : 'Open'}</b></div>
+              <div><span className="small muted">Joined</span><b>{shownDay(cur.joined)}</b></div>
+              <div><span className="small muted">Last active</span><b>{ago(cur.active)}</b></div>
             </div>
-            <div className="admdfoot">
-              <Button size="sm" variant="ghost" onClick={() => copy(cur.email)}>{copied ? 'Copied' : 'Copy email'}</Button>
-              <span className="admspacer" />
-              <Button size="sm" variant="ghost" disabled={selIx <= 0} onClick={() => setSel(shown[selIx - 1].id)}>Previous</Button>
-              <Button size="sm" variant="ghost" disabled={selIx >= shown.length - 1} onClick={() => setSel(shown[selIx + 1].id)}>Next</Button>
-            </div>
-          </aside>
-        </>
+            <h3>Modules</h3>
+            {modules.map((m, i) => (
+              <div key={m.id} className="admmrow"><span className="small">M{m.number} {m.title}</span><Progress value={cur.mods[i]} tone={cur.mods[i] === 100 ? 'ok' : undefined} /><span className="small">{cur.mods[i]}%</span></div>
+            ))}
+            <h3>Salesforce program</h3>
+            {cur.sf ? (
+              <>
+                <div className="admmrow"><span className="small"><b>Required items</b></span><Progress value={cur.sfPct} /><span className="small">{cur.sfDone} of {cur.sfTotal}</span></div>
+                {SF_LEVELS.map((lv, i) => <div key={lv.id} className="admmrow"><span className="small">{lv.title}</span><Progress value={cur.sfLevels[i]} tone={cur.sfLevels[i] === 100 ? 'ok' : undefined} /><span className="small">{cur.sfLevels[i]}%</span></div>)}
+              </>
+            ) : <p className="small muted">Not on the Salesforce program.</p>}
+          </div>
+          <div className="admdfoot">
+            <Button size="sm" variant="ghost" onClick={() => copy(cur.email)}>{copied ? 'Copied' : 'Copy email'}</Button>
+            <span className="admspacer" />
+            <Button size="sm" variant="ghost" disabled={selIx <= 0} onClick={() => setSel(shown[selIx - 1].id)}>Previous</Button>
+            <Button size="sm" variant="ghost" disabled={selIx >= shown.length - 1} onClick={() => setSel(shown[selIx + 1].id)}>Next</Button>
+          </div>
+        </Modal>
       )}
     </div>
   );

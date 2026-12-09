@@ -1,0 +1,47 @@
+// Shared behaviour for anything that covers the page: lock the page scroll, keep Tab inside, give focus back.
+import { useEffect, type RefObject } from 'react';
+
+let locks = 0;
+/** Stops the page behind from scrolling while `active`. A counter, so with two overlays open the lock stays until both are gone. */
+export function useScrollLock(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    if (locks++ === 0) document.documentElement.classList.add('scroll-lock');
+    return () => { if (--locks === 0) document.documentElement.classList.remove('scroll-lock'); };
+  }, [active]);
+}
+
+// Open overlays, oldest first. Only the last one reacts to Tab and Esc.
+const layers: RefObject<HTMLElement | null>[] = [];
+export const isTopLayer = (ref: RefObject<HTMLElement | null>) => layers[layers.length - 1] === ref;
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** While `active`: focus moves into `ref` (the `initial` element, else the first control), Tab and Shift+Tab cycle inside it, and on close focus returns to where it was. */
+export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean, initial?: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const root = ref.current;
+    if (!active || !root) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const items = () => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+    if (!root.hasAttribute('tabindex')) root.tabIndex = -1; // so the panel itself can hold focus when it has no control
+    layers.push(ref);
+    (initial?.current ?? items()[0] ?? root).focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !isTopLayer(ref)) return;
+      const list = items();
+      const first = list[0], last = list[list.length - 1];
+      if (!first || !last) { e.preventDefault(); root.focus(); return; }
+      const at = document.activeElement;
+      if (!root.contains(at) || at === root) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+      else if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      layers.splice(layers.indexOf(ref), 1);
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [active, ref, initial]);
+}

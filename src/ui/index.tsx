@@ -1,11 +1,12 @@
 // Academy UI kit. Every page and block builds on these primitives only.
 // This is the single adapter layer: replacing these with Focus UI components later is a one-folder change.
-import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode, type ButtonHTMLAttributes } from 'react';
+import { Fragment, useState, useSyncExternalStore, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { conceptMap } from '../content';
 import { MEDIA_LINE, mediaSrc } from '../../shared/media';
 import { parseYouTube } from '../../shared/youtube';
 import { YouTubePlayer } from '../components/YouTubePlayer';
 import { Icon } from './icons';
+import { CloseButton, Modal } from './Modal';
 
 export function Button({ variant, size, className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost'; size?: 'sm' }) {
   return <button {...p} className={`btn ${variant ?? ''} ${size ?? ''} ${className}`} />;
@@ -115,12 +116,6 @@ export const showConcept = (id: string | null) => { openConcept = id; csubs.forE
 
 export function ConceptDrawer() {
   const id = useSyncExternalStore((cb) => { csubs.add(cb); return () => { csubs.delete(cb); }; }, () => openConcept);
-  useEffect(() => {
-    if (!id) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') showConcept(null); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [id]);
   if (!id) return null;
   const c = conceptMap[id];
   if (!c) return null;
@@ -129,19 +124,16 @@ export function ConceptDrawer() {
     ['When to use it', c.when], ['Practical example', c.example], ['Common mistakes', c.mistakes],
   ];
   return (
-    <>
-      <div className="overlay" onClick={() => showConcept(null)} />
-      <aside className="drawer" role="dialog" aria-label={c.name}>
-        <div className="row spread">
-          <span className="badge accent">{c.kind ?? 'concept'}</span>
-          <Button size="sm" onClick={() => showConcept(null)}>Close</Button>
-        </div>
-        <h2 style={{ marginTop: 10 }}>{c.name}</h2>
-        {sections.map(([l, t]) => (
-          <div className="sec" key={l}><div className="lbl">{l}</div><Rich md={t} /></div>
-        ))}
-      </aside>
-    </>
+    <Modal open onClose={() => showConcept(null)} label={c.name} kind="drawer" className="drawer">
+      <div className="row spread">
+        <span className="badge accent">{c.kind ?? 'concept'}</span>
+        <CloseButton onClick={() => showConcept(null)} />
+      </div>
+      <h2 style={{ marginTop: 10 }}>{c.name}</h2>
+      {sections.map(([l, t]) => (
+        <div className="sec" key={l}><div className="lbl">{l}</div><Rich md={t} /></div>
+      ))}
+    </Modal>
   );
 }
 

@@ -3,6 +3,7 @@ import { modules } from '../content';
 import { PART_NAMES, headStart, partProgress, treeStage } from '../lib/tree';
 import { useProgress } from '../lib/store';
 import { Button } from '../ui';
+import { useFocusTrap, useScrollLock } from '../lib/dialog';
 import { levelMilestone, milestoneAt } from '../../shared/milestones';
 import { SF_LABEL } from '../lib/sfProgram';
 
@@ -210,6 +211,7 @@ export function TreeOverlay() {
   const m = useMode();
   const p = useProgress();
   const panel = useRef<HTMLDivElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<'from' | 'open' | 'leaving'>('from');
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [hot, setHot] = useState<number | null>(null);
@@ -252,6 +254,9 @@ export function TreeOverlay() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  useScrollLock(!!m);
+  useFocusTrap(overlay, !!m);
+
   if (!m) return null;
   const s = treeStage(p);
   const parts = partProgress(p);
@@ -265,7 +270,7 @@ export function TreeOverlay() {
   };
 
   return (
-    <div className="treeov" role="dialog" aria-modal="true" aria-label="Your growth tree">
+    <div ref={overlay} className="treeov" role="dialog" aria-modal="true" aria-label="Your growth tree">
       <div className="treebg" style={{ opacity: open ? 1 : 0 }} onClick={m === 'view' ? close : undefined} />
       <div className="treecard" ref={panel} style={style}>
         <div className="treehead">

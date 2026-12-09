@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { dismissCelebration, useCelebration } from '../lib/celebrate';
+import { useFocusTrap, useScrollLock } from '../lib/dialog';
 import { href } from '../lib/router';
 import { Button, LinkButton } from '../ui';
 
@@ -12,6 +13,9 @@ const PIECES = Array.from({ length: 44 }, (_, i) => ({
 /** Shown when the learner has just finished a milestone. Esc or any button closes it. */
 export function Celebration() {
   const { current, waiting } = useCelebration();
+  const root = useRef<HTMLDivElement>(null);
+  useScrollLock(!!current);
+  useFocusTrap(root, !!current);
   useEffect(() => {
     if (!current) return;
     const on = (e: KeyboardEvent) => { if (e.key === 'Escape') dismissCelebration(); };
@@ -23,7 +27,7 @@ export function Celebration() {
   const { def } = current.main;
   const level = def.kind !== 'badge'; // levels, modules and the final get the big treatment
   return (
-    <div className="celeb" role="dialog" aria-modal="true" aria-label={`Milestone reached: ${def.title}`}>
+    <div ref={root} className="celeb" role="dialog" aria-modal="true" aria-label={`Milestone reached: ${def.title}`}>
       <div className="confetti" aria-hidden>
         {PIECES.map((c, i) => <span key={i} style={{ left: `${c.left}%`, background: c.color, width: c.w, height: c.w * 1.6, transform: `rotate(${c.rot}deg)`, animationDelay: `${c.delay}s`, animationDuration: `${c.dur}s` }} />)}
       </div>

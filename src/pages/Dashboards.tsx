@@ -8,6 +8,7 @@ import { ago, DAY, initials, pctOf, shortTitle, STALL_DAYS, STATE_LABEL, summari
 import { href } from '../lib/router';
 import { Badge, LinkButton, PageHead, Progress } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
+import { CloseButton, Modal } from '../ui/Modal';
 import { greeting } from './Courses';
 
 /* ---------------- small building blocks ---------------- */
@@ -56,58 +57,50 @@ const pickCourses = (j: any) => ((j.courses ?? []) as CourseCard[]).filter((c) =
 
 /* ---------------- person drawer: everything about one person, on demand ---------------- */
 function PersonDrawer({ person, courses, onClose }: { person: Person; courses: CourseCard[]; onClose: () => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
   return (
-    <>
-      <div className="admscrim" onClick={onClose} />
-      <aside className="admdrawer" role="dialog" aria-label={`Detail for ${person.name}`}>
-        <div className="admdhead">
-          <div className="pwho"><Avatar name={person.name} /><span><b>{person.name}</b><small>{person.email}</small></span></div>
-          <button type="button" className="iconbtn plain" onClick={onClose} aria-label="Close detail">✕</button>
+    <Modal open onClose={onClose} label={`Detail for ${person.name}`} kind="drawer" className="admdrawer">
+      <div className="admdhead">
+        <div className="pwho"><Avatar name={person.name} /><span><b>{person.name}</b><small>{person.email}</small></span></div>
+        <CloseButton onClick={onClose} />
+      </div>
+      <div className="admdbody">
+        <div className="admdgrid">
+          <div><span className="small muted">Status</span><b>{STATE_LABEL[person.state]}</b></div>
+          <div><span className="small muted">Average</span><b>{person.avg}%</b></div>
+          <div><span className="small muted">Last active</span><b>{ago(person.updatedAt)}</b></div>
         </div>
-        <div className="admdbody">
-          <div className="admdgrid">
-            <div><span className="small muted">Status</span><b>{STATE_LABEL[person.state]}</b></div>
-            <div><span className="small muted">Average</span><b>{person.avg}%</b></div>
-            <div><span className="small muted">Last active</span><b>{ago(person.updatedAt)}</b></div>
-          </div>
-          {person.reasons.length > 0 && <div className="reasons">{person.reasons.map((r) => <span key={r} className="reason">{r}</span>)}</div>}
-          <h3>Courses</h3>
-          {courses.map((c) => {
-            const s = person.course[c.id]!;
-            return (
-              <div key={c.id} className="admmrow">
-                <span className="small">{c.builtin ? 'FDE Program' : shortTitle(c.title)}</span>
-                <Progress value={s.pct} tone={s.pct === 100 ? 'ok' : undefined} />
-                <span className="small">{s.started ? `${s.pct}%` : '-'}</span>
-              </div>
-            );
-          })}
-          <h3>Quiz results</h3>
-          {person.quizzes.length === 0 ? <p className="small muted">No quiz taken yet.</p> : (
-            <ul className="qlist">
-              {person.quizzes.slice(0, 12).map((q) => (
-                <li key={q.what + q.at}>
-                  <span className={`qdot ${q.passed ? 'ok' : 'bad'}`} aria-hidden="true" />
-                  <span className="qwhat">{q.what}</span>
-                  <span className="qscore">{q.best}/{q.total}</span>
-                  <span className="qwhen">{ago(q.at)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="admdfoot">
-          <a className="btn sm" href={`mailto:${person.email}`}><Icon name="mail" size={14} />Email {person.name.split(' ')[0]}</a>
-          <span className="admspacer" />
-          <a className="btn sm ghost" href="#/admin">FDE detail</a>
-        </div>
-      </aside>
-    </>
+        {person.reasons.length > 0 && <div className="reasons">{person.reasons.map((r) => <span key={r} className="reason">{r}</span>)}</div>}
+        <h3>Courses</h3>
+        {courses.map((c) => {
+          const s = person.course[c.id]!;
+          return (
+            <div key={c.id} className="admmrow">
+              <span className="small">{c.builtin ? 'FDE Program' : shortTitle(c.title)}</span>
+              <Progress value={s.pct} tone={s.pct === 100 ? 'ok' : undefined} />
+              <span className="small">{s.started ? `${s.pct}%` : '-'}</span>
+            </div>
+          );
+        })}
+        <h3>Quiz results</h3>
+        {person.quizzes.length === 0 ? <p className="small muted">No quiz taken yet.</p> : (
+          <ul className="qlist">
+            {person.quizzes.slice(0, 12).map((q) => (
+              <li key={q.what + q.at}>
+                <span className={`qdot ${q.passed ? 'ok' : 'bad'}`} aria-hidden="true" />
+                <span className="qwhat">{q.what}</span>
+                <span className="qscore">{q.best}/{q.total}</span>
+                <span className="qwhen">{ago(q.at)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="admdfoot">
+        <a className="btn sm" href={`mailto:${person.email}`}><Icon name="mail" size={14} />Email {person.name.split(' ')[0]}</a>
+        <span className="admspacer" />
+        <a className="btn sm ghost" href="#/admin">FDE detail</a>
+      </div>
+    </Modal>
   );
 }
 
