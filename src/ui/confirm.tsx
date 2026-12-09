@@ -1,6 +1,7 @@
 // Imperative confirm dialog: `if (!(await ask({ ... }))) return;`. Mount <ConfirmHost /> once (App.tsx).
 // Only one dialog at a time: a second ask() while one is open resolves false at once (so a double click on a trigger cannot stack dialogs or run the action twice).
-import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Modal } from './Modal';
 import { Button } from './index';
 
@@ -27,9 +28,28 @@ export function ask(o: AskOptions): Promise<boolean> {
   });
 }
 
+const SHIELD_MS = 350;
+
 export function ConfirmHost() {
   const p = useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => pending);
-  return p ? <ConfirmDialog key={p.id} p={p} /> : null;
+  // After the dialog closes, a transparent layer eats pointer events for a moment: the second click of a fast double click
+  // would otherwise land on whatever sits under the dialog. Keyboard and focus are untouched (it is not focusable).
+  const [shield, setShield] = useState(false);
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (p) { wasOpen.current = true; setShield(false); return; }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    setShield(true);
+    const t = setTimeout(() => setShield(false), SHIELD_MS);
+    return () => clearTimeout(t);
+  }, [p]);
+  return (
+    <>
+      {p && <ConfirmDialog key={p.id} p={p} />}
+      {shield && !p && createPortal(<div aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 280 }} />, document.body)}
+    </>
+  );
 }
 
 function ConfirmDialog({ p }: { p: Pending }) {

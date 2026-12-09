@@ -27,6 +27,8 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     const root = ref.current;
     if (!active || !root) return;
     const opener = document.activeElement as HTMLElement | null;
+    const home = opener?.closest('tr, li, article, [role="row"]') ?? opener?.parentElement ?? null;
+    const label = (opener?.getAttribute('aria-label') || opener?.textContent || '').trim();
     const items = () => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
     if (!root.hasAttribute('tabindex')) root.tabIndex = -1; // so the panel itself can hold focus when it has no control
     layers.push(ref);
@@ -47,7 +49,34 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
       cancelAnimationFrame(raf);
       document.removeEventListener('keydown', onKey);
       layers.splice(layers.indexOf(ref), 1);
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      if (opener) giveFocusBack(opener, home, label);
     };
   }, [active, ref, initial]);
+}
+
+const noScroll = { preventScroll: true };
+
+/** Focus the opener; if it is gone (Revoke became Reinstate), its twin by id or label in the same row, else the main landmark. */
+function refocus(opener: HTMLElement, home: Element | null, label: string) {
+  if (opener.isConnected) return opener.focus(noScroll);
+  const twin = (opener.id && document.getElementById(opener.id))
+    || (label && home?.isConnected && [...home.querySelectorAll<HTMLElement>('button, a[href], [role="button"]')].find((el) => (el.getAttribute('aria-label') || el.textContent || '').trim() === label));
+  if (twin) return twin.focus(noScroll);
+  const main = document.querySelector<HTMLElement>('main, [role="main"]');
+  if (main && !main.hasAttribute('tabindex')) main.tabIndex = -1;
+  main?.focus(noScroll);
+}
+
+/** Give focus back now. The action behind a confirm usually re-renders the page a moment later, so for a few seconds also watch: if the opener is replaced and focus fell to body, run the fallback. */
+function giveFocusBack(opener: HTMLElement, home: Element | null, label: string) {
+  refocus(opener, home, label);
+  if (!opener.isConnected || opener === document.body) return;
+  const stop = () => { mo.disconnect(); clearTimeout(timer); };
+  const mo = new MutationObserver(() => {
+    if (opener.isConnected) return;
+    stop();
+    if (!document.activeElement || document.activeElement === document.body) refocus(opener, home, label);
+  });
+  const timer = setTimeout(stop, 4000);
+  mo.observe(document.body, { childList: true, subtree: true });
 }
