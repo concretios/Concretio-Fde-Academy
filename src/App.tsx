@@ -49,6 +49,20 @@ function typing(t: EventTarget | null) {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 }
 
+/** Routes only some roles may open. Every other route is open to anyone signed in. */
+const ROUTE_ROLES: Record<string, readonly ('admin' | 'manager' | 'learner')[]> = {
+  users: ['admin'], activity: ['admin'], groups: ['admin'], certificates: ['admin'], build: ['admin'],
+  due: ['admin', 'manager'], team: ['admin', 'manager'], admin: ['admin', 'manager'],
+};
+
+function NotForYourRole({ admins }: { admins: boolean }) {
+  return (
+    <PageHead title="Not available">
+      {admins ? 'This page is for admins only.' : 'This page is for managers and admins.'} Ask an admin if you need access. <a href={href()}>Back to Home</a>
+    </PageHead>
+  );
+}
+
 export function App() {
   const { now, page: route } = useRouteState();
   const p = useProgress();
@@ -123,8 +137,12 @@ export function App() {
   // Each person lands on the home that fits their role: a learner on their courses, a manager on their team,
   // an admin on the health of the academy.
   const role = roleOf(auth.user);
+  // Pages for some roles only. Checked here, before the page renders, so no page can show its controls to the wrong
+  // role (the server refuses the calls anyway). Add a route here when it gets a role-only page.
+  const allowed = ROUTE_ROLES[a ?? ''];
   let page;
-  if (!a) page = auth.status !== 'user' ? <CatalogPage home /> : role === 'admin' ? <AdminHome /> : role === 'manager' ? <TeamPage home /> : <CatalogPage home />;
+  if (allowed && (auth.status !== 'user' || !allowed.includes(role))) page = <NotForYourRole admins={allowed.length === 1} />;
+  else if (!a) page = auth.status !== 'user' ? <CatalogPage home /> : role === 'admin' ? <AdminHome /> : role === 'manager' ? <TeamPage home /> : <CatalogPage home />;
   else if (a === 'fde') page = <Dashboard />;
   else if (a === 'start') page = <StartPage />;
   else if (a === 'glossary') page = <GlossaryPage />;

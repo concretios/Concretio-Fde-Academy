@@ -6,7 +6,7 @@ import { myInsights, plausibleDay, timeByPerson, utcDay, validateEvents } from '
 import { CREDENTIAL_ALPHABET, CREDENTIAL_ID, completion, normalizeCredential, toPublic, type CertificateRecord } from '../shared/certificates.js';
 import { DAY1_ASSIGNMENT, earnedMilestones, levelPct, reachedLevel } from '../shared/milestones.js';
 import { keepServerQuizzes, mergeProgress, sanitize, type ProgressData } from '../shared/progress.js';
-import { COURSE_ACCESS, COURSE_STATUSES, FDE_COURSE, accessOf, answersProblem, forLearner, isRight, kindOf, publishProblem, slugify, validateCourseInput, type Course, type CourseAccess, type CourseStatus, type EnrollmentRecord, type Picked } from '../shared/courses.js';
+import { COURSE_ACCESS, COURSE_STATUSES, FDE_COURSE, accessOf, answersProblem, forLearner, isRight, kindOf, publishProblem, rightOf, slugify, validateCourseInput, type Course, type CourseAccess, type CourseStatus, type EnrollmentRecord, type Picked } from '../shared/courses.js';
 import { finalTitle, gradeFinal, nextFinal } from '../shared/fdeFinal.js';
 import { dueProblem, longDay, stageOf, type DueRecord, type Stage } from '../shared/due.js';
 import { final as fdeFinal } from '../src/content/final.js';
@@ -398,6 +398,13 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.json({ user: publicUser(user) });
   }));
 
+  // The sign-in check the app makes on load. With no session cookie it answers 200 with no user, so a guest's browser
+  // does not log a 401 on every visit; with a cookie it is the same as /api/auth/me.
+  app.get('/api/auth/session', (req, res, next) => (readCookie(req, COOKIE) ? next() : res.json({ user: null })), requireUser, wrap(async (req, res) => {
+    const user = await (await getStore()).findById(req.userId!);
+    res.json({ user: user ? publicUser(user) : null });
+  }));
+
   // The signed-in person's own profile: who they are, their role, and who they report to (name and email only).
   app.get('/api/profile', requireUser, wrap(async (req, res) => {
     const store = await getStore();
@@ -696,7 +703,9 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       const what = step ? `the quiz "${step.title}" in ${c.title}` : `the quiz of ${c.title}`;
       if (me?.managerId) await notify([{ userId: me.managerId, text: `${me.name} passed ${what} (${score} of ${quiz.length}).`, link: '#/' }]);
     }
-    res.json({ score, total: quiz.length, passMark, passed, results, progress: data.courses[c.id] });
+    // Once passed, the learner sees the right answer to each question, so a miss can be learned from. Not before, so a
+    // failed attempt cannot be used to collect the answers.
+    res.json({ score, total: quiz.length, passMark, passed, results, key: passed ? quiz.map(rightOf) : null, progress: data.courses[c.id] });
   };
   app.post('/api/courses/:slug/quiz', requireUser, wrap((req, res) => gradeQuiz(req, res, null)));
   app.post('/api/courses/:slug/lessons/:lessonId/quiz', requireUser, wrap((req, res) => gradeQuiz(req, res, req.params.lessonId!)));

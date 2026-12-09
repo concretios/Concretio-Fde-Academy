@@ -85,9 +85,13 @@ Engineers continue with the FDE Program: AI assisted engineering with Claude Cod
 
 const SAMPLES: { id: string; slug: string; input: unknown }[] = [{ id: 'onboarding', slug: 'onboarding', input: ONBOARDING }];
 
+/**
+ * Adds the sample courses to a new, empty academy only. Once any course exists the samples are never added again,
+ * so an admin who deletes a sample keeps it deleted across restarts and deploys.
+ */
 export async function seedCourses(store: Store): Promise<void> {
+  if ((await store.listCourses()).length > 0) return;
   for (const s of SAMPLES) {
-    if (await store.getCourseBySlug(s.slug)) continue;
     let n = 0;
     const v = validateCourseInput(s.input, () => `x${++n}`);
     if (!v.ok) throw new Error(`Sample course ${s.slug} is invalid: ${v.error}`);

@@ -253,6 +253,12 @@ try {
   const onb = (await pw.call('GET', '/api/courses/onboarding')).j?.course;
   check('the sample Onboarding course is published with lessons and a quiz, no answers', onb?.status === 'published' && onb?.body?.lessons?.length === 5 && onb?.body?.quiz?.length === 5 && onb.body.quiz.every((q: { answer: number }) => q.answer === -1));
   check('the sample Onboarding course can be taken', (await pw.call('POST', '/api/courses/onboarding/quiz', { answers: [1, 2, 1, 1, 1] })).j?.passed === true);
+  {
+    const miss = (await pw.call('POST', '/api/courses/onboarding/quiz', { answers: [0, 0, 0, 0, 0] })).j;
+    check('L-3: a failed quiz does not reveal the right answers', miss?.passed === false && miss?.key === null, JSON.stringify(miss));
+    const hit = (await pw.call('POST', '/api/courses/onboarding/quiz', { answers: [0, 2, 1, 1, 1] })).j;
+    check('L-3: a passed quiz shows the right answer to each question', hit?.passed === true && JSON.stringify(hit?.key) === '[[1],[2],[1],[1],[1]]', JSON.stringify(hit));
+  }
   check('the FDE course opens by slug', (await pw.call('GET', '/api/courses/fde')).j?.course?.builtin === true);
   const draftBody = { title: 'Security basics', summary: 'Short course', body: { lessons: [{ title: 'Passwords', body: 'Use a manager.' }, { title: 'Phishing', body: 'Check the sender.' }], quiz: [{ q: 'Reuse passwords?', options: ['Yes', 'No'], answer: 1 }, { q: 'Click unknown links?', options: ['Yes', 'No', 'Maybe'], answer: 1 }], passMark: 50 } };
   check('a learner cannot create a course', (await pw.call('POST', '/api/admin/courses', draftBody)).s === 403);
@@ -1039,6 +1045,25 @@ try {
   check('same account on the same browser is kept', !isForeignLocal('u1', 'u1', done(), done()));
   check('guest progress, no setup, is carried into the first account', !isForeignLocal(null, 'u2', fresh, fresh));
   check('older browser, existing account with its own setup, is merged not wiped', !isForeignLocal(null, 'u2', done(), done()));
+
+  // ---- the sample course stays deleted (persona review M-2) ----
+  {
+    const { getStore } = await import('../server/store.js');
+    const { seedCourses } = await import('../server/seed.js');
+    const st = await getStore();
+    const sample = await st.getCourseBySlug('onboarding');
+    if (sample) await st.deleteCourse(sample.id);
+    await seedCourses(st);
+    check('M-2: a deleted sample course is not added back on the next start', !(await st.getCourseBySlug('onboarding')));
+  }
+
+  // ---- signed-out session check answers without an error (persona review L-4) ----
+  {
+    const s = await new Client().call('GET', '/api/auth/session');
+    check('L-4: signed out, the session check is 200 with no user', s.s === 200 && s.j?.user === null, JSON.stringify(s));
+    const m = await pw.call('GET', '/api/auth/session');
+    check('L-4: signed in, the session check returns the user', m.s === 200 && !!m.j?.user?.id, JSON.stringify(m.j));
+  }
 
   // ---- other protections ----
   check('cross origin write is blocked', (await fetch(base + '/api/progress', { method: 'PUT', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example', Cookie: lea.cookie }, body: '{}' })).status === 403);

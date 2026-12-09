@@ -34,7 +34,7 @@ const CAPS: [string, boolean, boolean, boolean][] = [
   ['Take courses, quizzes and exercises', true, true, true],
   ['See own progress and profile', true, true, true],
   ['See progress of direct reports (My team)', true, true, false],
-  ['See progress of everyone (Cohort)', true, false, false],
+  ['See progress of everyone (FDE detail, Teams)', true, false, false],
   ['Change roles and set teams', true, false, false],
   ['Disable and enable members', true, false, false],
   ['Read the activity log', true, false, false],
@@ -178,7 +178,7 @@ export function UsersPage() {
       </>)}
 
       {tab === 'teams' && (<>
-        <p className="muted">A manager sees the progress of the people who report to them on their My team page. Make someone a Manager on the Members tab first, then pick who reports to them here.</p>
+        <p className="muted">A manager sees the progress of the people who report to them on their team dashboard (Home). Make someone a Manager on the Members tab first, then pick who reports to them here.</p>
         {filters}
         <div className="admtablewrap">
           <table className="admtable mbrtable teamtable">
@@ -193,7 +193,7 @@ export function UsersPage() {
                     <td data-label="Reports to">
                       <select className="mbrrole" value={p.managerId ?? ''} onChange={(e) => void setManager(p, e.target.value || null)} aria-label={`Manager for ${p.name}`}>
                         <option value="">No manager</option>
-                        {managers.filter((m) => m.id !== p.id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                        {managers.filter((m) => m.id !== p.id).map((m) => <option key={m.id} value={m.id}>{m.name}{m.role === 'admin' ? ' (admin)' : ''}</option>)}
                         {p.managerId && !managers.some((m) => m.id === p.managerId) && <option value={p.managerId}>{byId.get(p.managerId)?.name ?? 'Unknown'} (not a manager)</option>}
                       </select>
                     </td>

@@ -76,7 +76,7 @@ function CourseTile({ c, pct, i, due, today }: { c: CourseCard; pct: number; i: 
         {d && <Badge tone={d.tone}>{d.text}</Badge>}
       </div>
       <h3>{c.builtin ? 'FDE Program' : shortTitle(c.title)}</h3>
-      <p className="muted cc-sum">{c.summary || 'No summary yet.'}</p>
+      {c.summary && <p className="muted cc-sum">{c.summary}</p>}
       <div className="cc-meta muted">
         {c.builtin ? '9 modules, playground, assignments and a final' : `${c.lessons ?? 0} lesson${c.lessons === 1 ? '' : 's'}${c.questions ? `, quiz of ${c.questions}` : ''}`}
       </div>
@@ -291,7 +291,7 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
   );
 }
 
-interface Graded { score: number; total: number; passMark: number; passed: boolean; results: boolean[]; progress: CourseProgress }
+interface Graded { score: number; total: number; passMark: number; passed: boolean; results: boolean[]; key?: number[][] | null; progress: CourseProgress }
 const answered = (a: Picked) => (Array.isArray(a) ? a.length > 0 : a >= 0);
 
 /**
@@ -339,7 +339,7 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
       {result && (
         <div className={`card quizresult ${result.passed ? 'pass' : 'fail'}`} role="status">
           <b>{result.passed ? 'Passed' : 'Not passed yet'}: {result.score} of {result.total} ({Math.round((result.score / result.total) * 100)}%)</b>
-          <span className="muted">{result.passed ? 'Well done. Your result is saved.' : `You need ${result.passMark}%. Read the lessons again and retry.`}</span>
+          <span className="muted">{result.passed ? 'Well done. Your result is saved.' : `You need ${result.passMark}%. Read the lessons again and retry. The right answers show once you pass.`}</span>
           <div className="row">{extra?.(result)}<Button onClick={retry}>Try again</Button></div>
         </div>
       )}
@@ -349,11 +349,12 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
           {q.multi && <span className="muted small quizmulti">Select all that apply</span>}
           {q.options.map((o, oi) => {
             const on = isPicked(answers[qi]!, oi);
+            const missed = !!result && !result.results[qi] && !on && !!result.key?.[qi]?.includes(oi);
             return (
               <button key={oi} type="button" disabled={!!result || !open}
-                className={`opt${q.multi ? ' multi' : ''}${on ? ' sel' : ''}${result && on ? (result.results[qi] ? ' right' : ' wrong') : ''}`}
+                className={`opt${q.multi ? ' multi' : ''}${on ? ' sel' : ''}${result && on ? (result.results[qi] ? ' right' : ' wrong') : ''}${missed ? ' answer' : ''}`}
                 role={q.multi ? 'checkbox' : undefined} aria-checked={q.multi ? on : undefined} aria-pressed={q.multi ? undefined : on}
-                onClick={() => pick(qi, oi)}>{q.multi && <span className="optbox" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>}{o}</button>
+                onClick={() => pick(qi, oi)}>{q.multi && <span className="optbox" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>}{o}{missed && <span className="opt-tag">Right answer</span>}</button>
             );
           })}
         </fieldset>
@@ -485,7 +486,7 @@ export function ProfilePage() {
           <dl className="kv">
             <dt>Role</dt><dd><Badge tone="accent">{ROLE_TEXT[role][0]}</Badge> <span className="muted">{ROLE_TEXT[role][1]}</span></dd>
             <dt>Reports to</dt><dd>{manager ? <>{manager.name} <span className="muted">({manager.email})</span></> : <span className="muted">No manager set</span>}</dd>
-            {role !== 'learner' && <><dt>Direct reports</dt><dd>{reports} {reports > 0 && <a href="#/">View team</a>}</dd></>}
+            {role !== 'learner' && <><dt>Direct reports</dt><dd>{reports} {reports > 0 && <a href={role === 'admin' ? '#/team' : '#/'}>View team</a>}</dd></>}
             <dt>Member since</dt><dd>{joined ? new Date(joined).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Unknown'}</dd>
             <dt>Signs in with</dt><dd>{signIn === 'google' ? 'Google' : 'Email and password'}</dd>
           </dl>
@@ -493,8 +494,9 @@ export function ProfilePage() {
           <p className="muted small">Only an admin can change your role or manager.</p>
         </div>
         <div className="card stack">
-          <b>My courses</b>
+          <b>Courses I started</b>
           {courses.state === 'loading' && <span className="muted">Loading...</span>}
+          {courses.state === 'ok' && mine.length === 0 && <span className="muted">None yet.</span>}
           {mine.map((c) => {
             const pct = c.builtin ? overall(p).pct : coursePct(c, p.courses[c.id]);
             return (
@@ -504,7 +506,7 @@ export function ProfilePage() {
               </a>
             );
           })}
-          <LinkButton href="#/" size="sm">Browse all courses</LinkButton>
+          <LinkButton href="#/courses" size="sm">Browse all courses</LinkButton>
         </div>
         <div className="card stack">
           <b>My certificates</b>

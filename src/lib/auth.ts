@@ -94,7 +94,7 @@ export async function initAuth(): Promise<void> {
     });
   }
   try {
-    const r = await api<{ user: AuthUser }>('/api/auth/me');
+    const r = await api<{ user: AuthUser | null }>('/api/auth/session');
     if (r.ok && r.body.user) { set({ status: 'user', user: r.body.user }); await pullAndMerge(); }
     else set({ status: 'guest', user: null });
   } catch {

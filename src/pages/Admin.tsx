@@ -13,7 +13,9 @@ interface Learner { id: string; name: string; email: string; joined: number; upd
 
 const DAY = 86_400_000;
 const STALLED_DAYS = 7;
-const day = (t: number) => (t ? new Date(t).toISOString().slice(0, 10) : 'never');
+const day = (t: number) => (t ? new Date(t).toISOString().slice(0, 10) : 'never'); // for the CSV file
+/** Dates on screen, in the same style as the rest of the app ("9 Dec 2026"). */
+const shownDay = (t: number) => (t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Never');
 const ago = (t: number) => {
   if (!t) return 'never';
   const d = Math.floor((Date.now() - t) / DAY);
@@ -160,7 +162,7 @@ export function AdminPage() {
       {team && table.length === 0 && <div className="admempty">No one reports to you yet. An admin sets who reports to you on the Teams tab of Members and roles.</div>}
 
       <div className="admtiles">
-        <div className="admtile"><span>{shown.length !== table.length ? 'Showing' : 'Learners'}</span><b>{shown.length}{shown.length !== table.length && <small> of {table.length}</small>}</b></div>
+        <div className="admtile"><span>{shown.length !== table.length ? 'Showing' : 'People'}</span><b>{shown.length}{shown.length !== table.length && <small> of {table.length}</small>}</b></div>
         <div className="admtile"><span>Average progress</span><b>{avg}%</b></div>
         <div className="admtile"><span>Salesforce FDE</span><b>{sfRows.length}<small> avg {sfAvg}%</small></b></div>
         <div className="admtile"><span>Day 1 proof done</span><b>{shown.filter((r) => r.day1).length}</b></div>
@@ -235,7 +237,7 @@ export function AdminPage() {
                     <span className="small muted admstripn">{r.modsDone} of {modules.length} done</span>
                   </td>
                   <td className="small">{nowOn(r)}</td>
-                  <td className="small muted" title={day(r.active)}>{ago(r.active)}</td>
+                  <td className="small muted" title={shownDay(r.active)}>{ago(r.active)}</td>
                 </tr>
               ))}
             </tbody>
@@ -261,7 +263,7 @@ export function AdminPage() {
                 <div><span className="small muted">Now on</span><b>{nowOn(cur)}</b></div>
                 <div><span className="small muted">Day 1 proof</span><b>{cur.day1 ? 'Done' : 'Open'}</b></div>
                 <div><span className="small muted">Final</span><b>{cur.final ? 'Passed' : 'Open'}</b></div>
-                <div><span className="small muted">Joined</span><b>{day(cur.joined)}</b></div>
+                <div><span className="small muted">Joined</span><b>{shownDay(cur.joined)}</b></div>
                 <div><span className="small muted">Last active</span><b>{ago(cur.active)}</b></div>
               </div>
               <h3>Modules</h3>

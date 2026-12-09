@@ -47,6 +47,11 @@ function Loading({ title }: { title: string }) {
 
 const cohortUrl = '/api/admin/cohort';
 const pickCohort = (j: any) => (j.learners ?? []) as CohortRow[];
+/** "1 person reports to you." or "4 people report to you." */
+const reportLine = (n: number) => (n === 1 ? '1 person reports to you.' : `${n} people report to you.`);
+/** When someone last did anything, said as a full phrase so it never reads as the date of a reason next to it. */
+const lastActive = (t: number) => (t ? `Last active ${ago(t).toLowerCase()}` : 'Never active');
+
 const pickCourses = (j: any) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.status === 'published');
 
 /* ---------------- person drawer: everything about one person, on demand ---------------- */
@@ -133,7 +138,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
     <>
       <div className="kpis">
         <Kpi i={0} icon="users" label="People" value={live.length} sub={`${started.length} learning`} />
-        <Kpi i={1} icon="chart" label="Active this week" value={week} sub={`${pctOf(week, live.length)}% of the team`} />
+        <Kpi i={1} icon="chart" label="Active this week" value={week} sub={`${pctOf(week, live.length)}% used the academy in 7 days`} />
         <Kpi i={2} icon="route" label="Average progress" value={`${avg}%`} sub="over courses started" />
         <Kpi i={3} icon="help" label="Quiz pass rate" value={recent.length ? `${passRate}%` : '-'} sub={`${recent.length} attempt${recent.length === 1 ? '' : 's'}, last 30 days`} />
         <Kpi i={4} icon="flag" label="Need attention" value={attention.length} tone={attention.length ? 'warn' : 'ok'} sub={attention.length ? 'see the list below' : 'everyone is on track'} />
@@ -148,7 +153,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
                   <button type="button" className="prow" onClick={() => setSel(p.id)}>
                     <Avatar name={p.name} />
                     <span className="pmain"><b>{p.name}</b><span className="reasons">{p.reasons.map((r) => <span key={r} className="reason">{r}</span>)}</span></span>
-                    <span className="pside">{ago(p.updatedAt)}</span>
+                    <span className="pside">{lastActive(p.updatedAt)}</span>
                   </button>
                   <a className="iconbtn plain" href={`mailto:${p.email}`} title={`Email ${p.name}`} aria-label={`Email ${p.name}`}><Icon name="mail" size={16} /></a>
                 </li>
@@ -185,6 +190,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
           <table className="matrix">
             <thead><tr><th>Person</th>{courses.map((c) => <th key={c.id}>{c.builtin ? 'FDE Program' : shortTitle(c.title)}</th>)}<th>Last active</th></tr></thead>
             <tbody>
+              {rows.length === 0 && <tr><td colSpan={courses.length + 2} className="muted">No people match "{q.trim()}".</td></tr>}
               {rows.map((p) => (
                 <tr key={p.id} onClick={() => setSel(p.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setSel(p.id); }}>
                   <td><span className="pwho"><Avatar name={p.name} /><span><b>{p.name}</b><small className={`st-${p.state}`}>{STATE_LABEL[p.state]}</small></span></span></td>
@@ -228,7 +234,7 @@ export function TeamPage({ home = false, teamId }: { home?: boolean; teamId?: st
     <div className="stack page-gap dash">
       <div className="dash-head">
         <PageHead kicker={admin ? 'Manage' : 'Team dashboard'} title={title}>
-          {admin ? 'Every team at a glance: who needs a nudge, and how each person is doing in each course.' : `${people.filter((p) => !p.disabled).length} people report to you. Start with the ones who need attention.`}
+          {admin ? 'Every team at a glance: who needs a nudge, and how each person is doing in each course.' : `${reportLine(people.filter((p) => !p.disabled).length)} Start with the ones who need attention.`}
         </PageHead>
         {admin && (
           <select className="input teampick" value={team} onChange={(e) => { setTeam(e.target.value); window.location.hash = e.target.value === 'all' ? '#/team' : href('team', e.target.value); }} aria-label="Team">
@@ -300,7 +306,7 @@ export function AdminHome() {
         <LinkButton variant="primary" href="#/users">Manage members</LinkButton>
       </div>
       <div className="kpis">
-        <Kpi i={0} icon="users" label="Members" value={m.active} sub={`${m.admin} admin${m.admin === 1 ? '' : 's'}, ${m.manager} managers, ${m.learner} learners`} />
+        <Kpi i={0} icon="users" label="Members" value={m.active} sub={`${m.admin} admin${m.admin === 1 ? '' : 's'}, ${m.manager} manager${m.manager === 1 ? '' : 's'}, ${m.learner} learner${m.learner === 1 ? '' : 's'}`} />
         <Kpi i={1} icon="chart" label="Active this week" value={m.activeWeek} sub={`${pctOf(m.activeWeek, m.active)}% of members`} />
         <Kpi i={2} icon="route" label="Average progress" value={`${avg}%`} sub={`${needs} need attention`} />
         <Kpi i={3} icon="book" label="Courses live" value={published} sub={drafts.length ? `${drafts.length} draft${drafts.length === 1 ? '' : 's'}` : 'no drafts'} />

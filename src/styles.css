@@ -244,6 +244,8 @@ textarea { min-height: 70px; resize: vertical; }
 .opt.sel { border-color: var(--accent); background: var(--accent-soft); }
 .opt.right { border-color: var(--ok); background: var(--ok-soft); }
 .opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.opt.answer { border: 1px dashed var(--ok); }
+.opt .opt-tag { margin-left: 8px; font-size: .78rem; font-weight: 600; color: var(--ok); white-space: nowrap; }
 .opt .why { margin-top: 6px; font-size: .88rem; color: var(--muted); }
 .opt:disabled { cursor: default; }
 .opt.multi { display: flex; align-items: center; gap: 10px; }
