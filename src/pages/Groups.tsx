@@ -5,6 +5,7 @@ import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
 import { Badge, Button, Crumbs, LinkButton, PageHead } from '../ui';
+import { ask } from '../ui/confirm';
 import { Icon } from '../ui/icons';
 import { PeoplePicker, type PickPerson } from '../components/PeoplePicker';
 
@@ -100,9 +101,12 @@ function GroupDetail({ g, people, loading, reload }: { g: Group; people: PickPer
   };
   const save = () => run(() => call('PATCH', `/api/admin/groups/${g.id}`, { name, description: desc }), 'Saved.');
   const add = async () => { const n = picked.size; if (await run(() => call('POST', `/api/admin/groups/${g.id}/members`, { userIds: [...picked] }), `Added ${n} ${n === 1 ? 'person' : 'people'}.`)) setPicked(new Set()); };
-  const remove = (p: PickPerson) => run(() => call('DELETE', `/api/admin/groups/${g.id}/members/${p.id}`), `${p.name} is out of the group. Courses already assigned to them stay.`);
+  const remove = async (p: PickPerson) => {
+    if (!(await ask({ title: `Remove ${p.name} from ${g.name}?`, body: 'Courses already assigned to them stay.', confirmLabel: 'Remove', tone: 'danger' }))) return;
+    await run(() => call('DELETE', `/api/admin/groups/${g.id}/members/${p.id}`), `${p.name} is out of the group. Courses already assigned to them stay.`);
+  };
   const del = async () => {
-    if (!confirm(`Delete the group ${g.name}? People keep their courses and due dates; only the group goes.`)) return;
+    if (!(await ask({ title: `Delete the group ${g.name}?`, body: 'People keep their courses and due dates; only the group goes.', confirmLabel: 'Delete group', tone: 'danger' }))) return;
     const r = await call('DELETE', `/api/admin/groups/${g.id}`);
     if (r.error) return setNote({ text: r.error, bad: true });
     window.location.hash = href('groups'); reload();

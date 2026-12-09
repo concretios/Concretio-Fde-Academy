@@ -1,6 +1,6 @@
 // Academy UI kit. Every page and block builds on these primitives only.
 // This is the single adapter layer: replacing these with Focus UI components later is a one-folder change.
-import { Fragment, useState, useSyncExternalStore, type ReactNode, type ButtonHTMLAttributes } from 'react';
+import { Fragment, forwardRef, useState, useSyncExternalStore, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { conceptMap } from '../content';
 import { MEDIA_LINE, mediaSrc } from '../../shared/media';
 import { parseYouTube } from '../../shared/youtube';
@@ -8,9 +8,9 @@ import { YouTubePlayer } from '../components/YouTubePlayer';
 import { Icon } from './icons';
 import { CloseButton, Modal } from './Modal';
 
-export function Button({ variant, size, className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost'; size?: 'sm' }) {
-  return <button {...p} className={`btn ${variant ?? ''} ${size ?? ''} ${className}`} />;
-}
+export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger'; size?: 'sm' }>(
+  ({ variant, size, className = '', ...p }, ref) => <button ref={ref} {...p} className={`btn ${variant ?? ''} ${size ?? ''} ${className}`} />,
+);
 
 export function LinkButton({ href, variant, size, children }: { href: string; variant?: 'primary' | 'ghost'; size?: 'sm'; children: ReactNode }) {
   return <a href={href} className={`btn ${variant ?? ''} ${size ?? ''}`}>{children}</a>;

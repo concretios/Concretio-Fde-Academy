@@ -8,6 +8,7 @@ import { useApi } from '../lib/api';
 import { href } from '../lib/router';
 import { LOGO_FULL } from '../components/Sidebar';
 import { Badge, Button, CopyButton, LinkButton, PageHead } from '../ui';
+import { ask } from '../ui/confirm';
 import { Icon } from '../ui/icons';
 
 export interface MyCertificate extends PublicCertificate { courseId: string; slug: string | null }
@@ -132,7 +133,10 @@ export function CertificatesAdminPage() {
   const revoked = res.data.filter((c) => c.status === 'revoked').length;
   const flip = async (c: AdminCertificate) => {
     const revoke = c.status === 'valid';
-    if (revoke && !confirm(`Revoke ${c.id} of ${c.name} for ${c.course}? The verify page will show it as revoked, and ${c.name} gets a notification.`)) return;
+    const ok = revoke
+      ? await ask({ title: `Revoke ${c.id} of ${c.name} for ${c.course}?`, body: `The verify page will show it as revoked, and ${c.name} gets a notification.`, confirmLabel: 'Revoke', tone: 'danger' })
+      : await ask({ title: `Reinstate ${c.id} of ${c.name} for ${c.course}?`, body: 'The verify page will show it as valid again.', confirmLabel: 'Reinstate', tone: 'primary' });
+    if (!ok) return;
     setBusy(c.id); setErr('');
     try {
       const r = await fetch(`/api/admin/certificates/${c.id}`, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revoked: revoke }) });

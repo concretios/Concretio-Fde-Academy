@@ -36,6 +36,7 @@ import { Dashboard, ProgressPage } from './pages/Overview';
 import { GlossaryPage, StartPage } from './pages/Start';
 import { AssignmentsPage, FinalPage, PlaygroundPage, ResourcesPage } from './pages/Practice';
 import { Button, ConceptDrawer, LinkButton, PageHead } from './ui';
+import { ConfirmHost } from './ui/confirm';
 import { Icon } from './ui/icons';
 
 const COLLAPSE_KEY = 'cca-sidebar-collapsed';
@@ -208,6 +209,7 @@ export function App() {
       <TreeOverlay />
       {help && <ShortcutsHelp onClose={() => setHelp(false)} />}
       <ConceptDrawer />
+      <ConfirmHost />
       <Celebration />
     </div>
   );

@@ -8,6 +8,7 @@ import { roleOf, useAuth } from '../lib/auth';
 import type { CohortRow, CourseCard } from '../lib/people';
 import { href } from '../lib/router';
 import { Badge, Button, PageHead } from '../ui';
+import { ask } from '../ui/confirm';
 
 interface DueRow { userId: string; name: string; email: string; courseId: string; courseTitle: string; due: string; done: boolean; setBy: string | null }
 type Kind = 'user' | 'team' | 'group' | 'all';
@@ -71,7 +72,12 @@ export function DueDatesPage() {
       list.reload();
     }
   };
+  const removeAll = async () => {
+    const title = courseList.find((c) => c.id === courseId)?.title ?? 'the course';
+    if (await ask({ title: `Remove the due date of ${title}?`, body: `Applies to ${reach} ${reach === 1 ? 'person' : 'people'} now.`, confirmLabel: 'Remove due date', tone: 'danger' })) void save(null);
+  };
   const removeOne = async (r: DueRow) => {
+    if (!(await ask({ title: `Remove the due date of ${r.courseId === 'fde' ? 'FDE Program' : r.courseTitle} for ${r.name}?`, confirmLabel: 'Remove due date', tone: 'danger' }))) return;
     const res = await post({ courseId: r.courseId, due: null, target: { kind: 'user', id: r.userId } });
     setNote(res.error ? { text: res.error, bad: true } : { text: `Removed the due date of ${r.courseId === 'fde' ? 'FDE Program' : r.courseTitle} for ${r.name}.`, bad: false });
     if (!res.error) list.reload();
@@ -130,7 +136,7 @@ export function DueDatesPage() {
         </div>
         <div className="row duebar">
           <Button variant="primary" disabled={busy || !!problem} onClick={() => void save(day)}>{busy ? 'Saving...' : 'Set due date'}</Button>
-          <Button disabled={busy || !courseId || (kind === 'user' && !userId) || (kind === 'team' && !teamOf) || (kind === 'group' && !groupId)} onClick={() => void save(null)}>Remove due date</Button>
+          <Button disabled={busy || !courseId || (kind === 'user' && !userId) || (kind === 'team' && !teamOf) || (kind === 'group' && !groupId)} onClick={() => void removeAll()}>Remove due date</Button>
           <span className="small muted">{problem && problem !== 'Pick a date' ? problem : reach ? `Applies to ${reach} ${reach === 1 ? 'person' : 'people'} now. People who join later get no date until you set one.` : kind === 'team' ? 'This team has no members yet.' : ''}</span>
         </div>
         {note && <p className={`small ${note.bad ? 'warnText' : 'muted'}`} role="status">{note.text}</p>}

@@ -9,6 +9,7 @@ import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
 import { Badge, Button, Crumbs, LinkButton, PageHead, Rich } from '../ui';
+import { ask } from '../ui/confirm';
 import { Icon, type IconName } from '../ui/icons';
 import { CourseMembers } from './CourseMembers';
 import { MEDIA_ACCEPT, mediaMarkup, sizeLabel } from '../../shared/media';
@@ -200,8 +201,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
     if (!slug) { flash = text; window.location.replace(href('build', c.slug)); } else say(tone, text);
   };
   const onSave = act(async () => { const c = await save(); if (c) { if (c.status === 'published') refreshMenuCourses(); settle(c, 'ok', c.status === 'published' ? 'Saved. Learners see the change on their next refresh.' : 'Draft saved.'); } });
-  const setStatus = (to: CourseStatus) => act(async () => {
-    if (to === 'archived' && !confirm('Archive this course? It leaves the catalog and its quiz closes. People who started it keep their progress and can still read it by link.')) return;
+  const runStatus = (to: CourseStatus) => act(async () => {
     const c = dirty || !course ? await save() : course;
     if (!c) return;
     const r = await send('PATCH', `/api/admin/courses/${c.id}/status`, { status: to });
@@ -210,6 +210,15 @@ function CourseEditor({ slug }: { slug: string | null }) {
     refreshMenuCourses();
     settle(r.course, 'ok', to === 'published' ? (accessOf(r.course) === 'assigned' ? 'Published. The people it is assigned to get a notification and an email; nobody else sees it.' : 'Published. Everyone gets a notification, and learners see it in their catalog.') : to === 'archived' ? 'Archived. It is out of the catalog; the link still works.' : 'Moved back to draft. Only admins can see it now.');
   });
+
+  // Archive, Publish and Unpublish ask first; Restore as draft does not.
+  const setStatus = (to: CourseStatus) => async () => {
+    const ok = to === 'archived' ? await ask({ title: 'Archive this course?', body: 'It leaves the catalog and its quiz closes. People who started it keep their progress and can still read it by link.', confirmLabel: 'Archive', tone: 'danger' })
+      : to === 'published' ? await ask({ title: 'Publish this course?', body: (course ? accessOf(course) : 'everyone') === 'assigned' ? 'The people it is assigned to get a notification and an email. Nobody else sees it.' : 'Everyone gets a notification, and learners see it in their catalog.', confirmLabel: 'Publish', tone: 'primary' })
+      : status === 'published' ? await ask({ title: 'Unpublish this course?', body: 'It goes back to draft and learners lose access to it. Only admins can see it until you publish it again.', confirmLabel: 'Unpublish', tone: 'danger' })
+      : true;
+    if (ok) await runStatus(to)();
+  };
 
   const restore = () => { if (backup) { setD(backup); setBackup(null); } };
   const discard = () => { setBackup(null); try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ } };
@@ -224,12 +233,12 @@ function CourseEditor({ slug }: { slug: string | null }) {
     set({ lessons: [...d.lessons, l] }); setOpen(l.id);
   };
   const addQ = () => set({ quiz: [...d.quiz, { id: newId(), q: '', options: ['', ''], answer: -1 }] });
-  const removeLesson = (l: CourseLesson) => {
+  const removeLesson = async (l: CourseLesson) => {
     const live = status === 'published' && course?.body?.lessons.some((x) => x.id === l.id);
-    if (!confirm(live ? `Delete "${l.title || 'this lesson'}"? Learners who finished it will no longer have it counted.` : `Delete "${l.title || 'this lesson'}"?`)) return;
+    if (!(await ask({ title: `Delete "${l.title || 'this lesson'}"?`, body: live ? 'Learners who finished it will no longer have it counted.' : undefined, confirmLabel: 'Delete', tone: 'danger' }))) return;
     set({ lessons: d.lessons.filter((x) => x.id !== l.id) });
   };
-  const removeQ = (q: CourseQuestion, i: number) => { if (confirm(`Delete question ${i + 1}?`)) set({ quiz: d.quiz.filter((x) => x.id !== q.id) }); };
+  const removeQ = async (q: CourseQuestion, i: number) => { if (await ask({ title: `Delete question ${i + 1}?`, confirmLabel: 'Delete', tone: 'danger' })) set({ quiz: d.quiz.filter((x) => x.id !== q.id) }); };
 
   const noAnswer = d.quiz.filter((q) => rightOf(q).length === 0).length;
   const kinds = { quiz: d.lessons.filter((l) => kindOf(l) === 'quiz').length, assignment: d.lessons.filter((l) => kindOf(l) === 'assignment').length };
@@ -450,7 +459,7 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
           <ol className="bld-items">
             {qs.map((q, j) => (
               <QuestionEditor key={q.id} q={q} i={j} n={qs.length} onChange={(patch) => editQ(q.id, patch)} onMove={(by) => moveQ(j, by)}
-                onRemove={() => { if (confirm(`Delete question ${j + 1}?`)) onChange({ questions: qs.filter((x) => x.id !== q.id) }); }} />
+                onRemove={async () => { if (await ask({ title: `Delete question ${j + 1}?`, confirmLabel: 'Delete', tone: 'danger' })) onChange({ questions: qs.filter((x) => x.id !== q.id) }); }} />
             ))}
           </ol>
           <div><Button size="sm" disabled={qs.length >= LIMITS.questions} onClick={() => onChange({ questions: [...qs, { id: newId(), q: '', options: ['', ''], answer: -1 }] })}><Icon name="plus" size={15} />Add question</Button></div>
@@ -607,7 +616,7 @@ function CourseFiles({ courseId, enabled, missing, tick }: { courseId: string; e
   const list = files.state === 'ok' ? files.data : [];
   const total = list.reduce((a, m) => a + m.size, 0);
   const del = async (m: StoredMedia) => {
-    if (!confirm(`Delete ${m.name} from storage? This cannot be undone.`)) return;
+    if (!(await ask({ title: `Delete ${m.name} from storage?`, body: 'This cannot be undone.', confirmLabel: 'Delete', tone: 'danger' }))) return;
     setErr(null);
     const r = await fetch(`/api/admin/media/${m.id}`, { method: 'DELETE', credentials: 'same-origin' });
     const j = await r.json().catch(() => ({}));

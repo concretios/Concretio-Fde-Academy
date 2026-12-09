@@ -1,5 +1,5 @@
 // The one overlay primitive: drawers and centered dialogs. Portal to body, scroll lock, focus trap, Esc closes the top one only.
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { isTopLayer, useFocusTrap, useScrollLock } from '../lib/dialog';
 import { Icon } from './icons';
@@ -13,15 +13,17 @@ interface ModalProps {
   onKeyDown?: (e: KeyboardEvent) => void;
   /** Styling of the panel: drawer, admdrawer or palette. */
   className?: string;
+  /** Control to focus first; default is the first control in the panel. */
+  initialFocus?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }
 
-export function Modal({ open, onClose, label, kind, onKeyDown, className = '', children }: ModalProps) {
+export function Modal({ open, onClose, label, kind, onKeyDown, className = '', initialFocus, children }: ModalProps) {
   const panel = useRef<HTMLDivElement>(null);
   const latest = useRef({ onClose, onKeyDown });
   latest.current = { onClose, onKeyDown };
   useScrollLock(open);
-  useFocusTrap(panel, open);
+  useFocusTrap(panel, open, initialFocus);
   useEffect(() => {
     if (!open) return;
     const on = (e: KeyboardEvent) => {
