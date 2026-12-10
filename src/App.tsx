@@ -4,7 +4,7 @@ import { Sidebar, LOGO_FULL } from './components/Sidebar';
 import { TreeOverlay } from './components/Tree';
 import { CourseBar } from './components/CourseBar';
 import { initAuth, roleOf, useAuth } from './lib/auth';
-import { isModalOpen } from './lib/dialog';
+import { isModalOpen, useFocusTrap, useScrollLock } from './lib/dialog';
 import { href, useRouteState } from './lib/router';
 import { nextAction } from './lib/stats';
 import { useProgress } from './lib/store';
@@ -93,7 +93,7 @@ function AppInner() {
   const peekTimer = useRef<ReturnType<typeof setTimeout>>();
   const onPeek = useCallback((on: boolean) => {
     clearTimeout(peekTimer.current);
-    if (!window.matchMedia('(hover: hover) and (min-width: 861px)').matches) return;
+    if (!window.matchMedia('(hover: hover) and (min-width: 980px)').matches) return;
     peekTimer.current = setTimeout(() => setPeek(on), on ? 120 : 220);
   }, []);
   const lockToggle = useCallback(() => { clearTimeout(peekTimer.current); setPeek(false); toggleCollapsed(); }, [toggleCollapsed]);
@@ -108,6 +108,18 @@ function AppInner() {
   // Time on lessons is counted only for signed-in people (see lib/heartbeat).
   useEffect(() => { if (auth.status === 'user') startHeartbeat(); }, [auth.status]);
   useEffect(() => setOpen(false), [now.join('/')]);
+  // The mobile drawer behaves like a modal: the page behind cannot scroll or be reached, Tab stays in the drawer, Esc closes it.
+  const drawerRef = useRef<HTMLElement>(null);
+  useScrollLock(open);
+  useFocusTrap(drawerRef, open);
+  useEffect(() => {
+    if (!open) return;
+    const main = mainRef.current;
+    main?.setAttribute('inert', '');
+    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onEsc);
+    return () => { main?.removeAttribute('inert'); window.removeEventListener('keydown', onEsc); };
+  }, [open]);
   // Each page gets its own tab title (its heading), and after a move to another page the keyboard starts at the top of it.
   const mainRef = useRef<HTMLElement>(null);
   const routeKey = route.join('/');
@@ -224,7 +236,7 @@ function AppInner() {
         <NotificationBell />
         {auth.status !== 'user' && <a className="btn sm primary" href="#/login">Sign in</a>}
       </div>
-      <Sidebar active={active} activeSub={now[1]} open={open} collapsed={collapsed && !peek} peeking={collapsed && peek} onToggleCollapsed={lockToggle} onPeek={onPeek} onHelp={openHelp} />
+      <Sidebar active={active} activeSub={now[1]} open={open} collapsed={collapsed && !peek} peeking={collapsed && peek} onToggleCollapsed={lockToggle} onPeek={onPeek} onHelp={openHelp} asideRef={drawerRef} />
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <main className="main" id="main" tabIndex={-1} ref={mainRef}>
         <NotificationBell className="notif-desk" />

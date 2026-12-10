@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useState, type ReactNode, type Ref } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
 import { href } from '../lib/router';
 import { actions, useProgress } from '../lib/store';
@@ -7,7 +7,7 @@ import { modKey, setSearchOpen } from './SearchPalette';
 import { ProfileMenu } from './ProfileMenu';
 import { useMenuCourses } from '../pages/Courses';
 import { isFdeRoute } from '../lib/fde';
-import { overall } from '../lib/stats';
+import { nextAction, overall } from '../lib/stats';
 import { coursePct } from '../lib/people';
 
 const BASE = import.meta.env.BASE_URL;
@@ -25,6 +25,8 @@ interface Props {
   onToggleCollapsed: () => void;
   onPeek?: (on: boolean) => void;
   onHelp: () => void;
+  /** The aside itself, so the shell can trap focus in it while it is the mobile drawer. */
+  asideRef?: Ref<HTMLElement>;
 }
 
 type Link = { to: string; label: string; icon: IconName; title: string; on: boolean };
@@ -84,7 +86,7 @@ function linksFor(role: Role, active: string, sub?: string): { home: Link[]; man
   return { home, manage };
 }
 
-function SidebarView({ active, activeSub, open, collapsed, peeking = false, onToggleCollapsed, onPeek, onHelp }: Props) {
+function SidebarView({ active, activeSub, open, collapsed, peeking = false, onToggleCollapsed, onPeek, onHelp, asideRef }: Props) {
   const p = useProgress();
   const auth = useAuth();
   const dark = p.theme === 'dark';
@@ -112,7 +114,7 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
     </a>
   );
   return (
-    <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Main navigation" onMouseEnter={() => onPeek?.(true)} onMouseLeave={() => onPeek?.(false)}>
+    <aside ref={asideRef} className={`sidebar ${open ? 'open' : ''}`} aria-label="Main navigation" onMouseEnter={() => onPeek?.(true)} onMouseLeave={() => onPeek?.(false)}>
       <div className="brand">
         <a href="#/" className="brandlink" aria-label="Concretio Academy, home">
           <img className="logo-full" src={LOGO_FULL} alt="Concretio" height={24} />
@@ -129,6 +131,9 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
       <button className="searchbtn" onClick={() => setSearchOpen(true)} title={`Search (${modKey} K)`}>
         <Icon name="search" /><span className="lbl">Search</span><kbd className="lbl">{modKey} K</kbd>
       </button>
+
+      {/* The one next thing to do, for signed-in people who learn in the FDE Program (the same rule as the C shortcut). Not on the icon rail. */}
+      {signedIn && !rail && (role === 'learner' || p.profile.done) && <NextStepButton next={nextAction(p)} />}
 
       <nav className="nav" aria-label="Pages">
         <div className="navgroup">{home.map(link)}</div>
@@ -178,6 +183,15 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
         )}
       </div>
     </aside>
+  );
+}
+
+function NextStepButton({ next }: { next: ReturnType<typeof nextAction> }) {
+  return (
+    <a className="nextstep" href={next.href} title={`${next.verb}: ${next.target}`}>
+      <span className="nextstep-txt"><small>{next.verb}</small><b>{next.target}</b></span>
+      <Icon name="arrow" size={16} />
+    </a>
   );
 }
 
