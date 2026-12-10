@@ -1,0 +1,22 @@
+name: Deploy production branch to Fly
+# The production branch deploys to its own Fly app. The main branch keeps deploying to concretio-fde-academy through
+# deploy-fly.yml; the two never share an app.
+# Runs on every push to production (a merged pull request counts) and can be run by hand.
+on:
+  push:
+    branches: [production]
+  workflow_dispatch:
+
+concurrency:
+  group: fly-deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - run: flyctl deploy --remote-only -a concretio-academy-pmxkba
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
