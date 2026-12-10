@@ -32,7 +32,11 @@ export function normalizeCredential(raw: string): string {
   return 'CIO-' + (s.startsWith('CIO') ? s.slice(3) : s);
 }
 
-export interface Completion { complete: boolean; lessonsDone: number; lessonsTotal: number; quizNeeded: boolean; quizPassed: boolean }
+export interface Completion {
+  complete: boolean; lessonsDone: number; lessonsTotal: number; quizNeeded: boolean; quizPassed: boolean;
+  /** The course has a final assessment, and whether its reviewer has approved this learner's hand-in. */
+  finalNeeded: boolean; finalApproved: boolean;
+}
 
 /** Whether stored progress completes a course. Lessons count only if they still exist in the course. */
 export function completion(c: Course, cp: CourseProgress | undefined): Completion {
@@ -41,5 +45,10 @@ export function completion(c: Course, cp: CourseProgress | undefined): Completio
   const lessonsDone = lessons.filter((l) => (l.kind === 'quiz' ? !!cp?.quizzes?.[l.id]?.passed : !!cp?.lessons[l.id])).length;
   const quizNeeded = (c.body?.quiz.length ?? 0) > 0;
   const quizPassed = !!cp?.quiz?.passed;
-  return { complete: lessons.length > 0 && lessonsDone === lessons.length && (!quizNeeded || quizPassed), lessonsDone, lessonsTotal: lessons.length, quizNeeded, quizPassed };
+  const finalNeeded = !!c.body?.final;
+  const finalApproved = !!cp?.finalApproved;
+  return {
+    complete: lessons.length > 0 && lessonsDone === lessons.length && (!quizNeeded || quizPassed) && (!finalNeeded || finalApproved),
+    lessonsDone, lessonsTotal: lessons.length, quizNeeded, quizPassed, finalNeeded, finalApproved,
+  };
 }

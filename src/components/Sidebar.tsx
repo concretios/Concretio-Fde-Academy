@@ -27,6 +27,18 @@ interface Props {
   onHelp: () => void;
 }
 
+/** Does this person review any course, and how many hand-ins wait for them. Looked up again when the page changes. */
+function useReviewSummary(enabled: boolean, page: string): { reviewer: boolean; pending: number } {
+  const [s, set] = useState({ reviewer: false, pending: 0 });
+  useEffect(() => {
+    if (!enabled) { set({ reviewer: false, pending: 0 }); return; }
+    let live = true;
+    fetch('/api/reviews/summary', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (live && j) set({ reviewer: !!j.reviewer, pending: Number(j.pending) || 0 }); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [enabled, page]);
+  return s;
+}
+
 type Link = { to: string; label: string; icon: IconName; title: string; on: boolean };
 
 /** How many courses the menu lists before "View all": the rest are one click away in My courses, which has search. */
@@ -94,6 +106,8 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
   const listed = useMenuCourses(signedIn);
   const courses = listed.length ? listed : [{ id: 'fde', slug: 'fde', title: 'FDE Program', builtin: true, status: 'published' } as (typeof listed)[number]];
   const { home, manage } = linksFor(role, active, activeSub);
+  const reviews = useReviewSummary(signedIn, active);
+  if (reviews.reviewer) home.push({ to: '#/reviews', label: reviews.pending ? `Reviews (${reviews.pending})` : 'Reviews', icon: 'check', title: 'Hand-ins and final assessments waiting for your review', on: active === 'reviews' });
   const rail = collapsed && !peeking && !open;
   // In progress first, then not started, then finished; the course you are on always shows, even past the limit.
   const fdePct = overall(p).pct;

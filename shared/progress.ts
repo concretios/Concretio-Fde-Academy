@@ -26,6 +26,8 @@ export interface CourseProgress {
   lessons: Record<string, number>; quiz: CourseQuizResult | null;
   /** Quizzes placed among the lessons, by lesson id. Graded by the server only, like quiz. */
   quizzes?: Record<string, CourseQuizResult>;
+  /** When the course's reviewer approved the final assessment. Set by the server only, like the quiz results. */
+  finalApproved?: number;
 }
 export interface ProgressData {
   theme: 'light' | 'dark';
@@ -96,7 +98,7 @@ function sanitizeCourses(v: unknown): Record<string, CourseProgress> {
     if (isObj(c.lessons)) for (const l of Object.keys(c.lessons).filter((k) => ID.test(k)).slice(0, 150)) if (num(c.lessons[l])) lessons[l] = c.lessons[l];
     const quizzes: Record<string, CourseQuizResult> = {};
     if (isObj(c.quizzes)) for (const l of Object.keys(c.quizzes).filter((k) => ID.test(k)).slice(0, 150)) { const q = sanitizeCourseQuiz(c.quizzes[l]); if (q) quizzes[l] = q; }
-    out[id] = { lessons, quiz: sanitizeCourseQuiz(c.quiz), ...(Object.keys(quizzes).length ? { quizzes } : {}) };
+    out[id] = { lessons, quiz: sanitizeCourseQuiz(c.quiz), ...(Object.keys(quizzes).length ? { quizzes } : {}), ...(num(c.finalApproved) ? { finalApproved: c.finalApproved } : {}) };
   }
   return out;
 }
@@ -114,9 +116,10 @@ function mergeCourseQuiz(a: CourseQuizResult | null, b: CourseQuizResult | null)
 export function keepServerQuizzes(incoming: ProgressData, stored: ProgressData | null): ProgressData {
   const courses: Record<string, CourseProgress> = {};
   for (const [id, c] of Object.entries(incoming.courses)) {
-    const { quizzes: _sent, ...rest } = c; // lesson quiz results too come only from the server
+    const { quizzes: _sent, finalApproved: _approved, ...rest } = c; // lesson quiz results and the reviewer's approval too come only from the server
     const kept = stored?.courses[id]?.quizzes;
-    courses[id] = { ...rest, quiz: stored?.courses[id]?.quiz ?? null, ...(kept && Object.keys(kept).length ? { quizzes: kept } : {}) };
+    const approved = stored?.courses[id]?.finalApproved;
+    courses[id] = { ...rest, quiz: stored?.courses[id]?.quiz ?? null, ...(kept && Object.keys(kept).length ? { quizzes: kept } : {}), ...(approved ? { finalApproved: approved } : {}) };
   }
   // The FDE final is marked by the server. A browser never sets or changes a server result, and never claims one.
   const browserFinal = (f: FinalState | null): FinalState | null => {
@@ -190,7 +193,8 @@ export function mergeProgress(a: ProgressData, b: ProgressData): ProgressData {
       const q = mergeCourseQuiz(x?.quizzes?.[l] ?? null, y?.quizzes?.[l] ?? null);
       if (q) quizzes[l] = q;
     }
-    out.courses[id] = { lessons, quiz: mergeCourseQuiz(x?.quiz ?? null, y?.quiz ?? null), ...(Object.keys(quizzes).length ? { quizzes } : {}) };
+    const approved = Math.max(x?.finalApproved ?? 0, y?.finalApproved ?? 0);
+    out.courses[id] = { lessons, quiz: mergeCourseQuiz(x?.quiz ?? null, y?.quiz ?? null), ...(Object.keys(quizzes).length ? { quizzes } : {}), ...(approved ? { finalApproved: approved } : {}) };
   }
   // The most recently saved answers win, so changing them on one device carries to the others.
   out.profile = a.profile.done && (!b.profile.done || a.profile.at >= b.profile.at) ? a.profile : b.profile;

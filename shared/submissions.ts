@@ -12,6 +12,9 @@ export interface SubmissionRecord {
   submittedAt: number; reviewedAt: number | null; attempts: number;
 }
 
+/** The final assessment of a course is stored as a hand-in with this id in place of a lesson id. */
+export const FINAL_STEP = 'final';
+
 export const SUBMISSION_LIMITS = { text: 10_000, link: 500, feedback: 2_000 };
 
 /** Checks a hand-in from a learner: a written answer, a link, or both; at least one. */

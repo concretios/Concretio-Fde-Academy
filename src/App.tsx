@@ -14,6 +14,7 @@ import { UsersPage } from './pages/Users';
 import { ActivityPage } from './pages/Activity';
 import { CatalogPage, CoursePage, ProfilePage } from './pages/Courses';
 import { CourseBuilderPage } from './pages/CourseBuilder';
+import { ReviewsPage } from './pages/Reviews';
 import { CertificatesAdminPage, VerifyPage } from './pages/Certificates';
 import { InsightsPage } from './pages/Insights';
 import { DueDatesPage } from './pages/DueDates';
@@ -194,6 +195,7 @@ function AppInner() {
   else if (a === 'resources') page = <ResourcesPage />;
   else if (a === 'final') page = <FinalPage />;
   else if (a === 'progress') page = <ProgressPage />;
+  else if (a === 'reviews') page = <ReviewsPage />;
   else if (a === 'login') page = <LoginPage />;
   else if (a === 'admin') page = <AdminPage />;
   else if (a === 'team') page = <TeamPage teamId={b} />;

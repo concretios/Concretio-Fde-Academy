@@ -6,16 +6,16 @@ import { myInsights, plausibleDay, timeByPerson, utcDay, validateEvents } from '
 import { CREDENTIAL_ALPHABET, CREDENTIAL_ID, completion, normalizeCredential, toPublic, type CertificateRecord } from '../shared/certificates.js';
 import { DAY1_ASSIGNMENT, earnedMilestones, levelPct, reachedLevel } from '../shared/milestones.js';
 import { keepServerQuizzes, mergeProgress, sanitize, type ProgressData } from '../shared/progress.js';
-import { COURSE_ACCESS, COURSE_STATUSES, FDE_COURSE, accessOf, answersProblem, forLearner, isRight, kindOf, publishProblem, rightOf, slugify, validateCourseInput, type Course, type CourseAccess, type CourseStatus, type EnrollmentRecord, type Picked } from '../shared/courses.js';
+import { COURSE_ACCESS, COURSE_STATUSES, FDE_COURSE, PROGRAM_SLUGS, accessOf, answersProblem, forLearner, isRight, kindOf, publishProblem, modulesIn, rightOf, slugify, validateCourseInput, type Course, type CourseAccess, type CourseLesson, type CourseStatus, type EnrollmentRecord, type Picked } from '../shared/courses.js';
 import { finalTitle, gradeFinal, nextFinal } from '../shared/fdeFinal.js';
 import { dueProblem, longDay, stageOf, type DueRecord, type Stage } from '../shared/due.js';
 import { final as fdeFinal } from '../src/content/final.js';
 import { MEDIA_MAX, MEDIA_TYPES, mediaIdsIn, mediaProblem, safeFileName, type MediaRecord } from '../shared/media.js';
-import { readReview, readSubmission } from '../shared/submissions.js';
+import { FINAL_STEP, readReview, readSubmission, type SubmissionRecord } from '../shared/submissions.js';
 import { mediaSettings, s3Storage, type MediaStorage } from './media.js';
 import { defaultMailer, emailConfigured, layout, type Mailer } from './email.js';
 import { googleConfigured, newPkce, randomToken, realGoogle, type GoogleClient } from './google.js';
-import { getStore, isRole, type Role, type UserRecord } from './store.js';
+import { getStore, isRole, type Role, type Store, type UserRecord } from './store.js';
 
 const COOKIE = 'cca_session';
 const MAX_AGE_S = 60 * 60 * 24 * 30;
@@ -415,8 +415,44 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.json({ user: publicUser(me), joined: me.createdAt, manager: mgr ? { name: mgr.name, email: mgr.email } : null, reports, signIn: me.googleSub ? 'google' : 'password' });
   }));
 
+  // A step of a shared module that a learner finished in one course counts as finished in every other course that uses
+  // the same module: finished steps, passed quizzes and accepted hand-ins are copied over. Only into courses they started
+  // or were assigned. Returns true when something was added.
+  const carryOver = async (store: Store, userId: string, data: ProgressData) => {
+    const courses = (await store.listCourses()).filter((c) => !c.builtin && c.body?.lessons.some((l) => l.moduleId));
+    if (courses.length < 2) return false;
+    const assigned = new Set((await store.listEnrollments({ userIds: [userId] })).map((e) => e.courseId));
+    const subs = await store.listSubmissions({ userId });
+    let changed = false;
+    for (const c of courses) {
+      if (!data.courses[c.id] && !assigned.has(c.id)) continue;
+      const cp = { ...(data.courses[c.id] ?? { lessons: {}, quiz: null }) };
+      cp.lessons = { ...cp.lessons };
+      let touched = false;
+      for (const l of c.body!.lessons) {
+        if (!l.moduleId) continue;
+        for (const o of courses) {
+          if (o.id === c.id || !o.body!.lessons.some((x) => x.id === l.id && x.moduleId === l.moduleId)) continue;
+          const op = data.courses[o.id];
+          if (!cp.lessons[l.id] && op?.lessons[l.id]) { cp.lessons[l.id] = op.lessons[l.id]!; touched = true; }
+          const q = op?.quizzes?.[l.id];
+          if (kindOf(l) === 'quiz' && q?.passed && !cp.quizzes?.[l.id]?.passed) { cp.quizzes = { ...cp.quizzes, [l.id]: q }; touched = true; }
+          const sub = kindOf(l) === 'assignment' ? subs.find((x) => x.courseId === o.id && x.lessonId === l.id && x.status === 'reviewed') : undefined;
+          if (sub && !subs.some((x) => x.courseId === c.id && x.lessonId === l.id)) {
+            const copy = { ...sub, courseId: c.id };
+            await store.putSubmission(copy); subs.push(copy); touched = true;
+          }
+        }
+      }
+      if (touched) { data.courses[c.id] = cp; changed = true; }
+    }
+    return changed;
+  };
+
   app.get('/api/progress', requireUser, wrap(async (req, res) => {
-    const rec = await (await getStore()).getProgress(req.userId!);
+    const store = await getStore();
+    const rec = await store.getProgress(req.userId!);
+    if (rec && (await carryOver(store, req.userId!, rec.data))) rec.updatedAt = await store.saveProgress(req.userId!, rec.data);
     res.json({ data: rec?.data ?? null, updatedAt: rec?.updatedAt ?? 0 });
   }));
 
@@ -600,7 +636,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // Catalog card: never the lesson text or the quiz, just enough to list the course.
   const card = (c: Course, author?: string | null) => ({
     id: c.id, slug: c.slug, title: c.title, summary: c.summary, status: c.status, builtin: !!c.builtin, access: accessOf(c),
-    lessons: c.body?.lessons.length ?? null, questions: c.body?.quiz.length ?? null,
+    lessons: c.body?.lessons.length ?? null, questions: c.body?.quiz.length ?? null, final: !!c.body?.final,
     quizzes: c.body?.lessons.filter((l) => kindOf(l) === 'quiz').length ?? 0, assignments: c.body?.lessons.filter((l) => kindOf(l) === 'assignment').length ?? 0,
     updatedAt: c.updatedAt, publishedAt: c.publishedAt,
     cover: c.cover ? `/api/media/${c.cover}` : null, ...(author !== undefined ? { author } : {}),
@@ -637,7 +673,9 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (admin) for (const e of await store.listEnrollments()) counts.set(e.courseId, (counts.get(e.courseId) ?? 0) + 1);
     const out = [];
     const authorOf = await authorNames(all);
-    for (const c of [FDE_COURSE, ...all]) {
+    // Once the FDE programs exist as courses, they replace the old built-in FDE Program card.
+    const asCourses = all.some((c) => c.slug === PROGRAM_SLUGS.claude);
+    for (const c of asCourses ? all : [FDE_COURSE, ...all]) {
       const open = mayOpen(c, admin, mine) && (admin || c.status === 'published');
       const forTeam = !open && c.status === 'published' && team.has(c.id);
       if (!open && !forTeam) continue;
@@ -668,7 +706,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const c = await (await getStore()).getCourseBySlug(req.params.slug);
     const admin = await isAdmin(req);
     if (!c || !mayOpen(c, admin, await assignedTo(req.userId!))) return res.status(404).json({ error: 'Course not found' });
-    res.json({ course: admin ? c : forLearner(c) });
+    const rv = c.reviewerId ? await (await getStore()).findById(c.reviewerId) : null;
+    res.json({ course: { ...(admin ? c : forLearner(c)), reviewerName: rv?.name ?? null } });
   }));
 
   // Grades a quiz on the server and saves the result in the learner's progress: the course's final quiz, or a quiz
@@ -712,69 +751,164 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.post('/api/courses/:slug/quiz', requireUser, wrap((req, res) => gradeQuiz(req, res, null)));
   app.post('/api/courses/:slug/lessons/:lessonId/quiz', requireUser, wrap((req, res) => gradeQuiz(req, res, req.params.lessonId!)));
 
-  // Assignment steps: the learner hands in a written answer or a link; an admin reviews it.
-  const assignmentStep = async (req: AuthedRequest) => {
+  // Hand-ins. An assignment step, or the final assessment of a course, is handed in as a written answer or a link and
+  // goes to the course's reviewer (an admin picks one per course). Admins can always review too. Nobody reviews their
+  // own hand-in. Approving the final assessment is what completes the course for the learner.
+  const canReview = (c: Course, req: AuthedRequest, admin: boolean) => admin || (!!c.reviewerId && c.reviewerId === req.userId);
+  /** Tell the course's reviewer about a hand-in; with no reviewer set, tell the admins. */
+  const tellReviewer = async (c: Course, text: string, exceptId: string) => {
+    if (c.reviewerId && c.reviewerId !== exceptId) await notify([{ userId: c.reviewerId, text, link: '#/reviews' }]);
+    else if (!c.reviewerId) await notifyAdmins(text, '#/reviews', exceptId);
+  };
+  // The step being handed in: an assignment step, or (final) the course's final assessment.
+  const handInTarget = async (req: AuthedRequest, final: boolean) => {
     const store = await getStore();
     const c = await store.getCourseBySlug(req.params.slug!);
     if (!c || c.status === 'draft' || !c.body || !mayOpen(c, await isAdmin(req), await assignedTo(req.userId!))) return null;
+    if (final) return c.body.final ? { store, c, id: FINAL_STEP, title: c.body.final.title, isFinal: true } : null;
     const step = c.body.lessons.find((l) => l.id === req.params.lessonId && kindOf(l) === 'assignment');
-    return step ? { store, c, step } : null;
+    return step ? { store, c, id: step.id, title: step.title, isFinal: false } : null;
   };
-  app.get('/api/courses/:slug/lessons/:lessonId/submission', requireUser, wrap(async (req, res) => {
-    const at = await assignmentStep(req);
+  const getHandIn = (final: boolean) => wrap(async (req, res) => {
+    const at = await handInTarget(req, final);
     if (!at) return res.status(404).json({ error: 'Assignment not found' });
-    const mine = await at.store.getSubmission(req.userId!, at.c.id, at.step.id);
+    const mine = await at.store.getSubmission(req.userId!, at.c.id, at.id);
     const by = mine?.reviewedBy ? await at.store.findById(mine.reviewedBy) : null;
-    res.json({ submission: mine ? { ...mine, reviewer: by?.name ?? null } : null });
-  }));
-  app.post('/api/courses/:slug/lessons/:lessonId/submission', requireUser, wrap(async (req, res) => {
-    const at = await assignmentStep(req);
+    const rv = at.c.reviewerId ? await at.store.findById(at.c.reviewerId) : null;
+    res.json({ submission: mine ? { ...mine, reviewer: by?.name ?? null } : null, reviewerName: rv?.name ?? null });
+  });
+  const putHandIn = (final: boolean) => wrap(async (req, res) => {
+    const at = await handInTarget(req, final);
     if (!at) return res.status(404).json({ error: 'Assignment not found' });
     if (at.c.status !== 'published') return res.status(400).json({ error: `This course is ${at.c.status}, so hand-ins are closed.` });
     if (limited(`submit:${req.userId}`, 20, 60_000)) return res.status(429).json({ error: 'Too many hand-ins. Wait a minute and try again.' });
     const r = readSubmission(req.body);
     if (!r.ok) return res.status(400).json({ error: r.error });
-    const { store, c, step } = at;
-    const old = await store.getSubmission(req.userId!, c.id, step.id);
-    if (old?.status === 'reviewed') return res.status(409).json({ error: 'This hand-in is already reviewed and accepted.' });
-    const now = Date.now();
-    const sub = { userId: req.userId!, courseId: c.id, lessonId: step.id, text: r.text, link: r.link, status: 'submitted' as const,
-      feedback: old?.feedback ?? null, reviewedBy: old?.reviewedBy ?? null, submittedAt: now, reviewedAt: old?.reviewedAt ?? null, attempts: (old?.attempts ?? 0) + 1 };
-    await store.putSubmission(sub);
-    // Handing in counts the step as done; a review that asks for changes does not undo it.
+    const { store, c } = at;
     const rec = await store.getProgress(req.userId!);
     const data = rec?.data ?? sanitize(null);
     const prev = data.courses[c.id] ?? { lessons: {}, quiz: null };
-    if (!prev.lessons[step.id]) { data.courses[c.id] = { ...prev, lessons: { ...prev.lessons, [step.id]: now } }; await store.saveProgress(req.userId!, data); }
+    if (at.isFinal) {
+      // The final assessment opens once the steps are done and the final quiz is passed.
+      const done = completion(c, prev);
+      if (done.lessonsDone < done.lessonsTotal || (done.quizNeeded && !done.quizPassed)) {
+        const left = [done.lessonsDone < done.lessonsTotal && `${done.lessonsTotal - done.lessonsDone} step${done.lessonsTotal - done.lessonsDone === 1 ? '' : 's'} to finish`, done.quizNeeded && !done.quizPassed && 'the final quiz to pass'].filter(Boolean).join(' and ');
+        return res.status(400).json({ error: `Finish the course first: ${left}.` });
+      }
+    }
+    const old = await store.getSubmission(req.userId!, c.id, at.id);
+    if (old?.status === 'reviewed') return res.status(409).json({ error: 'This hand-in is already reviewed and accepted.' });
+    const now = Date.now();
+    const sub = { userId: req.userId!, courseId: c.id, lessonId: at.id, text: r.text, link: r.link, status: 'submitted' as const,
+      feedback: old?.feedback ?? null, reviewedBy: old?.reviewedBy ?? null, submittedAt: now, reviewedAt: old?.reviewedAt ?? null, attempts: (old?.attempts ?? 0) + 1 };
+    await store.putSubmission(sub);
+    // Handing in an assignment step counts the step as done; a review that asks for changes does not undo it.
+    if (!at.isFinal && !prev.lessons[at.id]) { data.courses[c.id] = { ...prev, lessons: { ...prev.lessons, [at.id]: now } }; await store.saveProgress(req.userId!, data); }
     const me = await store.findById(req.userId!);
-    await notifyAdmins(`${me?.name ?? 'A learner'} handed in "${step.title}" in ${c.title}${old ? ' again' : ''}.`, `#/build/${c.slug}`, req.userId!);
+    await tellReviewer(c, `${me?.name ?? 'A learner'} handed in ${at.isFinal ? 'the final assessment' : `"${at.title}"`} of ${c.title}${old ? ' again' : ''}. It is waiting for your review.`, req.userId!);
     res.json({ submission: { ...sub, reviewer: null }, progress: data.courses[c.id] ?? prev });
-  }));
-  app.get('/api/admin/courses/:id/submissions', requireUser, requireRole('admin'), wrap(async (req, res) => {
+  });
+  app.get('/api/courses/:slug/lessons/:lessonId/submission', requireUser, getHandIn(false));
+  app.post('/api/courses/:slug/lessons/:lessonId/submission', requireUser, putHandIn(false));
+  app.get('/api/courses/:slug/final/submission', requireUser, getHandIn(true));
+  app.post('/api/courses/:slug/final/submission', requireUser, putHandIn(true));
+
+  // What a reviewer sees of one hand-in: the learner, the task, the answer and the decision so far.
+  const reviewRow = (c: Course, x: SubmissionRecord, people: Map<string, UserRecord>, meId: string) => {
+    const isFinal = x.lessonId === FINAL_STEP;
+    const step = isFinal ? null : c.body?.lessons.find((l) => l.id === x.lessonId);
+    return {
+      ...x, courseId: c.id, slug: c.slug, courseTitle: c.title, isFinal,
+      lessonTitle: isFinal ? c.body?.final?.title ?? 'Final assessment' : step?.title ?? '(step removed)',
+      task: isFinal ? c.body?.final?.brief ?? '' : step?.body ?? '', criteria: isFinal ? c.body?.final?.criteria ?? [] : [],
+      name: people.get(x.userId)?.name ?? 'Unknown', email: people.get(x.userId)?.email ?? '',
+      reviewer: x.reviewedBy ? people.get(x.reviewedBy)?.name ?? null : null, own: x.userId === meId,
+    };
+  };
+  // The reviewer's queue: hand-ins of every course this person reviews (an admin: every course), waiting ones first.
+  app.get('/api/reviews', requireUser, wrap(async (req, res) => {
     const store = await getStore();
-    const c = await store.getCourse(req.params.id!);
-    if (!c) return res.status(404).json({ error: 'Course not found' });
-    const titles = new Map((c.body?.lessons ?? []).map((l) => [l.id, l.title]));
+    const admin = await isAdmin(req);
+    const courses = (await store.listCourses()).filter((c) => canReview(c, req, admin));
+    if (!courses.length) return res.json({ reviewer: admin, pending: 0, items: [] });
     const people = new Map((await store.listAll()).map((r) => [r.user.id, r.user]));
-    res.json({ submissions: (await store.listSubmissions({ courseId: c.id })).map((x) => ({
-      ...x, lessonTitle: titles.get(x.lessonId) ?? '(step removed)', name: people.get(x.userId)?.name ?? 'Unknown', email: people.get(x.userId)?.email ?? '',
-      reviewer: x.reviewedBy ? people.get(x.reviewedBy)?.name ?? null : null,
-    })) });
+    const items = [];
+    for (const c of courses) for (const x of await store.listSubmissions({ courseId: c.id })) items.push(reviewRow(c, x, people, req.userId!));
+    items.sort((a, b) => (a.status === 'submitted' ? 0 : 1) - (b.status === 'submitted' ? 0 : 1) || (a.status === 'submitted' ? Number(b.isFinal) - Number(a.isFinal) : 0) || (a.status === 'submitted' ? a.submittedAt - b.submittedAt : (b.reviewedAt ?? 0) - (a.reviewedAt ?? 0)));
+    res.json({ reviewer: true, pending: items.filter((i) => i.status === 'submitted' && !i.own).length, items: items.slice(0, 400) });
   }));
-  app.put('/api/admin/courses/:id/submissions/:userId/:lessonId', requireUser, requireRole('admin'), wrap(async (req, res) => {
+  // Just enough for the menu: does this person review anything, and how much is waiting.
+  app.get('/api/reviews/summary', requireUser, wrap(async (req, res) => {
+    const store = await getStore();
+    const admin = await isAdmin(req);
+    const courses = (await store.listCourses()).filter((c) => canReview(c, req, admin));
+    let pending = 0;
+    for (const c of courses) pending += (await store.listSubmissions({ courseId: c.id })).filter((x) => x.status === 'submitted' && x.userId !== req.userId).length;
+    res.json({ reviewer: admin || courses.length > 0, pending });
+  }));
+  // Hand-ins of one course, for the course builder.
+  app.get('/api/admin/courses/:id/submissions', requireUser, wrap(async (req, res) => {
     const store = await getStore();
     const c = await store.getCourse(req.params.id!);
     if (!c) return res.status(404).json({ error: 'Course not found' });
+    if (!canReview(c, req, await isAdmin(req))) return res.status(403).json({ error: 'Only the reviewer of this course or an admin can see its hand-ins' });
+    const people = new Map((await store.listAll()).map((r) => [r.user.id, r.user]));
+    res.json({ submissions: (await store.listSubmissions({ courseId: c.id })).map((x) => reviewRow(c, x, people, req.userId!)) });
+  }));
+  // The reviewer's decision: reviewed (accepted) or redo (needs work, with what to change).
+  const decide = wrap(async (req, res) => {
+    const store = await getStore();
+    const c = await store.getCourse(req.params.id!);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    if (!canReview(c, req, await isAdmin(req))) return res.status(403).json({ error: 'Only the reviewer of this course or an admin can review hand-ins' });
+    if (req.params.userId === req.userId) return res.status(403).json({ error: 'You cannot review your own hand-in. Another reviewer or an admin has to.' });
     const old = await store.getSubmission(req.params.userId!, c.id, req.params.lessonId!);
     if (!old) return res.status(404).json({ error: 'Hand-in not found' });
     const r = readReview(req.body);
     if (!r.ok) return res.status(400).json({ error: r.error });
-    const next = { ...old, status: r.status, feedback: r.feedback, reviewedBy: req.userId!, reviewedAt: Date.now() };
+    const now = Date.now();
+    const next = { ...old, status: r.status, feedback: r.feedback, reviewedBy: req.userId!, reviewedAt: now };
     await store.putSubmission(next);
-    const title = c.body?.lessons.find((l) => l.id === old.lessonId)?.title ?? 'your assignment';
-    await notify([{ userId: old.userId, text: r.status === 'reviewed' ? `${req.me!.name} reviewed "${title}" in ${c.title}.` : `${req.me!.name} asked for changes to "${title}" in ${c.title}.`, link: `#/courses/${c.slug}/lesson/${old.lessonId}` }]);
+    const isFinal = old.lessonId === FINAL_STEP;
+    const title = isFinal ? c.body?.final?.title ?? 'the final assessment' : c.body?.lessons.find((l) => l.id === old.lessonId)?.title ?? 'your assignment';
+    let complete = false;
+    if (isFinal) {
+      // Approval is what completes the course: it is saved in the learner's progress by the server.
+      const rec = await store.getProgress(old.userId);
+      const data = rec?.data ?? sanitize(null);
+      const prev = data.courses[c.id] ?? { lessons: {}, quiz: null };
+      const { finalApproved: _gone, ...rest } = prev;
+      data.courses[c.id] = r.status === 'reviewed' ? { ...rest, finalApproved: now } : rest;
+      await store.saveProgress(old.userId, data);
+      complete = r.status === 'reviewed' && completion(c, data.courses[c.id]).complete;
+    }
+    const link = isFinal ? `#/courses/${c.slug}/final` : `#/courses/${c.slug}/lesson/${old.lessonId}`;
+    await notify([{ userId: old.userId, link: complete ? `#/courses/${c.slug}/certificate` : link,
+      text: complete ? `${req.me!.name} approved your final assessment. ${c.title} is complete: you can get your certificate.`
+        : r.status === 'reviewed' ? `${req.me!.name} approved "${title}" in ${c.title}.` : `${req.me!.name} asked for changes to "${title}" in ${c.title}.` }]);
     await logActivity(req.userId!, `Reviewed a hand-in for "${title}" in ${c.title}: ${r.status === 'reviewed' ? 'accepted' : 'needs work'}.`);
     res.json({ submission: { ...next, reviewer: req.me!.name } });
+  });
+  app.put('/api/courses/:id/submissions/:userId/:lessonId', requireUser, decide);
+  app.put('/api/admin/courses/:id/submissions/:userId/:lessonId', requireUser, decide);
+
+  // Who reviews this course. Any active member can be picked; they then see the hand-ins of this course under Reviews.
+  app.patch('/api/admin/courses/:id/reviewer', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The built-in FDE Program has no reviewer' });
+    const store = await getStore();
+    const c = await store.getCourse(req.params.id!);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    const raw = req.body?.reviewerId ?? null;
+    let who: UserRecord | null = null;
+    if (raw !== null) {
+      who = typeof raw === 'string' ? await store.findById(raw) : null;
+      if (!who || who.disabled) return res.status(400).json({ error: 'Pick an active member as the reviewer' });
+    }
+    const next: Course = { ...c, reviewerId: who?.id ?? null, updatedAt: Date.now() };
+    await store.putCourse(next);
+    await logActivity(req.me!.id, who ? `${req.me!.name} made ${who.name} the reviewer of ${c.title}` : `${req.me!.name} removed the reviewer of ${c.title}`);
+    if (who && who.id !== req.me!.id && who.id !== c.reviewerId) await notify([{ userId: who.id, text: `${req.me!.name} made you the reviewer of ${c.title}. Hand-ins and final assessments of this course reach you under Reviews.`, link: '#/reviews' }]);
+    res.json({ course: next, reviewerName: who?.name ?? null });
   }));
 
   // The FDE Program final exam, marked here so a pass (and the certificate it earns) cannot be forged in the browser.
@@ -1243,12 +1377,114 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   };
   const shortId = () => randomUUID().slice(0, 8);
 
+  // ---- Shared modules ----
+  // A module is a block of steps used by any number of courses. A course stores only a link to it (server/store.ts fills
+  // the steps in when a course is read), so a change made in one course shows in every course that uses the module.
+  /**
+   * Saves the steps of every shared module found in these lessons. A block that shows the whole module is the module:
+   * what it adds, removes or reorders is done to the module. A block that shows only some of its lessons (partial) only
+   * updates the lessons it shows and adds new ones; it never removes or reorders the rest.
+   * Last save wins if two admins edit one module at once.
+   */
+  const syncModules = async (store: Store, lessons: CourseLesson[], by: string) => {
+    const now = Date.now();
+    for (const m of modulesIn(lessons)) {
+      const old = await store.getModule(m.id);
+      const shown = m.lessons.map(({ section: _s, moduleId: _m, link: _l, partial: _p, only: _o, ...rest }) => rest as CourseLesson);
+      let steps = shown;
+      if (old && m.lessons.some((l) => l.partial)) {
+        const byId = new Map(shown.map((x) => [x.id, x]));
+        steps = old.lessons.map((x) => byId.get(x.id) ?? x);
+        for (const x of shown) if (!old.lessons.some((y) => y.id === x.id)) steps.push(x);
+      }
+      await store.putModule({ id: m.id, title: m.title.trim() || old?.title || 'Module', lessons: steps, createdBy: old?.createdBy ?? by, createdAt: old?.createdAt ?? now, updatedAt: now });
+    }
+  };
+  /** Removes modules that no course uses any more. */
+  const dropUnusedModules = async (store: Store) => {
+    const inUse = new Set((await store.listCourses()).flatMap((c) => (c.body?.lessons ?? []).flatMap((l) => (l.moduleId ? [l.moduleId] : []))));
+    for (const m of await store.listModules()) if (!inUse.has(m.id)) await store.deleteModule(m.id);
+  };
+  /** The blocks of a course: runs of steps in one shared module, or under one section name. Loose steps are not blocks. */
+  const blocksOf = (lessons: CourseLesson[]) => {
+    const out: { key: string; moduleId: string | null; title: string; lessons: CourseLesson[] }[] = [];
+    let prev = '';
+    for (const l of lessons) {
+      const key = l.moduleId ? `m:${l.moduleId}` : l.section ? `s:${l.section}` : '';
+      const last = out[out.length - 1];
+      if (key && last && prev === key) last.lessons.push(l);
+      else if (key) out.push({ key, moduleId: l.moduleId ?? null, title: l.section ?? '', lessons: [l] });
+      prev = key;
+    }
+    return out;
+  };
+  const kindCounts = (list: CourseLesson[]) => ({ steps: list.length, quizzes: list.filter((l) => kindOf(l) === 'quiz').length, assignments: list.filter((l) => kindOf(l) === 'assignment').length });
+
+  const lessonBrief = (list: CourseLesson[]) => list.map((l) => ({ id: l.id, title: l.title, kind: kindOf(l) }));
+  // Everything an admin can reuse: each shared module once (with all its lessons), and each named section of any course
+  // that is not shared yet.
+  app.get('/api/admin/modules', requireUser, requireRole('admin'), wrap(async (_req, res) => {
+    const store = await getStore();
+    const records = new Map((await store.listModules()).map((m) => [m.id, m]));
+    const courses = (await store.listCourses()).filter((c) => !c.builtin && c.body);
+    const items = new Map<string, any>();
+    for (const c of courses) {
+      for (const b of blocksOf(c.body!.lessons)) {
+        const who = { id: c.id, title: c.title, slug: c.slug };
+        const rec = b.moduleId ? records.get(b.moduleId) : undefined;
+        if (b.moduleId && !rec) continue;
+        const key = b.moduleId ? b.key : `s:${c.id}:${b.lessons[0]!.id}`;
+        const had = items.get(key);
+        if (had) { if (!had.courses.some((x: { id: string }) => x.id === c.id)) had.courses.push(who); continue; }
+        const all = rec ? rec.lessons : b.lessons;
+        items.set(key, { key, moduleId: b.moduleId, courseId: b.moduleId ? null : c.id, firstId: b.lessons[0]!.id, title: rec?.title ?? (b.title || 'Untitled module'), ...kindCounts(all), lessons: lessonBrief(all), courses: [who] });
+      }
+    }
+    res.json({ modules: [...items.values()] });
+  }));
+
+  // Gives back the steps of a module to put in a course: all of them, or only the lessons listed in only (a partial
+  // link). A section that is not shared yet becomes a shared module first, whole: its steps keep their ids and the
+  // course it came from now links to it, so nothing changes for anyone there.
+  app.post('/api/admin/modules/take', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const store = await getStore();
+    const only: string[] | null = Array.isArray(req.body?.only) && req.body.only.length ? [...new Set<string>(req.body.only.filter((x: unknown): x is string => typeof x === 'string'))] : null;
+    const give = (m: { id: string; title: string; lessons: CourseLesson[] }) => {
+      const all = m.lessons.map(({ section: _s, moduleId: _m, link: _l, partial: _p, only: _o, ...rest }) => rest as CourseLesson);
+      const chosen = only ? only.map((id) => all.find((l) => l.id === id)) : all;
+      if (chosen.some((l) => !l)) return null;
+      const partial = !!only && chosen.length < all.length;
+      return { id: m.id, title: m.title, lessons: (chosen as CourseLesson[]).map((l) => ({ ...l, section: m.title, moduleId: m.id, ...(partial ? { partial: true as const } : {}) })) };
+    };
+    const moduleId = typeof req.body?.moduleId === 'string' ? req.body.moduleId : '';
+    if (moduleId) {
+      const m = await store.getModule(moduleId);
+      if (!m) return res.status(404).json({ error: 'That module no longer exists' });
+      const out = give(m);
+      return out ? res.json({ module: out }) : res.status(400).json({ error: 'One of those lessons is no longer in the module. Reload the list.' });
+    }
+    const c = await store.getCourse(String(req.body?.courseId ?? ''));
+    const block = c?.body ? blocksOf(c.body.lessons).find((b) => !b.moduleId && b.lessons[0]!.id === req.body?.firstId) : undefined;
+    if (!c?.body || !block) return res.status(404).json({ error: 'That section no longer exists. Reload the list.' });
+    const out0 = give({ id: 'x', title: block.title, lessons: block.lessons });
+    if (!out0) return res.status(400).json({ error: 'One of those lessons is no longer in the section. Reload the list.' });
+    const id = shortId();
+    const taggedAll = c.body.lessons.map((l) => (block.lessons.some((x) => x.id === l.id) ? { ...l, moduleId: id } : l));
+    await syncModules(store, taggedAll.filter((l) => l.moduleId === id), req.me!.id);
+    await store.putCourse({ ...c, body: { ...c.body, lessons: taggedAll } });
+    await logActivity(req.me!.id, `${req.me!.name} made the section "${block.title}" of ${c.title} reusable`);
+    res.json({ module: { ...out0, id, lessons: out0.lessons.map((l) => ({ ...l, moduleId: id })) } });
+  }));
+
   app.post('/api/admin/courses', requireUser, requireRole('admin'), wrap(async (req, res) => {
     const v = validateCourseInput(req.body, shortId);
     if (!v.ok) return res.status(400).json({ error: v.error });
     const now = Date.now();
     const c: Course = { id: randomUUID(), slug: await uniqueSlug(v.value.title), ...v.value, status: 'draft', createdBy: req.me!.id, createdAt: now, updatedAt: now, publishedAt: null };
-    await (await getStore()).putCourse(c);
+    const store = await getStore();
+    await syncModules(store, c.body?.lessons ?? [], req.me!.id);
+    await store.putCourse(c);
+    await dropUnusedModules(store);
     await logActivity(req.me!.id, `${req.me!.name} created the course ${c.title} (draft)`);
     res.status(201).json({ course: c });
   }));
@@ -1263,7 +1499,9 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (!v.ok) return res.status(400).json({ error: v.error });
     const next: Course = { ...c, ...v.value, updatedAt: Date.now() };
     if (next.status === 'published') { const p = publishProblem(next); if (p) return res.status(400).json({ error: next.body?.lessons.length ? `${p}. Fix it before saving a published course.` : `${p}. A published course must keep at least one lesson.` }); }
+    await syncModules(store, next.body?.lessons ?? [], req.me!.id);
     await store.putCourse(next);
+    await dropUnusedModules(store);
     await logActivity(req.me!.id, `${req.me!.name} edited the course ${next.title}`);
     res.json({ course: next });
   }));
@@ -1334,6 +1572,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const rows = await store.listAll();
     const started = rows.filter((r) => !r.user.disabled && r.user.id !== req.me!.id && roleOf(r.user) !== 'admin' && r.progress?.data.courses[c.id]);
     await store.deleteCourse(c.id);
+    await dropUnusedModules(store);
     await logActivity(req.me!.id, `${req.me!.name} deleted the course ${c.title}${files.length ? ` and its ${files.length} file${files.length === 1 ? '' : 's'}` : ''}`);
     if (c.status === 'published') await notify(started.map((r) => ({ userId: r.user.id, text: `${c.title} was removed. Any certificate you earned for it is kept.`, link: '#/profile' })));
     const admins = rows.filter((r) => roleOf(r.user) === 'admin' && r.user.id !== req.me!.id && !r.user.disabled);
@@ -1374,7 +1613,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (c.status !== 'published') return res.status(400).json({ error: 'This course is archived, so it no longer issues certificates' });
     const done = completion(c, (await store.getProgress(req.userId!))?.data.courses[c.id]);
     if (!done.complete) {
-      const left = [done.lessonsDone < done.lessonsTotal && `${done.lessonsTotal - done.lessonsDone} lesson${done.lessonsTotal - done.lessonsDone === 1 ? '' : 's'} to finish`, done.quizNeeded && !done.quizPassed && 'the quiz to pass'].filter(Boolean).join(' and ');
+      const left = [done.lessonsDone < done.lessonsTotal && `${done.lessonsTotal - done.lessonsDone} lesson${done.lessonsTotal - done.lessonsDone === 1 ? '' : 's'} to finish`, done.quizNeeded && !done.quizPassed && 'the quiz to pass', done.finalNeeded && !done.finalApproved && 'the final assessment to be approved by the reviewer'].filter(Boolean).join(' and ');
       return res.status(400).json({ error: `Not complete yet: ${left}.`, completion: done });
     }
     if (limited(`cert:${req.userId}`, 10, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
