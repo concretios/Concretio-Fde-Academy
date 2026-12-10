@@ -20,7 +20,6 @@
 .panel .empty-state { border: 0; background: transparent; padding: var(--space-5) var(--space-4); }
 .panel .empty-state b { font-weight: 500; color: var(--muted); }
 .feed .paged-list > li + li { border-top: 1px solid var(--border); border-radius: 0; }
-.plist-more { margin: 0; }
 /* Home panels page with "Show more", and the list itself stops growing at 440 px and scrolls inside the panel, so a
    long Teams, Needs your action or Recent changes list can never stretch the page. */
 .adm-col .paged-list { max-height: 440px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }

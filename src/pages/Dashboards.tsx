@@ -187,7 +187,6 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
                 <a className="iconbtn plain" href={`mailto:${p.email}`} title={`Email ${p.name}`} aria-label={`Email ${p.name}`}><Icon name="mail" size={16} /></a>
               </>
             )} />
-            {attention.length > 6 && filter !== 'attention' && <p className="muted small plist-more"><button type="button" className="admlink" onClick={() => setFilter('attention')}>Show only these {attention.length}</button></p>}
           </div>
         </Panel>
         <Panel title="Latest quiz results">

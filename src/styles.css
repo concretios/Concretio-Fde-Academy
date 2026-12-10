@@ -1043,7 +1043,6 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .pmain { flex: 1; min-width: 0; display: grid; }
 .pmain b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pside { flex: none; font-size: .78rem; color: var(--muted); }
-.plist-more { padding: 6px 10px; }
 .qlist li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: calc(var(--radius) - 7px); }
 .qlist li:hover { background: var(--surface2); }
 .qdot { width: 8px; height: 8px; border-radius: 50%; }
