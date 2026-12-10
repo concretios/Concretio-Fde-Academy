@@ -24,7 +24,7 @@
   --info: #0f52a0; --info-soft: #e8f1fb; --code-bg: #141b29; --code-text: #e2e8f2;
   --focus: #1565c0;
   /* States: every interactive part reads these, so both themes stay in step */
-  --focus-ring: var(--focus); --hover: var(--surface2); --selected: var(--accent-soft); --disabled: #8a94a3; --disabled-bg: var(--surface2);
+  --focus-ring: var(--focus); --popover: var(--surface); --accent-bar: var(--accent); --hover: var(--surface2); --selected: var(--accent-soft); --disabled: #8a94a3; --disabled-bg: var(--surface2);
   /* Layering: nothing paints above a modal; toasts sit on top of everything */
   --z-sticky: 30; --z-sidebar: 40; --z-popover: 70; --z-modal: 250; --z-toast: 300;
   --radius: 12px; --radius-lg: 16px; --radius-sm: 8px;
@@ -47,24 +47,27 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0c0e12; --surface: #16191f; --surface2: #1d2128; --surface3: #2a2f38;
-  --border: #272c35; --border-strong: #3d4451;
-  --text: #e8eaee; --text-2: #c5cad2; --muted: #9ea5b0; --faint: #727a86;
-  --accent: #1565c0; --accent-hover: #0f52a0; --accent-soft: rgba(66, 140, 230, .16); --accent-text: #ffffff; --accent-ink: #86b9f2;
-  --accent-edge: #0b3d78; --accent-2: #3da0ee;
-  --link: var(--accent-ink); --link-hover: #b6d6f8;
-  --teal: #9ec5de; --teal-soft: #1a2a36;
-  --navy-soft: #232a38; --navy-ink: #d5deeb;
-  --hero-from: #111827; --hero-to: #172a4a; --hero-text: #ffffff; --hero-muted: #a9b5c8;
-  --btn-line: #6a7686;
-  --ok: #4fbf86; --ok-soft: #132c22; --bad: #f08479; --on-bad: #141922; --bad-soft: #351b1a; --warn: #e6b34b; --warn-soft: #302610;
-  --info: #86b9f2; --info-soft: #14202f; --code-bg: #0a0f17; --code-text: #e2e8f2;
-  --focus: #6ea8ff;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .16);
-  --shadow-lg: 0 2px 6px rgba(0, 0, 0, .35), 0 16px 48px rgba(0, 0, 0, .5);
-  --side-bg: #0a0f17; --side-text: #c6cfdc; --side-muted: #8592a6; --side-hover: rgba(255, 255, 255, .06); --side-line: rgba(255, 255, 255, .08);
-  --side-active-bg: rgba(91, 157, 255, .14); --side-active-text: #f8fafc;
-  --side-strong: #e5eaf1; --side-accent: #5b9dff; --side-ok: #4fbf86; --side-field: rgba(255, 255, 255, .04); --disabled: #5d6a7e;
+  /* Elevation ladder, all on one slate-navy hue (about 220 deg) so the canvas, cards and the navy sidebar read as one family:
+     sidebar < page < card < raised/hover < track < popover. Each step is about 4 to 6 points of lightness. */
+  --bg: #0b111c; --surface: #141c2b; --surface2: #1a2438; --surface3: #27334b; --popover: #1d2940; --accent-bar: #3d8aeb;
+  --border: #25314a; --border-strong: #3b4b69;
+  --text: #eaeef5; --text-2: #c9d1de; --muted: #9aa7bb; --faint: #6f7c92;
+  --accent: #2670dd; --accent-hover: #1c62c8; --accent-soft: rgba(74, 148, 245, .18); --accent-text: #ffffff; --accent-ink: #8fc0f8;
+  --accent-edge: #1450a8; --accent-2: #5cb4f9;
+  --link: var(--accent-ink); --link-hover: #bddcfb;
+  --teal: #9fd0e8; --teal-soft: #162d3d;
+  --navy-soft: #212c44; --navy-ink: #d9e2f0;
+  --hero-from: #12203a; --hero-to: #1b3560; --hero-text: #ffffff; --hero-muted: #b3c0d6;
+  --btn-line: #6f7f98;
+  --ok: #5fd3a0; --ok-soft: #113325; --bad: #ff9a92; --on-bad: #141922; --bad-soft: #3b1f26; --warn: #f2c05a; --warn-soft: #342a10;
+  --info: #8fc0f8; --info-soft: #14233a; --code-bg: #090e17; --code-text: #e2e8f2;
+  --focus: #7db3ff; --hover: #202c44; --selected: rgba(74, 148, 245, .22);
+  /* Cards get a 1 px top highlight instead of a heavy shadow: that is what separates a card from the page. */
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 1px 2px rgba(0, 0, 0, .4), 0 6px 16px rgba(0, 0, 0, .2);
+  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, .05), 0 2px 6px rgba(0, 0, 0, .35), 0 16px 48px rgba(0, 0, 0, .55);
+  --side-bg: #080d16; --side-text: #c9d3e1; --side-muted: #8896ac; --side-hover: rgba(140, 180, 255, .08); --side-line: rgba(140, 180, 255, .1);
+  --side-active-bg: rgba(91, 157, 255, .18); --side-active-text: #f8fafc;
+  --side-strong: #e9eef6; --side-accent: #6aa8ff; --side-ok: #5fd3a0; --side-field: rgba(140, 180, 255, .06); --disabled: #607089;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: auto; }

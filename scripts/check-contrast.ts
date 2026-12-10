@@ -101,6 +101,25 @@ const pairs: [string, string, number, string][] = [
   ['--side-accent', '--hero-to', UI, 'focus ring inside the hero band'],
   ['--teal', '--teal-soft', T, 'teal chip (third KPI tile)'],
   ['--side-accent', '--side-active-bg', UI, 'active item icon on the blue wash'],
+  // Dark theme pass: elevation ladder, selected wash, popovers, chart marks
+  ['--text', '--hover', T, 'text on a hovered row, card or tab'],
+  ['--muted', '--hover', T, 'muted text on a hovered row or card'],
+  ['--accent-ink', '--hover', T, 'link on a hovered row or card'],
+  ['--text', '--popover', T, 'text in a menu or bell panel'],
+  ['--muted', '--popover', T, 'muted text in a menu or bell panel'],
+  ['--accent-ink', '--popover', T, 'link in a menu or bell panel'],
+  ['--text', '--selected', T, 'text on a selected row'],
+  ['--muted', '--selected', T, 'muted text on a selected row'],
+  ['--accent-ink', '--selected', T, 'accent text on a selected row'],
+  ['--accent-ink', '--surface2', T, 'accent text on a panel header band'],
+  ['--accent-ink', '--info-soft', T, 'accent text on the info tint'],
+  ['--text', '--ok-soft', T, 'body text on the ok tint'],
+  ['--text', '--bad-soft', T, 'body text on the danger tint'],
+  ['--text', '--warn-soft', T, 'body text on the warning tint'],
+  ['--text', '--info-soft', T, 'body text on the info tint'],
+  ['--accent-bar', '--surface3', UI, 'progress fill start on the track'],
+  ['--accent-2', '--surface', UI, 'today bar and chart marks on cards'],
+  ['--btn-line', '--surface', UI, 'input border on cards'],
 ];
 
 let failed = 0;
