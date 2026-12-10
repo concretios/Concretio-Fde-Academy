@@ -196,8 +196,8 @@
 .lf-person-head { display: flex; align-items: center; gap: var(--space-3); }
 .lf-person-who { display: grid; min-width: 0; flex: 1; }
 .lf-person-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lf-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: var(--space-3); }
-.lf-tile { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-3); background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.lf-tiles { list-style: none; margin: 0; padding: 0 0 var(--space-2); display: flex; gap: var(--space-3); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; } /* a person with many certificates scrolls sideways */
+.lf-tile { flex: 0 0 min(260px, 85%); scroll-snap-align: start; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-3); background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .lf-tile.is-revoked { border-left: 3px solid var(--warn); }
 .lf-tile-course { font-weight: 600; overflow-wrap: anywhere; }
 @media (min-width: 600px) { .lf-tile-course { min-height: 2lh; } } /* tiles sit side by side: keep their chips level */

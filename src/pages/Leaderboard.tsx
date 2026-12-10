@@ -6,6 +6,7 @@ import { useQueryText } from '../lib/hashQuery';
 import { rankPeople, type LeaderRow as LeaderRowData } from '../lib/leaderboard';
 import { summarize, type CohortRow, type CourseCard } from '../lib/people';
 import { Button, EmptyState, PagedList, Progress, Skeleton, StatCard } from '../ui';
+import { Icon } from '../ui/icons';
 import { Avatar, Panel } from './Dashboards';
 
 export function LeaderboardView({ admin }: { admin: boolean }) {
@@ -40,12 +41,14 @@ export function LeaderboardView({ admin }: { admin: boolean }) {
   );
 }
 
+const PLACE = ['First place', 'Second place', 'Third place'];
+
 /** One person: rank, who, average progress, and three counts. Rank 1 (shared by ties) is the only blue one. */
 function LeaderRow({ r, total }: { r: LeaderRowData; total: number }) {
   return (
     <div className="lb-row">
       <span className={`lb-rank${r.rank === 1 ? ' is-first' : ''}`}><span className="sr-only">Rank </span>{r.rank}</span>
-      <span className="pwho lb-who"><Avatar name={r.name} /><span><b title={r.name}>{r.name}</b><small title={r.email}>{r.email}</small></span></span>
+      <span className="pwho lb-who"><Avatar name={r.name} /><span><b title={r.name}>{r.name}</b><small title={r.email}>{r.email}</small></span>{r.rank <= 3 && <span className={`lb-trophy p${r.rank}`} role="img" aria-label={PLACE[r.rank - 1]}><Icon name="trophy" size={20} /></span>}</span>
       <div className="lb-progress"><span className="lb-cap">Average progress</span><span className="lb-bar"><Progress value={r.avg} tone={r.avg >= 100 ? 'ok' : undefined} /><b>{r.avg}%</b></span></div>
       <dl className="lb-stats">
         <div><dt>Courses completed</dt><dd>{r.completed} of {total}</dd></div>

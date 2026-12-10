@@ -161,9 +161,17 @@
 .lb-rank { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border); color: var(--text-2); font-weight: 700; font-variant-numeric: tabular-nums; }
 .lb-rank.is-first { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); }
 .lb-who { display: flex; align-items: center; gap: var(--space-3); min-width: 0; color: var(--text); }
-.lb-who > span:last-child { display: grid; min-width: 0; }
+.lb-who > span:nth-child(2) { display: grid; min-width: 0; }
 .lb-who b, .lb-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lb-who b { font-weight: 600; }
+/* Trophies for ranks 1 to 3 (ties share a rank). Gold, silver and bronze are the one place colour is not a token: each clears 3:1 on its surface. */
+.lb-trophy { flex: none; margin-left: auto; display: grid; place-items: center; color: var(--medal); }
+.lb-trophy.p1 { --medal: #a86b00; }
+.lb-trophy.p2 { --medal: #5d6b80; }
+.lb-trophy.p3 { --medal: #96552b; }
+:root[data-theme='dark'] .lb-trophy.p1 { --medal: #f2c05a; }
+:root[data-theme='dark'] .lb-trophy.p2 { --medal: #b4c0d2; }
+:root[data-theme='dark'] .lb-trophy.p3 { --medal: #e0a070; }
 .lb-who small { color: var(--muted); font-size: var(--fs-meta); }
 .lb-progress { grid-column: 1 / -1; display: grid; gap: var(--space-1); }
 .lb-cap { font-size: var(--fs-label); color: var(--muted); }
