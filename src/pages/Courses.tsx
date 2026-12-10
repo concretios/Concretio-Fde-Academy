@@ -253,7 +253,7 @@ export function CoursePage({ slug, part, sub }: { slug: string; part?: string; s
   const res = useApi(`/api/courses/${encodeURIComponent(slug)}`, (j) => j.course as Course);
   // replace, not assign: Back from the FDE Program must not land on this redirect again.
   useEffect(() => { if (slug === 'fde') window.location.replace('#/fde'); }, [slug]);
-  if (res.state === 'loading') return <p className="muted">Loading the course...</p>;
+  if (res.state === 'loading') return <div role="status" aria-label="Loading the course"><Skeleton lines={5} /></div>;
   if (res.state === 'error') return <Problem error={res.error} what="course" link={{ href: href('courses'), label: 'Back to courses' }} />;
   const c = res.data;
   if (!c.body) return null; // FDE: redirected above
@@ -481,7 +481,7 @@ function AssignmentBox({ c, l }: { c: Course; l: CourseLesson }) {
   const sub = mine.state === 'ok' ? mine.data : null;
   useEffect(() => { if (sub) { setText(sub.text); setLink(sub.link ?? ''); } }, [sub?.submittedAt]); // eslint-disable-line react-hooks/exhaustive-deps
   if (auth.status !== 'user') return <div className="card notice">Sign in to hand in this assignment.</div>;
-  if (mine.state === 'loading') return <div className="card muted">Loading your hand-in...</div>;
+  if (mine.state === 'loading') return <div className="card" role="status" aria-label="Loading your hand-in"><Skeleton lines={3} /></div>;
   if (mine.state === 'error') return <div className="card notice">{mine.error}</div>;
   const open = c.status === 'published';
   const showForm = open && (!sub || editing) && sub?.status !== 'reviewed';
@@ -547,7 +547,7 @@ export function ProfilePage() {
   const res = useApi('/api/profile', (j) => j as ProfileData);
   const courses = useApi('/api/courses', (j) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.open !== false));
   const certs = useApi('/api/certificates/mine', (j) => (j.certificates ?? []) as MyCertificate[]);
-  if (res.state === 'loading') return <p className="muted">Loading your profile...</p>;
+  if (res.state === 'loading') return <div role="status" aria-label="Loading your profile"><Skeleton lines={5} /></div>;
   if (res.state === 'error') return <div className="card stack"><b>{res.error}</b><div><LinkButton href="#/login" size="sm">Account and sign in</LinkButton></div></div>;
   const { user: u, joined, manager, reports, signIn } = res.data;
   const role = roleOf(u);
@@ -570,7 +570,7 @@ export function ProfilePage() {
         </div>
         <div className="card stack">
           <b>Courses I started</b>
-          {courses.state === 'loading' && <span className="muted">Loading...</span>}
+          {courses.state === 'loading' && <div role="status" aria-label="Loading"><Skeleton lines={2} /></div>}
           {courses.state === 'ok' && mine.length === 0 && <span className="muted">None yet.</span>}
           {mine.map((c) => {
             const pct = c.builtin ? overall(p).pct : coursePct(c, p.courses[c.id]);
