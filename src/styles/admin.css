@@ -153,6 +153,8 @@
 .matrix.ins-table .ins-who small { font-size: .78rem; }
 .matrix.ins-table th { white-space: nowrap; }
 .matrix.ins-table td.mcell .progress { width: 64px; }
+/* The leaderboard keeps the person in the first column (sticky, truncating) and puts the rank in front of the avatar. */
+.ins-who .lb-rank { flex: none; width: 32px; display: flex; justify-content: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bc-x span.mon { font-size: .6875rem; letter-spacing: -.01em; }
 
 /* ---------- Due dates and Activity ---------- */

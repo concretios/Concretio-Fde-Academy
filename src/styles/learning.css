@@ -192,12 +192,15 @@
 /* ---------- Certificates admin ---------- */
 .lf-certbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
 .lf-certbar .catq { flex: 0 1 280px; max-width: 280px; }
-.lf-cert { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin: 0; }
 .lf-cert-main { flex: 1 1 280px; display: grid; gap: var(--space-1); min-width: 0; }
 .lf-cert-main .t-meta { overflow-wrap: anywhere; }
 .lf-cert-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .lf-cert-title b { overflow-wrap: anywhere; }
 .lf-cert-acts { display: flex; gap: var(--space-2); flex: none; }
+.lf-person { display: grid; gap: var(--space-3); margin: 0; }
+.lf-person-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.lf-person-certs { list-style: none; margin: 0; padding: 0; display: grid; }
+.lf-person-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--border); }
 
 /* ---------- Mermaid: edge labels keep AA contrast on the dark surface ---------- */
 :root[data-theme='dark'] .diagram .edgeLabel, :root[data-theme='dark'] .diagram .edgeLabel p, :root[data-theme='dark'] .diagram .edgeLabel span { background-color: var(--surface3) !important; color: var(--text) !important; }

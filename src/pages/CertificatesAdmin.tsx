@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { resolveTweaks, type CertSettings, type TemplateDef, type TemplateId, type TemplateShape } from '../../shared/certTemplates';
 import { useApi } from '../lib/api';
+import { groupByPerson } from '../lib/certGroups';
 import { href } from '../lib/router';
 import { oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
 import { CertificateArt } from '../components/certificate/CertificateArt';
@@ -15,7 +16,7 @@ import type { MyCertificate } from './Certificates';
 import { CertTemplateEditor } from './CertTemplateEditor';
 import '../styles/cert-templates.css';
 
-interface AdminCertificate extends MyCertificate { email: string | null; revokedBy: string | null }
+interface AdminCertificate extends MyCertificate { userId: string; email: string | null; revokedBy: string | null }
 interface CourseRef { id: string; title: string }
 interface Payload { settings: CertSettings; templates: TemplateDef[]; usage: Record<TemplateId, CourseRef[]> }
 
@@ -47,7 +48,7 @@ export function CertificatesAdminPage() {
   );
 }
 
-/* ---------------- Issued: every certificate, with revoke ---------------- */
+/* ---------------- Issued: one card per person, with revoke on each certificate ---------------- */
 function IssuedTab() {
   const res = useApi('/api/admin/certificates', (j) => (j.certificates ?? []) as AdminCertificate[]);
   const [q, setQ] = useQueryText();
@@ -56,7 +57,9 @@ function IssuedTab() {
   if (res.state === 'loading') return <div role="status" aria-label="Loading certificates"><Skeleton lines={4} /></div>;
   if (res.state === 'error') return <div className="card notice">{res.error === 'not-found' ? 'Not found.' : res.error}</div>;
   const n = q.trim().toLowerCase();
-  const list = res.data.filter((c) => !n || `${c.name} ${c.email ?? ''} ${c.course} ${c.id}`.toLowerCase().includes(n));
+  // A match on one certificate keeps the person's whole card.
+  const people = groupByPerson(res.data);
+  const list = people.filter((g) => !n || `${g.name} ${g.email ?? ''} ${g.certs.map((c) => `${c.course} ${c.id}`).join(' ')}`.toLowerCase().includes(n));
   const revoked = res.data.filter((c) => c.status === 'revoked').length;
   const flip = async (c: AdminCertificate) => {
     const revoke = c.status === 'valid';
@@ -76,27 +79,39 @@ function IssuedTab() {
     <>
       <div className="lf-certbar">
         <input className="input catq" type="search" placeholder="Search name, email, course or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search certificates" />
-        <span className="t-meta lf-num">{res.data.length} issued{revoked ? `, ${revoked} revoked` : ''}</span>
+        <span className="t-meta lf-num">{plural(people.length, 'person', 'people')}, {res.data.length} issued{revoked ? `, ${revoked} revoked` : ''}</span>
       </div>
       {err && <div className="card notice" role="alert">{err}</div>}
       {res.data.length === 0 && <EmptyState title="No certificates yet. A learner gets one when they finish every lesson of a course and pass its quiz." />}
       {res.data.length > 0 && list.length === 0 && <EmptyState title={`No certificate matches "${q}".`} />}
       <PagedList
-        label="Certificates"
+        label="People with certificates"
         items={list}
         pageSize={12}
-        getKey={(c) => c.id}
-        render={(c) => (
-          <div className="card lf-cert">
-            <div className="lf-cert-main">
-              <div className="lf-cert-title"><b className="t-card" title={c.name}>{c.name}</b><Badge tone={c.status === 'valid' ? 'ok' : 'warn'}>{c.status === 'valid' ? 'Valid' : 'Revoked'}</Badge></div>
-              <span className="t-meta">{c.course}. Issued {longDate(c.issuedAt)}{c.revokedAt ? `, revoked ${longDate(c.revokedAt)}${c.revokedBy ? ` by ${c.revokedBy}` : ''}` : ''}.</span>
-              <span className="t-meta">{c.email} <span className="certcode">{c.id}</span></span>
+        getKey={(g) => g.userId}
+        render={(g) => (
+          <div className="card lf-person">
+            <div className="lf-person-head">
+              <div className="lf-cert-main">
+                <b className="t-card" title={g.name}>{g.name}</b>
+                {g.email && <span className="t-meta">{g.email}</span>}
+              </div>
+              <Badge tone={g.revoked ? 'warn' : 'accent'}>{plural(g.certs.length, 'certificate')}{g.revoked ? `, ${g.revoked} revoked` : ''}</Badge>
             </div>
-            <div className="lf-cert-acts">
-              <a className="btn sm" href={href('verify', c.id)} target="_blank" rel="noopener noreferrer">Verify page</a>
-              <Button size="sm" disabled={busy === c.id} onClick={() => void flip(c)}>{c.status === 'valid' ? 'Revoke' : 'Reinstate'}</Button>
-            </div>
+            <ul className="lf-person-certs" aria-label={`Certificates of ${g.name}`}>
+              {g.certs.map((c) => (
+                <li key={c.id} className="lf-person-row">
+                  <div className="lf-cert-main">
+                    <div className="lf-cert-title"><b>{c.course}</b><Badge tone={c.status === 'valid' ? 'ok' : 'warn'}>{c.status === 'valid' ? 'Valid' : 'Revoked'}</Badge></div>
+                    <span className="t-meta">Issued {longDate(c.issuedAt)}{c.revokedAt ? `, revoked ${longDate(c.revokedAt)}${c.revokedBy ? ` by ${c.revokedBy}` : ''}` : ''}. <span className="certcode">{c.id}</span></span>
+                  </div>
+                  <div className="lf-cert-acts">
+                    <a className="btn sm" href={href('verify', c.id)} target="_blank" rel="noopener noreferrer" aria-label={`Verify page of ${c.course} certificate of ${g.name}`}>Verify page</a>
+                    <Button size="sm" disabled={busy === c.id} aria-label={`${c.status === 'valid' ? 'Revoke' : 'Reinstate'} ${c.course} certificate of ${g.name}`} onClick={() => void flip(c)}>{c.status === 'valid' ? 'Revoke' : 'Reinstate'}</Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       />
