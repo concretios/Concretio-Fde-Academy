@@ -67,12 +67,12 @@ export function BarChart({ bars, fmt, avg, avgLabel, summary }: { bars: Bar[]; f
             <i style={{ bottom: '100%' }} /><i style={{ bottom: '50%' }} /><i style={{ bottom: '0%' }} />
             {avg !== undefined && avg > 0 && <span className="bc-avg" style={{ bottom: pct(avg) }} />}
           </div>
-          <ul className="bc-bars" aria-label="Days">
+          <ul className="bc-bars" aria-label="Days" style={{ ['--n' as string]: bars.length }}>
             {bars.map((b, i) => (
               <li key={b.key} className={`bc-bar${b.today ? ' today' : ''}${b.value ? '' : ' zero'}`}>
                 <Tooltip.Root>
                   <Tooltip.Trigger asChild>
-                    <span className="bc-hit" tabIndex={0} aria-label={b.tip}>
+                    <span className="bc-hit" role="img" tabIndex={0} aria-label={b.tip}>
                       <i style={{ height: b.value ? pct(b.value) : undefined, ['--i' as string]: i }} />
                     </span>
                   </Tooltip.Trigger>
@@ -84,7 +84,7 @@ export function BarChart({ bars, fmt, avg, avgLabel, summary }: { bars: Bar[]; f
         </div>
         <div className="bc-g" aria-hidden="true">{avg !== undefined && avg > 0 && <small style={{ bottom: pct(avg) }}>{avgLabel}</small>}</div>
       </div>
-      <div className="bc-x" aria-hidden="true">
+      <div className="bc-x" aria-hidden="true" style={{ ['--n' as string]: bars.length }}>
         {bars.map((b) => <span key={b.key} className={`${b.today ? 'today' : ''}${b.weekend ? ' weekend' : ''}${/\D/.test(b.bottom) ? ' mon' : ''}`}><small>{b.top}</small>{b.bottom}</span>)}
       </div>
     </div>

@@ -194,11 +194,11 @@ export function UsersPage() {
                       <td data-label="Actions" className="end">
                         {!locked && (
                           <span className="mbracts">
-                            {p.lockedUntil && !p.disabled && <IconButton icon="unlock" label="Unlock" onClick={() => void askUnlock(p)} />}
-                            {p.role !== 'admin' && !p.disabled && <IconButton icon="send" label="Send reset link" onClick={() => void askReset(p)} />}
+                            {p.lockedUntil && !p.disabled && <IconButton icon="unlock" label={`Unlock ${p.name}`} onClick={() => void askUnlock(p)} />}
+                            {p.role !== 'admin' && !p.disabled && <IconButton icon="send" label={`Send reset link to ${p.name}`} onClick={() => void askReset(p)} />}
                             {p.disabled
-                              ? <IconButton icon="userCheck" label="Enable" onClick={() => void setStatus(p, false)} />
-                              : <IconButton icon="userX" label="Disable" tone="danger" onClick={() => void setStatus(p, true)} />}
+                              ? <IconButton icon="userCheck" label={`Enable ${p.name}`} onClick={() => void setStatus(p, false)} />
+                              : <IconButton icon="userX" label={`Disable ${p.name}`} tone="danger" onClick={() => void setStatus(p, true)} />}
                           </span>
                         )}
                       </td>

@@ -57,13 +57,14 @@
 }
 
 /* ---------- Members and roles ----------
-   Member is as wide as its content (capped at 320 px, name and email truncate with a title); Role follows right
-   after it with no gap. The spare width goes to the right-aligned Last active column, where it reads as table rhythm.
+   Member takes the spare width (name and email truncate with a title, capped at 460 px); Role, Status, Last active,
+   Joined and Actions are content-sized and sit together at the right.
    Actions is a fixed, always-visible icon column at the row end. */
 .admtable.mbrtable:not(.roletable) :is(th, td) { width: 1%; white-space: nowrap; }
-.admtable.mbrtable:not(.roletable):not(.teamtable) :is(th, td):nth-child(4) { width: auto; }
+.admtable.mbrtable:not(.roletable):not(.teamtable) :is(th, td):first-child { width: auto; }
+.admtable.mbrtable:not(.roletable):not(.teamtable) td:first-child { max-width: none; }
 .admtable.mbrtable.teamtable :is(th, td):nth-child(3) { width: auto; }
-.admtable.mbrtable:not(.roletable) .mbrwho { max-width: 300px; }
+.admtable.mbrtable:not(.roletable) .mbrwho { max-width: 460px; }
 .admtable.mbrtable .mbrrole { width: 130px; min-width: 0; max-width: 130px; }
 .admtable.mbrtable.teamtable .mbrrole { width: 200px; max-width: 200px; }
 .admtable.mbrtable :is(th, td).mbr-act, .admtable.mbrtable td[data-label='Actions'] { width: 120px; min-width: 120px; }
@@ -74,8 +75,11 @@
   .admtable.mbrtable th.mbr-act { z-index: 2; }
 }
 @media (max-width: 1099px) {
-  .admtable.mbrtable:not(.roletable) .mbrwho { max-width: 200px; }
-  .admtable.mbrtable:not(.roletable) :is(th, td) { padding-inline: var(--space-3); }
+  .admtable.mbrtable:not(.roletable) .mbrwho { max-width: 150px; }
+  .admtable.mbrtable:not(.roletable) :is(th, td) { padding-inline: var(--space-2); }
+  .admtable.mbrtable:not(.roletable) th:first-child { min-width: 160px; }
+  .admtable.mbrtable:not(.teamtable) .mbrrole { width: 112px; max-width: 112px; min-width: 0; }
+  .admtable.mbrtable:not(.roletable) :is(th, td).mbr-act, .admtable.mbrtable:not(.roletable) td[data-label='Actions'] { width: 88px; min-width: 88px; }
 }
 
 /* ---------- Insights ---------- */
@@ -116,7 +120,7 @@
 .bc-hit > i { display: block; width: min(100%, 28px); min-height: 3px; border-radius: 6px 6px 0 0; background: color-mix(in srgb, var(--accent) 35%, var(--surface3)); transform-origin: bottom; animation: ins-grow var(--slow) var(--ease) both; animation-delay: calc(var(--i, 0) * 25ms); }
 .bc-bar.today .bc-hit > i { background: var(--accent); }
 .bc-bar.zero .bc-hit > i { width: 12px; height: 2px; min-height: 2px; border-radius: 2px; background: var(--border-strong); }
-.bc-x { display: grid; grid-template-columns: var(--bc-y) repeat(14, minmax(0, 1fr)) var(--bc-g); gap: 0 var(--bc-gap, 6px); }
+.bc-x { display: grid; grid-template-columns: var(--bc-y) repeat(var(--n, 14), minmax(0, 1fr)) var(--bc-g); gap: 0 var(--bc-gap, 6px); }
 .bc-x::before { content: ''; }
 .bc-x span { display: grid; justify-items: center; font-size: .75rem; line-height: 1.3; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bc-x span small { font-size: .6875rem; color: var(--muted); }
