@@ -7,6 +7,7 @@ import { FDE_COURSE, kindOf, type Course, type CourseLesson, type CourseQuestion
 import type { CourseProgress, CourseQuizResult } from '../../shared/progress';
 import { useApi } from '../lib/api';
 import { roleOf, signOut, useAuth, type AuthUser } from '../lib/auth';
+import { ask } from '../ui/confirm';
 import { courseContents, coursePct, fdeLastAt, shortTitle, type CourseCard } from '../lib/people';
 import { href } from '../lib/router';
 import { nextAction, overall } from '../lib/stats';
@@ -115,7 +116,7 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
     return cp ? Math.max(0, cp.quiz?.at ?? 0, ...Object.values(cp.lessons)) : 0;
   };
   const n = q.trim().toLowerCase();
-  const shown = list.filter((c) => !n || (c.title + ' ' + c.summary).toLowerCase().includes(n));
+  const shown = list.filter((c) => !n || c.title.toLowerCase().includes(n));
   const inProgress = shown.filter((c) => { const v = mine(c); return (v > 0 || lastAt(c) > 0) && v < 100; }).sort((a, b) => lastAt(b) - lastAt(a));
   const done = shown.filter((c) => mine(c) === 100);
   // Rail numbers describe all courses, not the search result.
@@ -629,7 +630,7 @@ export function ProfilePage() {
             <dt>Member since</dt><dd>{joined ? new Date(joined).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Unknown'}</dd>
             <dt>Signs in with</dt><dd>{signIn === 'google' ? 'Google' : 'Email and password'}</dd>
           </dl>
-          <div className="row"><Button size="sm" onClick={() => { void signOut().then(() => { window.location.hash = '/'; }); }}>Sign out</Button><LinkButton href="#/setup" size="sm">My plan and answers</LinkButton></div>
+          <div className="row"><Button size="sm" onClick={async () => { if (!(await ask({ title: 'Sign out?', body: 'You will need to sign in again to continue your courses. Your progress is saved.', confirmLabel: 'Sign out', tone: 'primary', cancelFirst: true }))) return; await signOut(); window.location.hash = '/'; }}>Sign out</Button><LinkButton href="#/setup" size="sm">My plan and answers</LinkButton></div>
           <p className="muted small">Only an admin can change your role or manager.</p>
         </div>
         <div className="card stack">

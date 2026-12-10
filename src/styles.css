@@ -376,10 +376,6 @@ textarea { min-height: 70px; resize: vertical; }
 .modal { overscroll-behavior: contain; }
 .modal.mk-drawer { z-index: calc(var(--z-modal) + 10); max-height: 100dvh; }
 .modal.mk-dialog { z-index: calc(var(--z-modal) + 20); }
-.confirm { position: fixed; top: min(18dvh, 140px); left: 0; right: 0; margin-inline: auto; width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - min(18dvh, 140px) - 12px); overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: var(--space-5); padding-bottom: max(var(--space-5), env(safe-area-inset-bottom)); display: grid; gap: var(--space-3); }
-.confirm h2 { margin: 0; font-size: 1.1rem; }
-.confirm .cbody { color: var(--muted); font-size: .92rem; overflow-wrap: anywhere; }
-.confirm .cfoot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
 .drawer { position: fixed; right: 0; top: 0; bottom: 0; width: min(440px, 100vw); background: var(--surface); border-left: 1px solid var(--border); padding: var(--space-5); padding-bottom: max(var(--space-5), env(safe-area-inset-bottom)); overflow-y: auto; box-shadow: var(--shadow-lg); }
 .drawer .sec { margin-top: 14px; }
 .drawer .sec .lbl { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--accent-ink); font-weight: 700; }
@@ -822,14 +818,15 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 /* Profile menu at the foot of the sidebar */
 .profbtn { width: 100%; background: none; font: inherit; text-align: left; cursor: pointer; }
 .profchev { margin-left: auto; color: var(--side-muted); font-size: .8rem; }
-.profmenu { position: fixed; z-index: var(--z-popover); width: min(260px, calc(100vw - 16px)); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 6px; display: grid; gap: 2px; }
-.profhead { padding: 10px 10px 12px; border-bottom: 1px solid var(--border); margin-bottom: 4px; display: grid; gap: 2px; }
+.profmenu { position: fixed; z-index: var(--z-popover); width: min(236px, calc(100vw - 16px)); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 4px; display: grid; gap: 0; }
+.profhead { padding: 6px 10px 8px; border-bottom: 1px solid var(--border); margin-bottom: 4px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 0; }
+.profhead small { grid-column: 1 / -1; font-size: .8rem; }
 .profhead b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profhead small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.profrole { justify-self: start; margin-top: 6px; font-size: .75rem; font-weight: 600; padding: 1px 9px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-ink); }
-.profmenu a, .profmenu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: calc(var(--radius) - 7px); background: none; color: var(--text); font: inherit; font-size: .9rem; text-decoration: none; text-align: left; cursor: pointer; min-height: 40px; }
+.profrole { grid-row: 1; grid-column: 2; font-size: .7rem; font-weight: 600; padding: 0 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-ink); }
+.profmenu a, .profmenu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border: 0; border-radius: calc(var(--radius) - 7px); background: none; color: var(--text); font: inherit; font-size: .875rem; text-decoration: none; text-align: left; cursor: pointer; min-height: 34px; }
 .profmenu a:hover, .profmenu button:hover, .profmenu a:focus-visible, .profmenu button:focus-visible { background: var(--surface2); outline: none; }
-.profmenu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.profmenu hr { border: 0; border-top: 1px solid var(--border); margin: 3px 0; }
 .profmenu .profout { color: var(--bad); }
 .profswitch { margin-left: auto; flex: none; width: 34px; height: 20px; border-radius: 99px; background: var(--faint); position: relative; transition: background .15s; }
 .profswitch i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
@@ -1323,7 +1320,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .navtoggle { display: flex; align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--side-muted); font: inherit; font-size: .75rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; text-align: left; }
 .navtoggle:hover { background: var(--side-hover); color: var(--side-strong); }
 /* The group that holds the page you are on is marked too, so the parent shows where the highlighted link lives. */
-.navgroup.has-active > .navtoggle { background: var(--side-active-bg); color: var(--side-strong); }
+.navgroup.has-active > .navtoggle { margin-bottom: var(--space-1); background: var(--side-active-bg); color: var(--side-strong); } /* a gap, so the heading and the active link below it never merge into one shape */
 .navgroup.has-active > .navtoggle .navtoggle-name::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--side-accent); vertical-align: middle; }
 .navgroup.has-active > .navtoggle .navcount { background: color-mix(in srgb, var(--side-accent) 28%, transparent); color: var(--side-strong); }
 .navtoggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -1541,7 +1538,6 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .rowact:disabled { color: var(--disabled); background: transparent; cursor: not-allowed; }
 @media (pointer: coarse) { .rowact { width: 44px; height: 44px; } }
 .ui-tip { z-index: var(--z-popover); max-width: 240px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--text); color: var(--surface); font-size: .8125rem; font-weight: 500; line-height: 1.4; box-shadow: var(--shadow-lg); pointer-events: none; }
-.confirm .bld-field > span { display: block; } /* "Type <name> to confirm" reads as one sentence, not three spread cells */
 
 /* ---------- Home hero band: the single focal point of admin, manager and learner Home ----------
    Home is the page whose sidebar Home link is current (no page markup needed). Navy gradient, white title,
@@ -1720,7 +1716,7 @@ a.tcard:hover, button.tcard:hover { border-color: var(--border-strong); backgrou
    tabular numerals on every number that updates or lines up. Not on lesson prose (.rich, .lf-lbody), code or pre.
    ===================================================================================================== */
 h1, h2, h3, h4, .t-page, .t-section, .t-card, .tcard-title, .cc-title, .bld-card-title, .lc-tiertitle, .cb-name b { text-wrap: balance; }
-.tcard-desc, .cc-sum, .bld-card-sum, .page-head p, .empty-state p, .panel-empty, .notifempty, .admempty, .field-error, .confirm .cbody, .kpi-sub, .catnote, .insight, .callout,
+.tcard-desc, .cc-sum, .bld-card-sum, .page-head p, .empty-state p, .panel-empty, .notifempty, .admempty, .field-error, .cfm-body, .kpi-sub, .catnote, .insight, .callout,
 .rich-media figcaption, .lf-caption, .lf-sfnote, .lc-callout p, .ins-note, .obtext small, .levelbtn small { text-wrap: pretty; }
 .rich h3.rich-h, .rich h4.rich-h { text-wrap: balance; } /* a lesson sub-heading is short; the paragraphs under it are not touched */
 .cc-prog span, .tcard-prog, .jpct, .tlpct, .treepct, .ring > div, .navcount, .notifdot, .mbrcount, .cb-name small, .lf-summary b, .wallbar, .stat b, .obstats b, .ll-s, .ll-n, .jdot, .mod .num, .treestat b, .admdgrid b { font-variant-numeric: tabular-nums; }

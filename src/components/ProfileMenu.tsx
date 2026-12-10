@@ -4,6 +4,7 @@ import { useSearchOpen } from './SearchPalette';
 import { roleOf, signOut, useAuth } from '../lib/auth';
 import { useFocusTrap, useScrollLock } from '../lib/dialog';
 import { actions, useProgress } from '../lib/store';
+import { ask } from '../ui/confirm';
 import { Icon } from '../ui/icons';
 
 const ROLE_LABEL = { admin: 'Admin', manager: 'Manager', learner: 'Learner' } as const;
@@ -59,6 +60,7 @@ export function ProfileMenu({ onHelp }: { onHelp: () => void }) {
     setOpen((o) => !o);
   };
   const out = async (next: string) => { setOpen(false); await signOut(); window.location.hash = next; };
+  const leave = async () => { setOpen(false); if (!(await ask({ title: 'Sign out?', body: 'You will need to sign in again to continue your courses. Your progress is saved.', confirmLabel: 'Sign out', tone: 'primary', cancelFirst: true }))) return; await out('/'); };
 
   return (
     <>
@@ -83,7 +85,7 @@ export function ProfileMenu({ onHelp }: { onHelp: () => void }) {
           </button>
           <hr />
           <button type="button" role="menuitem" onClick={() => void out('/login')}><Icon name="users" size={16} />Switch account</button>
-          <button type="button" role="menuitem" className="profout" onClick={() => void out('/')}><Icon name="login" size={16} />Sign out</button>
+          <button type="button" role="menuitem" className="profout" onClick={() => void leave()}><Icon name="login" size={16} />Sign out</button>
         </div>,
         document.body,
       )}
