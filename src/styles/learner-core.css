@@ -182,3 +182,65 @@ a.lc-jstep:hover { background: var(--hover); border-color: var(--border-strong);
 .lc-loginwrap { max-width: 440px; display: grid; gap: var(--space-3); }
 .lc-note { margin: 10px 0 0; }
 .lc-onbact { margin-top: 6px; }
+
+/* ---------- Course page (#/courses/<slug>): progress summary plus a lesson list in one card ---------- */
+.lc-notices { display: grid; gap: var(--space-3); }
+.lc-notices .notice { padding: 12px 16px; font-size: var(--fs-body); }
+
+/* One column below 1200 px (summary first); from 1200 px the lessons take the main column and the summary is a sticky right rail. */
+.lc-course { display: grid; gap: var(--space-4); align-items: start; min-width: 0; }
+@media (min-width: 1200px) {
+  .lc-course { grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-5); }
+  .lc-course > .lc-lessons { grid-column: 1; grid-row: 1; }
+  .lc-course > .lc-sum { grid-column: 2; grid-row: 1; position: sticky; top: var(--space-5); }
+}
+
+.lc-course:has(> .lc-lessons:empty) { grid-template-columns: minmax(0, 1fr); } /* an empty course: the summary alone, full width */
+.lc-course:has(> .lc-lessons:empty) > .lc-sum { grid-column: 1; position: static; }
+.lc-sum { display: grid; gap: var(--space-4); padding: 20px; }
+.lc-sum-main { display: grid; gap: var(--space-2); min-width: 0; }
+.lc-sum-head { display: flex; align-items: baseline; gap: var(--space-2); }
+.lc-sum-pct { font-family: var(--head); font-size: var(--fs-number); line-height: 1.15; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.lc-sum-lbl { font-size: var(--fs-body); font-weight: 500; color: var(--muted); }
+.lc-sum-act { display: grid; justify-items: stretch; align-content: center; min-width: 0; }
+.lc-sum-act .badge { justify-self: start; }
+.lc-sum-act .btn { justify-content: center; }
+@media (min-width: 700px) and (max-width: 1199px) {
+  .lc-sum { grid-template-columns: minmax(0, 1fr) minmax(0, 360px); align-items: center; gap: var(--space-6); }
+}
+
+.lc-lessons { list-style: none; margin: 0; padding: 0; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.lc-lessons:empty { display: none; }
+.lc-ll + .lc-ll { border-top: 1px solid var(--border); }
+.lc-ll > a { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 16px; align-items: center; column-gap: var(--space-3); min-height: 56px; padding: 10px 16px; color: var(--text); text-decoration: none; transition: background var(--fast); }
+.lc-ll > a:hover { background: var(--hover); }
+.lc-ll > a:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.lc-ll-n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--surface3); color: var(--text-2); font-size: var(--fs-meta); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lc-ll.ll-quiz .lc-ll-n, .lc-ll.ll-assignment .lc-ll-n, .lc-final .lc-ll-n { background: var(--accent-soft); color: var(--accent-ink); }
+.lc-ll.done .lc-ll-n { background: var(--ok-soft); color: var(--ok); }
+.lc-ll-t { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-body); font-weight: 500; line-height: 1.4; }
+.lc-ll-s { display: flex; justify-content: flex-end; min-width: 0; text-align: right; }
+.lc-ll-s .t-meta { white-space: nowrap; }
+.lc-ll-go { display: grid; place-items: center; color: var(--muted); }
+.lc-ll-go svg { transition: transform var(--fast); }
+.lc-ll > a:hover .lc-ll-go svg { transform: translateX(3px); }
+.lc-ll > a:hover .lc-ll-go { color: var(--accent-ink); }
+@media (prefers-reduced-motion: reduce) { .lc-ll > a:hover .lc-ll-go svg { transform: none; } }
+
+/* The next unfinished step: a solid blue bar on the left edge, a filled number chip and a bolder title. */
+.lc-ll.now > a { box-shadow: inset 3px 0 0 var(--accent); background: var(--selected); }
+.lc-ll.now > a:hover { background: var(--selected); }
+.lc-ll.now .lc-ll-n { background: var(--accent); color: var(--accent-text); }
+.lc-ll.now .lc-ll-t { font-weight: 600; }
+.lc-ll.now .lc-ll-go { color: var(--accent-ink); }
+
+/* The final quiz closes the list on a slightly deeper band, so it reads as the last step. */
+.lc-final:not(.now) > a { background: var(--surface2); }
+.lc-final:not(.now) > a:hover { background: var(--surface3); }
+
+@media (max-width: 640px) {
+  .lc-ll > a { grid-template-columns: 28px minmax(0, 1fr) 16px; row-gap: 4px; }
+  .lc-ll-s { grid-column: 2; grid-row: 2; justify-content: flex-start; text-align: left; }
+  .lc-ll-s:empty { display: none; }
+  .lc-ll-go { grid-column: 3; grid-row: 1; }
+}

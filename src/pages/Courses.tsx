@@ -282,49 +282,64 @@ function CourseHome({ c }: { c: Course }) {
   const pct = coursePct({ lessons: ids.length, questions: body.quiz.length }, cp, ids);
   const stepDone = (l: CourseLesson) => (kindOf(l) === 'quiz' ? !!cp?.quizzes?.[l.id]?.passed : !!cp?.lessons[l.id]);
   const next = body.lessons.find((l) => !stepDone(l));
-  const done = completion(c, cp);
+  const comp = completion(c, cp);
+  // With every lesson done, the final quiz is the next step (the same case as the "Take the quiz" action).
+  const quizNext = !next && body.quiz.length > 0 && !cp?.quiz?.passed && c.status === 'published';
   return (
-    <div className="stack">
+    <div className="stack page-gap">
       <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title} trail={courseTrail(c, false)}
         actions={admin && <LinkButton size="sm" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit course</LinkButton>}>{c.summary}</PageHead>
-      {c.status === 'archived' && <div className="card notice">This course is archived. You can still read it, but the quiz is closed.</div>}
-      {c.status === 'draft' && <div className="card notice">Draft: only admins can see this course.</div>}
-      <div className="card stack">
-        <div className="cc-prog big"><Progress value={pct} tone={pct === 100 ? 'ok' : undefined} /><span>{pct}% complete</span></div>
-        <div className="row">
-          {next ? <LinkButton variant="primary" href={href('courses', c.slug, 'lesson', next.id)}>{cp && Object.keys(cp.lessons).length ? 'Continue' : 'Start'}: {next.title}</LinkButton>
-            : body.quiz.length && !cp?.quiz?.passed && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'quiz')}>Take the quiz</LinkButton>
-            : done.complete && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'certificate')}><Icon name="award" size={16} />Get your certificate</LinkButton>
-            : <Badge tone="ok">All lessons done</Badge>}
+      {(c.status === 'archived' || c.status === 'draft') && (
+        <div className="lc-notices">
+          {c.status === 'archived' && <div className="card notice">This course is archived. You can still read it, but the quiz is closed.</div>}
+          {c.status === 'draft' && <div className="card notice">Draft: only admins can see this course.</div>}
         </div>
-      </div>
-      <ol className="lessonlist">
-        {body.lessons.map((l, i) => {
-          const done = stepDone(l);
-          const k = kindOf(l);
-          const qr = k === 'quiz' ? cp?.quizzes?.[l.id] : undefined;
-          const note = k === 'quiz' ? (qr ? `Best ${qr.best} of ${qr.total}${qr.passed ? ', passed' : ''}` : `Quiz, ${l.questions?.length ?? 0} question${l.questions?.length === 1 ? '' : 's'}`)
-            : k === 'assignment' ? (done ? 'Handed in' : 'Assignment') : done ? 'Done' : '';
-          return (
-            <li key={l.id} className={k !== 'lesson' ? `ll-${k}` : undefined}>
-              <a href={href('courses', c.slug, 'lesson', l.id)} className={done ? 'done' : ''}>
-                <span className="ll-n" aria-hidden="true">{done ? <Icon name="check" size={16} /> : k === 'quiz' ? <Icon name="help" size={16} /> : k === 'assignment' ? <Icon name="pencil" size={15} /> : i + 1}</span>
-                <span className="ll-t">{l.title}</span>
-                <span className="muted ll-s">{note}</span>
+      )}
+      <div className="lc-course">
+        <section className="card lc-sum" aria-label="Your progress">
+          <div className="lc-sum-main">
+            <div className="lc-sum-head"><b className="lc-sum-pct">{pct}%</b> <span className="lc-sum-lbl">complete</span></div>
+            <Progress value={pct} tone={pct === 100 ? 'ok' : undefined} />
+            {comp.lessonsTotal > 0 && <span className="t-meta">{comp.lessonsDone} of {comp.lessonsTotal} lessons done</span>}
+          </div>
+          <div className="lc-sum-act">
+            {next ? <LinkButton variant="primary" href={href('courses', c.slug, 'lesson', next.id)}>{cp && Object.keys(cp.lessons).length ? 'Continue' : 'Start'}: {next.title}</LinkButton>
+              : body.quiz.length && !cp?.quiz?.passed && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'quiz')}>Take the quiz</LinkButton>
+              : comp.complete && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'certificate')}><Icon name="award" size={16} />Get your certificate</LinkButton>
+              : <Badge tone="ok">All lessons done</Badge>}
+          </div>
+        </section>
+        <ol className="lc-lessons">
+          {body.lessons.map((l, i) => {
+            const done = stepDone(l);
+            const k = kindOf(l);
+            const qr = k === 'quiz' ? cp?.quizzes?.[l.id] : undefined;
+            const note = k === 'quiz' ? (qr ? `Best ${qr.best} of ${qr.total}${qr.passed ? ', passed' : ''}` : `Quiz, ${l.questions?.length ?? 0} question${l.questions?.length === 1 ? '' : 's'}`)
+              : k === 'assignment' ? (done ? 'Handed in' : 'Assignment') : done ? 'Done' : '';
+            const now = next?.id === l.id;
+            return (
+              <li key={l.id} className={`lc-ll${k !== 'lesson' ? ` ll-${k}` : ''}${done ? ' done' : ''}${now ? ' now' : ''}`}>
+                <a href={href('courses', c.slug, 'lesson', l.id)} aria-current={now ? 'step' : undefined}>
+                  <span className="lc-ll-n" aria-hidden="true">{done ? <Icon name="check" size={16} /> : k === 'quiz' ? <Icon name="help" size={16} /> : k === 'assignment' ? <Icon name="pencil" size={15} /> : i + 1}</span>
+                  <span className="lc-ll-t">{l.title}</span>
+                  <span className="lc-ll-s">{note && (done ? <Badge tone="ok">{note}</Badge> : <span className="t-meta">{note}</span>)}</span>
+                  <span className="lc-ll-go" aria-hidden="true"><Icon name="arrow" size={16} /></span>
+                </a>
+              </li>
+            );
+          })}
+          {body.quiz.length > 0 && (
+            <li className={`lc-ll lc-final${cp?.quiz?.passed ? ' done' : ''}${quizNext ? ' now' : ''}`}>
+              <a href={href('courses', c.slug, 'quiz')} aria-current={quizNext ? 'step' : undefined}>
+                <span className="lc-ll-n" aria-hidden="true">{cp?.quiz?.passed ? <Icon name="check" size={16} /> : <Icon name="help" size={16} />}</span>
+                <span className="lc-ll-t">Quiz: {body.quiz.length} question{body.quiz.length === 1 ? '' : 's'}, pass mark {body.passMark}%</span>
+                <span className="lc-ll-s">{cp?.quiz && (cp.quiz.passed ? <Badge tone="ok">{`Best ${cp.quiz.best} of ${cp.quiz.total}, passed`}</Badge> : <span className="t-meta">{`Best ${cp.quiz.best} of ${cp.quiz.total}`}</span>)}</span>
+                <span className="lc-ll-go" aria-hidden="true"><Icon name="arrow" size={16} /></span>
               </a>
             </li>
-          );
-        })}
-        {body.quiz.length > 0 && (
-          <li>
-            <a href={href('courses', c.slug, 'quiz')} className={cp?.quiz?.passed ? 'done' : ''}>
-              <span className="ll-n" aria-hidden="true">{cp?.quiz?.passed ? <Icon name="check" size={16} /> : <Icon name="help" size={16} />}</span>
-              <span className="ll-t">Quiz: {body.quiz.length} question{body.quiz.length === 1 ? '' : 's'}, pass mark {body.passMark}%</span>
-              <span className="muted ll-s">{cp?.quiz ? `Best ${cp.quiz.best} of ${cp.quiz.total}${cp.quiz.passed ? ', passed' : ''}` : ''}</span>
-            </a>
-          </li>
-        )}
-      </ol>
+          )}
+        </ol>
+      </div>
     </div>
   );
 }
