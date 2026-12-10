@@ -1,6 +1,6 @@
 ---
 name: FDE Academy
-description: Calm operate-surface learning app; navy sidebar on a cool background, yellow only for the next action.
+description: Calm operate-surface learning app; navy sidebar on a cool background, one blue accent for the next action, amber only for warnings.
 colors:
   bg: "#eaeff7"
   surface: "#ffffff"
@@ -11,9 +11,9 @@ colors:
   text-2: "#334155"
   muted: "#5a6578"
   link: "#1a5fc0"
-  accent: "#f5ba2f"
-  accent-soft: "#fdf3d6"
-  accent-ink: "#8a5a00"
+  accent: "#2563eb"
+  accent-soft: "#e8f0ff"
+  accent-ink: "#1d4fd8"
   navy: "#0f172a"
 typography:
   heading:
@@ -45,11 +45,11 @@ This is the rulebook every revamp task cites. It describes the target, not what 
 
 **Creative North Star: "The quiet workbench."**
 
-Surface mode is Operate: people open the app to finish a lesson, a quiz, a team review or an admin change. The tool disappears into the task, familiarity is a feature, brand lives in precise details, and motion explains state. A deep navy sidebar sits against a cool pale background; content lives on white surfaces with thin borders; yellow appears only where the person should act or where they are.
+Surface mode is Operate: people open the app to finish a lesson, a quiz, a team review or an admin change. The tool disappears into the task, familiarity is a feature, brand lives in precise details, and motion explains state. A deep navy sidebar sits against a cool pale background; content lives on white surfaces with thin borders; blue appears only where the person should act or where they are. Blue is the only accent; amber (`--warn`) is a warning status colour, never an accent.
 
 **Key Characteristics:**
 - Navy sidebar is the second neutral layer; cards are not tinted.
-- Yellow (`--accent`) on primary actions, the current selection and state markers only. Never as text on white, never as a blanket card tint.
+- Blue (`--accent`) on primary actions, the current selection and state markers only. Text uses `--accent-ink`; never a blanket card tint. Amber is for warnings only.
 - Main column plus an optional right rail, only when the page already has secondary content (progress, badge or certificate status, due dates, KPIs).
 - Layout friendly at every width: no horizontal page overflow from 360 px up.
 - Show only data the app already has.
@@ -64,21 +64,21 @@ Cool neutrals, one warm accent, status colours that always carry a soft backgrou
 - **Surface 2** `--surface2 #f4f6fb`: panel header band, table heads, hover rows, inset areas. **Surface 3** `--surface3 #e4e9f1`: progress track, count chips.
 - **Border** `--border #e1e6ef` (lighter: the shadow does the lifting), `--border-strong #c9d1de`.
 - **Text** `--text #0f172a`; **Text 2** `--text-2 #334155` (table header text, between muted and text); **Muted** `--muted #5a6578` (secondary text, labels, hints; passes on surface, surface2 and bg).
-- **Link** `--link #1a5fc0`, hover `--link-hover #144a96`: every text link. No underline at rest except inside running text (paragraphs, lesson text), where blue alone is under 3:1 against body text (WCAG 1.4.1); underline on hover. Panel links ("Full log", "Course builder") are `--link` 600 text with a trailing arrow. `--accent-ink` is no longer a link colour; it stays for the pill, accent badges and eyebrows.
+- **Link** `--link` = `--accent-ink #1d4fd8`, hover `--link-hover #1e3a8a`: every text link. No underline at rest except inside running text (paragraphs, lesson text), where blue alone is under 3:1 against body text (WCAG 1.4.1); underline on hover. Panel links ("Full log", "Course builder") are `--link` 600 text with a trailing arrow. `--accent-ink` is no longer a link colour; it stays for the pill, accent badges and eyebrows.
 - **Supporting chip tones** (chip strength only, never a card fill): blue `--info`/`--info-soft`, green `--ok`/`--ok-soft`, amber `--warn`/`--warn-soft`, navy `--navy-ink`/`--navy-soft (#e3e8f2)`. Utility classes `.tone-blue|green|amber|navy` set `--tone-bg`/`--tone-fg` for any chip.
 - **Hero band** `--hero-from #0f172a` to `--hero-to #1a2d55`, `--hero-text #fff`, `--hero-muted #8b98ae`.
-- **Buttons**: primary yellow with navy text and a 1px darker bottom edge `--accent-edge #c98f10`; secondary white with a softened navy border `--btn-line #75829b`. Progress fill is a yellow to amber gradient (`--accent` to `--amber #f29d0f`), `--ok` when complete, 8 px tall on `--surface3`.
-- **Accent** `--accent #f5ba2f`: fill for primary buttons, current nav item marker, selected state, progress and state markers. Text on it is `--accent-text` (dark ink).
-- **Accent soft** `--accent-soft #fdf3d6`: selected row or chip background. **Accent ink** `--accent-ink #8a5a00`: the only way yellow family appears as text or link colour on white.
+- **Buttons**: primary blue `--accent #2563eb` with white text (`--accent-text`), hover `--accent-hover #1d4fd8`, a 1px darker bottom edge `--accent-edge #1e3a8a`; secondary white with a softened navy border `--btn-line #75829b`. On the navy hero band the primary action is white with navy text (`--hero-btn`), since blue on navy is under 3:1. Progress fill is a blue to teal gradient (`--accent` to `--accent-2 #0ea5a4`), `--ok` when complete, 8 px tall on `--surface3`.
+- **Accent** `--accent #2563eb`: fill for primary buttons, selected state, focus ring, progress and state markers. Text on it is `--accent-text` (white, 5.2:1).
+- **Accent soft** `--accent-soft #e8f0ff`: selected row, page pill or chip background. **Accent ink** `--accent-ink #1d4fd8`: accent text and links on white and on soft. **Teal** `--teal #0f766e` / `--teal-soft #dcf3f1`: third KPI chip tone (average progress).
 - **Navy** `#0f172a`: the sidebar and mobile drawer. Sidebar tokens `--side-bg`, `--side-text`, `--side-muted`, `--side-hover`, `--side-line`, `--side-active-bg`, `--side-active-text`; the white Concretio logo shows on navy without a filter.
 - **Status**: `--ok`, `--bad`, `--warn`, `--info`, each with a `-soft` background. Status text always sits on its own soft background or on white, and each pair is contrast checked.
 
 ### Dark theme
-Dark values (Task 4c): `--bg #0a0f18`, `--surface #151d2a`, `--surface2 #1b2434`, `--surface3 #273245`, `--border #253144`, `--text-2 #c3ccd9`, `--link #86b7f7`, `--navy-soft #22304a` / `--navy-ink #d5deeb`, hero `#13213d` to `#1b3360` with `--hero-muted #a9b5c8`, `--btn-line #62749a`, a light shadow (`0 1px 2px rgba(0,0,0,.4), 0 4px 12px rgba(0,0,0,.16)`): lift comes from lighter surface steps, not heavy shadow. Dark keeps its own values (deep blue-black canvas, raised surfaces, lighter accent ink, sidebar darker than the canvas). Same roles as light, same states, same AA rule. No light-only hard-coded colour may remain in any restyled component or page; use tokens. Exceptions that stay light by design: printed certificates and the code box.
+Dark values (Task 4c): `--bg #0a0f18`, `--surface #151d2a`, `--surface2 #1b2434`, `--surface3 #273245`, `--border #253144`, `--text-2 #c3ccd9`, `--accent #2563eb` (white text still passes), `--accent-soft rgba(59,130,246,.16)`, `--accent-ink` = `--link #8db4ff`, `--teal #5eead4` on `--teal-soft #12302e`, `--focus #6ea8ff`, `--navy-soft #22304a` / `--navy-ink #d5deeb`, hero `#13213d` to `#1b3360` with `--hero-muted #a9b5c8`, `--btn-line #62749a`, a light shadow (`0 1px 2px rgba(0,0,0,.4), 0 4px 12px rgba(0,0,0,.16)`): lift comes from lighter surface steps, not heavy shadow. Dark keeps its own values (deep blue-black canvas, raised surfaces, lighter accent ink, sidebar darker than the canvas). Same roles as light, same states, same AA rule. No light-only hard-coded colour may remain in any restyled component or page; use tokens. Exceptions that stay light by design: printed certificates and the code box.
 
 ### Named Rules
-**The Yellow Means Act Rule.** Yellow is for a primary action, the current selection or a state marker. If a screen has more than one yellow button in view, one of them is wrong.
-**The Never-On-White Rule.** Yellow as text colour on a white surface is forbidden; use `--accent-ink`.
+**The Blue Means Act Rule.** Blue is the only accent: a primary action, the current selection or a state marker. If a screen has more than one blue filled button in view, one of them is wrong.
+**The Amber Is Warning Rule.** Amber/yellow (`--warn`, warn badges, "needs attention" counts) is a status colour only, never an accent. The Concretio logo image is unchanged.
 **The Darker-Not-Lighter Rule.** To fix a failing pair, darken the text; keep the brand fill.
 
 ## Typography
@@ -135,10 +135,10 @@ Every page starts with `PageHead`, left aligned on the same edge as the content,
 Figure and ground: the canvas (`--bg #eaeff7`) is a visible step below the white surface, and every resting card, panel, KPI and table wrapper carries the layered soft `--shadow` with a light border, so content lifts off the page. Panel headers sit on a `--surface2` band with a 1 px divider. Strong shadow (`--shadow-lg`) is for overlays only. Hover and selection change colour, not elevation. Dark theme lifts with lighter surface steps and a faint shadow.
 
 ### Focal point
-Admin, manager and learner Home open on a navy hero band (navy gradient with a faint yellow glow top right, white Poppins title, `--hero-muted` subtitle, yellow pill, the bell inside the band) as the page's single focal point. It is pure CSS: it applies when the sidebar's Home link is `aria-current="page"`. Every other page keeps the light header.
+Admin, manager and learner Home open on a navy hero band (navy gradient with a faint blue glow top right, white Poppins title, `--hero-muted` subtitle, blue pill (white on `--accent`), white primary action, the bell inside the band) as the page's single focal point. It is pure CSS: it applies when the sidebar's Home link is `aria-current="page"`. Every other page keeps the light header.
 
 ### Active navigation
-The current sidebar item has a 12% yellow wash, a solid 3 px yellow bar on the left edge, a yellow icon and a white (`--side-strong`) label.
+The current sidebar item has a 14% blue wash, a solid 3 px `--side-accent #5b9dff` bar on the left edge, a blue icon and a white (`--side-strong`) label.
 
 ### Layering (z-index scale, CSS variables)
 `--z-sticky` < `--z-sidebar` < `--z-popover` < `--z-modal` < `--z-toast`. Nothing paints above a modal; every overlay uses one of these tokens, no raw z-index numbers in component CSS.
@@ -195,7 +195,7 @@ Every interactive component ships all seven states, driven by tokens: default, h
 | Error | `--bad` border and `--bad-soft` message with text, not colour alone; linked to the field with `aria-describedby`. |
 
 ### Buttons
-Primary (yellow fill, navy text, 1 px darker bottom edge), secondary (white, softened navy border `--btn-line`), ghost (transparent), danger (`--bad`). Size default and `sm`. Props stay `variant`, `size`; new `loading` is optional. One primary per view.
+Primary (blue fill, white text, 1 px darker bottom edge), secondary (white, softened navy border `--btn-line`), ghost (transparent), danger (`--bad`). Size default and `sm`. Props stay `variant`, `size`; new `loading` is optional. One primary per view.
 
 ### Cards / containers
 Surface, 1 px border, 12 px radius, 16 to 24 px padding. `StatCard` for KPI numbers (label, value, hint, tone). Page-local ad-hoc card markup is replaced with `Card`.
@@ -204,10 +204,10 @@ Surface, 1 px border, 12 px radius, 16 to 24 px padding. `StatCard` for KPI numb
 Surface background, `--border`, 8 px radius, focus ring, error state with text, disabled state. Labels above, hints below, never placeholder-as-label.
 
 ### Navigation
-Navy sidebar, groups and labels exactly as today ("Courses", "Manage" or "My team"); a group with no visible links is not rendered. Active item: `--side-active-bg` (12% yellow wash), a solid 3 px yellow bar, yellow icon, white label. Collapse rail, hover peek and folded groups keep working. A "Next step" button above the nav for signed-in learners, yellow, hidden when collapsed or for guests.
+Navy sidebar, groups and labels exactly as today ("Courses", "Manage" or "My team"); a group with no visible links is not rendered. Active item: `--side-active-bg` (14% blue wash), a solid 3 px blue bar, blue icon, white label. Collapse rail, hover peek and folded groups keep working. A "Next step" button above the nav for signed-in learners, blue, hidden when collapsed or for guests.
 
 ### Tabs, badges, progress
-Tabs (Radix Tabs underneath, same props, arrow-key navigation): underline with the selected state in `--accent`/`--selected`, panel switch fade 150 ms, scroll sideways when narrow. Badges: status tones with soft backgrounds (ok, accent, warn, bad, info). Progress: 8 px, `--surface3` track, yellow to amber gradient fill (`--ok` when complete), value change animated.
+Tabs (Radix Tabs underneath, same props, arrow-key navigation): underline with the selected state in `--accent`/`--selected`, panel switch fade 150 ms, scroll sideways when narrow. Badges: status tones with soft backgrounds (ok, accent, warn, bad, info). Progress: 8 px, `--surface3` track, blue to teal gradient fill (`--ok` when complete), value change animated.
 
 ### Tables
 Header row on `--surface2`, 1 px row dividers, status pills and progress bars in cells, row hover `--hover`. Below 640 px rows stack with label and value pairs.
@@ -245,7 +245,7 @@ Thesis: motion explains state, continuity and feedback; it never decorates.
 
 ### Don't:
 - **Don't** add Tailwind, shadcn, MUI or Mantine.
-- **Don't** put yellow text on white, or tint whole cards yellow.
+- **Don't** use yellow or amber as an accent (it is the warning colour), or tint whole cards with the accent.
 - **Don't** change routes, roles, `ROUTE_ROLES`, `linksFor` conditions, API, store, auth or content, or the module `number`.
 - **Don't** introduce mockup copy, sample data or features (assignment rules, path builder, LinkedIn share, streaks, recommendations, badge catalogue).
 - **Don't** animate on scroll, stagger sections, or move a hovered element.

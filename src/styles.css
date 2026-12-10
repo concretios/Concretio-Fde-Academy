@@ -1,8 +1,8 @@
 /* =====================================================================================================
    Concretio Academy design system
-   One set of tokens for both themes. Brand: Concretio yellow for actions and highlights, navy ink for text.
-   Contrast: body text and muted text meet WCAG AA on every surface in both themes; yellow is a fill, never text
-   on white (text uses --accent-ink instead).
+   One set of tokens for both themes. Accent: one confident blue for actions, selection and progress, paired with the
+   navy sidebar; amber is the warning status colour only. Contrast: every text pair meets WCAG AA in both themes
+   (checked by npm run test:contrast); accent text on white uses --accent-ink.
    ===================================================================================================== */
 :root {
   color-scheme: light;
@@ -10,18 +10,19 @@
   --bg: #eaeff7; --surface: #ffffff; --surface2: #f4f6fb; --surface3: #e4e9f1;
   --border: #e1e6ef; --border-strong: #c9d1de;
   --text: #0f172a; --text-2: #334155; --muted: #5a6578; --faint: #8a94a3;
-  --accent: #f5ba2f; --accent-hover: #e8a915; --accent-soft: #fdf3d6; --accent-text: #0f172a; --accent-ink: #8a5a00;
-  --accent-edge: #c98f10; --amber: #f29d0f; /* primary button bottom edge; progress gradient end (yellow to amber) */
-  /* Links are a clear blue, underlined on hover (and always inside running text). */
-  --link: #1a5fc0; --link-hover: #144a96;
+  --accent: #2563eb; --accent-hover: #1d4fd8; --accent-soft: #e8f0ff; --accent-text: #ffffff; --accent-ink: #1d4fd8;
+  --accent-edge: #1e3a8a; --accent-2: #0ea5a4; /* primary button bottom edge; progress gradient end (blue to teal) */
+  /* Links share the accent family, underlined on hover (and always inside running text). */
+  --link: var(--accent-ink); --link-hover: #1e3a8a;
+  --teal: #0f766e; --teal-soft: #dcf3f1; /* chip tone for the third KPI tile (average progress) */
   /* Supporting chip tones: blue = --info, green = --ok, amber = --warn, navy below. Chip strength only. */
   --navy-soft: #e3e8f2; --navy-ink: #0f172a;
-  /* Home hero band: navy gradient, white title, muted subtitle, yellow pill. */
-  --hero-from: #0f172a; --hero-to: #1a2d55; --hero-text: #ffffff; --hero-muted: #8b98ae;
+  /* Home hero band: navy gradient with a blue glow, white title, muted subtitle, blue pill. */
+  --hero-from: #0f172a; --hero-to: #1a2d55; --hero-text: #ffffff; --hero-muted: #8b98ae; --hero-btn: #ffffff; --hero-btn-hover: #e8f0ff; --hero-btn-text: #0f172a; /* the band's primary action: white on navy, since blue on navy is under 3:1 */
   --btn-line: #75829b; /* secondary button border: a softened navy, 3:1 on white and on --bg */
   --ok: #1a7648; --ok-soft: #e0f3e8; --bad: #b3261e; --on-bad: #fff; --bad-soft: #fbe4e2; --warn: #8f5e00; --warn-soft: #fcf1d6;
   --info: #1a66b8; --info-soft: #e3eefa; --code-bg: #141b29; --code-text: #e2e8f2;
-  --focus: #2a61a8;
+  --focus: #2563eb;
   /* States: every interactive part reads these, so both themes stay in step */
   --focus-ring: var(--focus); --hover: var(--surface2); --selected: var(--accent-soft); --disabled: #8a94a3; --disabled-bg: var(--surface2);
   /* Layering: nothing paints above a modal; toasts sit on top of everything */
@@ -38,31 +39,32 @@
   --sans: Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --ease: cubic-bezier(.2, .8, .2, 1); --fast: .12s; --mid: .22s; --slow: .36s;
   /* Concretio brand */
-  --navy: #0f172a; --yellow: #f5ba2f; --blue: #1b8be0;
-  /* Sidebar: navy in both themes. -strong is hover/emphasis text, -accent the yellow label, -ok the done tick, -field the search box. */
+  --navy: #0f172a; --blue: #1b8be0;
+  /* Sidebar: navy in both themes. -strong is hover/emphasis text, -accent the blue label, active bar and focus ring, -ok the done tick, -field the search box. */
   --side-bg: #0f172a; --side-text: #cbd5e1; --side-muted: #8b98ae; --side-hover: rgba(255, 255, 255, .07); --side-line: rgba(255, 255, 255, .1);
-  --side-active-bg: rgba(245, 186, 47, .12); --side-active-text: #ffffff;
-  --side-strong: #ffffff; --side-accent: #f3c35a; --side-ok: #4fbf86; --side-field: rgba(255, 255, 255, .05);
+  --side-active-bg: rgba(91, 157, 255, .14); --side-active-text: #ffffff;
+  --side-strong: #ffffff; --side-accent: #5b9dff; --side-ok: #4fbf86; --side-field: rgba(255, 255, 255, .05);
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
   --bg: #0a0f18; --surface: #151d2a; --surface2: #1b2434; --surface3: #273245;
   --border: #253144; --border-strong: #3a4963;
   --text: #e5eaf1; --text-2: #c3ccd9; --muted: #9ba6b7; --faint: #6f7b8e;
-  --accent: #f2b730; --accent-hover: #f6c552; --accent-soft: #2c2614; --accent-text: #141922; --accent-ink: #f3c35a;
-  --accent-edge: #b98310; --amber: #f0a01e;
-  --link: #86b7f7; --link-hover: #aacdfb;
+  --accent: #2563eb; --accent-hover: #1d4fd8; --accent-soft: rgba(59, 130, 246, .16); --accent-text: #ffffff; --accent-ink: #8db4ff;
+  --accent-edge: #1e3a8a; --accent-2: #14b8a6;
+  --link: var(--accent-ink); --link-hover: #b5ceff;
+  --teal: #5eead4; --teal-soft: #12302e;
   --navy-soft: #22304a; --navy-ink: #d5deeb;
   --hero-from: #13213d; --hero-to: #1b3360; --hero-text: #ffffff; --hero-muted: #a9b5c8;
   --btn-line: #62749a;
   --ok: #4fbf86; --ok-soft: #132c22; --bad: #f08479; --on-bad: #141922; --bad-soft: #351b1a; --warn: #e6b34b; --warn-soft: #302610;
   --info: #7fb0ee; --info-soft: #15253b; --code-bg: #0a0f17; --code-text: #e2e8f2;
-  --focus: #f3c35a;
+  --focus: #6ea8ff;
   --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .16);
   --shadow-lg: 0 16px 48px rgba(0, 0, 0, .5);
   --side-bg: #0a0f17; --side-text: #c6cfdc; --side-muted: #8592a6; --side-hover: rgba(255, 255, 255, .06); --side-line: rgba(255, 255, 255, .08);
-  --side-active-bg: rgba(242, 183, 48, .12); --side-active-text: #f8fafc;
-  --side-strong: #e5eaf1; --side-accent: #f3c35a; --side-ok: #4fbf86; --side-field: rgba(255, 255, 255, .04); --disabled: #5d6a7e;
+  --side-active-bg: rgba(91, 157, 255, .14); --side-active-text: #f8fafc;
+  --side-strong: #e5eaf1; --side-accent: #5b9dff; --side-ok: #4fbf86; --side-field: rgba(255, 255, 255, .04); --disabled: #5d6a7e;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: auto; }
@@ -83,7 +85,7 @@ a:not([class]) { text-decoration: underline; text-decoration-thickness: 1px; }
 button { font: inherit; color: inherit; cursor: pointer; }
 code { font-family: var(--mono); font-size: .88em; background: var(--surface2); padding: .1em .4em; border-radius: 5px; border: 1px solid var(--border); }
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-::selection { background: rgba(242, 183, 48, .35); }
+::selection { background: rgba(37, 99, 235, .25); }
 
 /* ---------- layout ---------- */
 .app { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-height: 100vh; }
@@ -131,7 +133,7 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 .nav a:hover { background: var(--side-hover); color: var(--side-strong); }
 .nav a.active { background: var(--side-active-bg); color: var(--side-active-text); font-weight: 600; }
 .nav a.active .icon { color: var(--side-accent); }
-.nav a.active::before { content: ''; position: absolute; left: -12px; top: 6px; bottom: 6px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); animation: bar-in var(--mid) var(--ease); }
+.nav a.active::before { content: ''; position: absolute; left: -12px; top: 6px; bottom: 6px; width: 3px; border-radius: 0 3px 3px 0; background: var(--side-accent); animation: bar-in var(--mid) var(--ease); }
 @keyframes bar-in { from { transform: scaleY(0); } to { transform: none; } }
 .sidebar .icon { flex: none; }
 .side-foot { margin-top: auto; display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--side-line); }
@@ -222,7 +224,7 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 .badge.accent { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; }
 .badge.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
 .progress { height: 8px; background: var(--surface3); border-radius: 99px; overflow: hidden; }
-.progress > i { display: block; height: 100%; min-width: 8px; background: linear-gradient(90deg, var(--accent), var(--amber)); border-radius: 99px; transition: width .6s var(--ease); }
+.progress > i { display: block; height: 100%; min-width: 8px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 99px; transition: width .6s var(--ease); }
 .progress.ok > i { background: var(--ok); }
 .ring { --p: 0; width: 104px; height: 104px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--surface3) 0); display: grid; place-items: center; flex: none; }
 .ring > div { width: 82px; height: 82px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; text-align: center; font-weight: 600; font-size: 1.2rem; }
@@ -335,7 +337,7 @@ textarea { min-height: 70px; resize: vertical; }
 .optbox { flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--border); display: grid; place-items: center; background: var(--surface); color: var(--accent); }
 .opt.multi.sel .optbox { border-color: var(--accent); }
 .quizmulti { display: block; margin-top: 2px; }
-.lessonlist li.ll-quiz .ll-n, .lessonlist li.ll-assignment .ll-n { background: var(--accent-soft); color: var(--accent); }
+.lessonlist li.ll-quiz .ll-n, .lessonlist li.ll-assignment .ll-n { background: var(--accent-soft); color: var(--accent-ink); }
 .lessonlist li.ll-quiz a.done .ll-n, .lessonlist li.ll-assignment a.done .ll-n { background: var(--ok-soft); color: var(--ok); }
 .scn { background: var(--surface2); border-radius: 10px; padding: 10px 14px 10px 17px; border: 1px solid var(--border-strong); margin-bottom: 10px; }
 .codeline { display: grid; grid-template-columns: 34px 1fr; font-family: var(--mono); font-size: .84rem; width: 100%; text-align: left; border: 0; background: transparent; color: var(--code-text); padding: 1px 6px; border-radius: 4px; }
@@ -523,7 +525,7 @@ th { font-weight: 600; }
 
 /* Sign-in gate, splash and first-run setup */
 .splash { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--side-bg); }
-.spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid rgba(255,255,255,.18); border-top-color: var(--yellow); animation: spin .8s linear infinite; }
+.spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid rgba(255,255,255,.18); border-top-color: var(--side-accent); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .authwrap { min-height: 100vh; display: grid; grid-template-columns: minmax(320px, 5fr) 6fr; }
@@ -531,9 +533,9 @@ th { font-weight: 600; }
 .authside img { height: 30px; width: auto; align-self: flex-start; }
 .authside small { color: #a3afc4; }
 .authpitch h1 { color: #fff; font-size: 2rem; max-width: 18ch; margin: 6px 0 22px; }
-.authpitch .kicker { color: var(--yellow); }
+.authpitch .kicker { color: var(--side-accent); }
 .authpitch ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.authpitch li { display: grid; gap: 1px; padding: 4px 12px 4px 15px; border: 1px solid color-mix(in srgb, var(--yellow) 45%, transparent); border-radius: 10px; background: rgba(255, 255, 255, .04); }
+.authpitch li { display: grid; gap: 1px; padding: 4px 12px 4px 15px; border: 1px solid color-mix(in srgb, var(--side-accent) 45%, transparent); border-radius: 10px; background: rgba(255, 255, 255, .04); }
 .authpitch li span { color: #a9b6cc; font-size: .9rem; }
 .authmain { display: grid; place-items: center; padding: 32px 20px; }
 .authcard { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 26px; box-shadow: var(--shadow); }
@@ -980,19 +982,21 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .kpi { position: relative; display: grid; grid-template-rows: auto auto 1fr; align-content: start; gap: var(--space-1); padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; animation: rise var(--slow) var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
 .kpi.skel { min-height: 120px; }
 /* Icon chip. Tone comes from StatCard's tone (blue, green, amber, navy) or, for the dashboard Kpi, from its place in the row:
-   1 blue, 2 green, 3 amber, 4 navy, 5 blue. A status tone (ok, warn, bad) wins over both. */
+   1 blue, 2 green, 3 teal, 4 navy, 5 blue. A status tone (ok, warn, bad) wins over both. */
 .tone-blue { --tone-bg: var(--info-soft); --tone-fg: var(--info); }
 .tone-green { --tone-bg: var(--ok-soft); --tone-fg: var(--ok); }
 .tone-amber { --tone-bg: var(--warn-soft); --tone-fg: var(--warn); }
 .tone-navy { --tone-bg: var(--navy-soft); --tone-fg: var(--navy-ink); }
+.tone-teal { --tone-bg: var(--teal-soft); --tone-fg: var(--teal); }
 .kpis > .kpi:nth-child(5n + 1), .kpis > .kpi:nth-child(5n + 5) { --tone-bg: var(--info-soft); --tone-fg: var(--info); }
 .kpis > .kpi:nth-child(5n + 2) { --tone-bg: var(--ok-soft); --tone-fg: var(--ok); }
-.kpis > .kpi:nth-child(5n + 3) { --tone-bg: var(--warn-soft); --tone-fg: var(--warn); }
+.kpis > .kpi:nth-child(5n + 3) { --tone-bg: var(--teal-soft); --tone-fg: var(--teal); }
 .kpis > .kpi:nth-child(5n + 4) { --tone-bg: var(--navy-soft); --tone-fg: var(--navy-ink); }
 .kpis > .kpi.tone-blue { --tone-bg: var(--info-soft); --tone-fg: var(--info); }
 .kpis > .kpi.tone-green { --tone-bg: var(--ok-soft); --tone-fg: var(--ok); }
 .kpis > .kpi.tone-amber { --tone-bg: var(--warn-soft); --tone-fg: var(--warn); }
 .kpis > .kpi.tone-navy { --tone-bg: var(--navy-soft); --tone-fg: var(--navy-ink); }
+.kpis > .kpi.tone-teal { --tone-bg: var(--teal-soft); --tone-fg: var(--teal); }
 .kpi-ic { position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--tone-bg, var(--surface2)); color: var(--tone-fg, var(--muted)); }
 .kpi-label { font-size: var(--fs-label); font-weight: 600; letter-spacing: .02em; color: var(--muted); padding-right: 44px; min-height: 36px; display: flex; align-items: center; overflow-wrap: anywhere; line-height: 1.3; }
 .statcard:not(.withicon) .kpi-label { padding-right: 0; min-height: 0; }
@@ -1132,7 +1136,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .achs .card { display: grid; gap: 2px; padding: 12px 14px; }
 .achstar { font-size: 1.2rem; line-height: 1; color: var(--muted); }
 .achs .got .achstar { color: var(--accent); }
-:root:not([data-theme='dark']) .achs .got .achstar { color: var(--accent-ink); } /* the amber star is 1.8:1 on white; the ink tone passes */
+:root:not([data-theme='dark']) .achs .got .achstar { color: var(--accent-ink); } /* the ink tone is the stronger blue on white */
 .achs .lock { opacity: 1; background: var(--surface2); border-style: dashed; box-shadow: none; } /* locked reads through colour, not opacity, so the text keeps its contrast */
 .achs .lock b { color: var(--muted); }
 @media (max-width: 600px) { .grid.c4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .hero { padding: 16px; } .hero.row { gap: 14px !important; } }
@@ -1417,7 +1421,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .bld-stat:hover { border-color: var(--border-strong); transform: translateY(-1px); }
 .bld-stat.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset, var(--shadow); }
 .bld-stat-ic { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; }
-.bld-stat.accent .bld-stat-ic { background: var(--accent-soft); color: var(--accent-text); }
+.bld-stat.accent .bld-stat-ic { background: var(--accent-soft); color: var(--accent-ink); }
 .bld-stat.ok .bld-stat-ic { background: var(--ok-soft); color: var(--ok); }
 .bld-stat.warn .bld-stat-ic { background: var(--warn-soft); color: var(--warn); }
 .bld-stat.muted .bld-stat-ic { background: var(--surface3); color: var(--muted); }
@@ -1443,7 +1447,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .bld-cover-badges .badge { box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
 .bld-card-body { display: grid; gap: 4px; padding: 0 4px; flex: 1 1 auto; align-content: start; min-width: 0; }
 .bld-card-title { font-weight: 700; font-size: 1.05rem; line-height: 1.3; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
-.bld-card-title:hover { color: var(--accent-text); }
+.bld-card-title:hover { color: var(--link); }
 .bld-card-author { font-size: .9rem; color: var(--text); opacity: .85; }
 .bld-card-sum { margin: 4px 0 0; color: var(--muted); font-size: .9rem; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .bld-card-facts { margin-top: 4px; }
@@ -1533,11 +1537,11 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 
 /* ---------- Home hero band: the single focal point of admin, manager and learner Home ----------
    Home is the page whose sidebar Home link is current (no page markup needed). Navy gradient, white title,
-   muted subtitle, yellow pill; every other page keeps the light header. The bell moves inside the band. */
+   muted subtitle, blue pill; every other page keeps the light header. The bell moves inside the band. */
 .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .page-head:first-child,
 .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child {
   margin: 0; padding: 28px 32px; border-radius: var(--radius-lg); color: var(--hero-text); box-shadow: var(--shadow);
-  background: radial-gradient(520px 220px at 100% 0%, rgba(245, 186, 47, .12), transparent 70%), linear-gradient(120deg, var(--hero-from) 0%, var(--hero-to) 100%);
+  background: radial-gradient(520px 220px at 100% 0%, rgba(91, 157, 255, .22), transparent 70%), linear-gradient(120deg, var(--hero-from) 0%, var(--hero-to) 100%);
 }
 .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child { align-items: center; }
 .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child .page-head { margin: 0; }
@@ -1545,6 +1549,9 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .page-head:first-child h1, .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child h1 { color: var(--hero-text); }
 .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .page-head:first-child p, .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child .page-head p { color: var(--hero-muted); }
 .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .page-head:first-child .kicker, .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child .kicker { background: var(--accent); color: var(--accent-text); }
+.app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > :is(.page-head, .dash-head):first-child .btn.primary { background: var(--hero-btn); color: var(--hero-btn-text); --btn-ink: var(--hero-btn-text); border-color: var(--hero-btn); }
+.app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > :is(.page-head, .dash-head):first-child .btn.primary:hover { background: var(--hero-btn-hover); border-color: var(--hero-btn-hover); }
+.app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > :is(.page-head, .dash-head):first-child .btn:focus-visible { outline-color: var(--side-accent); }
 @media (min-width: 861px) {
   .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .page-head:first-child,
   .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child { padding-right: 84px; }

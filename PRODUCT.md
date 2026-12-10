@@ -36,7 +36,7 @@ The app is used to finish a task: a lesson, a quiz, a team review, an admin chan
 
 ## Brand Commitments
 
-Concretio brand: yellow for actions and highlights, navy ink and navy sidebar, Poppins for headings and Inter for text, white Concretio logo on navy. Terms: "Academy", "FDE Program", "Onboarding", "Course builder", "My team" and "Manage" nav groups.
+Concretio brand: one blue accent for actions and highlights (amber only for warnings), navy ink and navy sidebar, Poppins for headings and Inter for text, white Concretio logo on navy. Terms: "Academy", "FDE Program", "Onboarding", "Course builder", "My team" and "Manage" nav groups.
 
 ## Evidence on Hand
 
@@ -48,7 +48,7 @@ Concretio brand: yellow for actions and highlights, navy ink and navy sidebar, P
 
 1. The tool disappears into the task: layout first, decoration last.
 2. Familiar beats clever; every role finds the same things in the same places.
-3. Yellow means "do this" or "you are here" and nothing else.
+3. Blue (the accent) means "do this" or "you are here" and nothing else; amber means "needs attention".
 4. Motion explains state, never decorates, and always respects reduced motion.
 5. Every page works from a phone to a wide desktop without horizontal page scroll.
 
