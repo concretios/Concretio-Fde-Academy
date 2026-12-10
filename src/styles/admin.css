@@ -55,3 +55,25 @@
   .dash .kpis:has(> :nth-child(5):last-child) > :nth-child(-n + 3) { grid-column: span 2; }
   .dash .kpis:has(> :nth-child(5):last-child) > :nth-child(n + 4) { grid-column: span 3; }
 }
+
+/* ---------- Members and roles ----------
+   Member is as wide as its content (capped at 320 px, name and email truncate with a title); Role follows right
+   after it with no gap. The spare width goes to the right-aligned Last active column, where it reads as table rhythm.
+   Actions is a fixed, always-visible icon column at the row end. */
+.admtable.mbrtable:not(.roletable) :is(th, td) { width: 1%; white-space: nowrap; }
+.admtable.mbrtable:not(.roletable):not(.teamtable) :is(th, td):nth-child(4) { width: auto; }
+.admtable.mbrtable.teamtable :is(th, td):nth-child(3) { width: auto; }
+.admtable.mbrtable:not(.roletable) .mbrwho { max-width: 300px; }
+.admtable.mbrtable .mbrrole { width: 130px; min-width: 0; max-width: 130px; }
+.admtable.mbrtable.teamtable .mbrrole { width: 200px; max-width: 200px; }
+.admtable.mbrtable :is(th, td).mbr-act, .admtable.mbrtable td[data-label='Actions'] { width: 120px; min-width: 120px; }
+.admtable.mbrtable td[data-label='Actions'] .mbracts { display: inline-flex; flex-wrap: nowrap; gap: var(--space-1); margin: 0; vertical-align: middle; }
+/* Actions stay in view even when a narrow window scrolls the table sideways: the column is pinned to the right edge. */
+@media (min-width: 640px) {
+  .admtable.mbrtable :is(th.mbr-act, td[data-label='Actions']) { position: sticky; right: 0; box-shadow: inset 1px 0 0 var(--border); }
+  .admtable.mbrtable th.mbr-act { z-index: 2; }
+}
+@media (max-width: 1099px) {
+  .admtable.mbrtable:not(.roletable) .mbrwho { max-width: 200px; }
+  .admtable.mbrtable:not(.roletable) :is(th, td) { padding-inline: var(--space-3); }
+}
