@@ -186,15 +186,12 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 .btn.ghost:hover { background: var(--hover); }
 .btn.sm { padding: 5px 11px; min-height: 30px; font-size: .84rem; white-space: nowrap; }
 /* Disabled reads through its own colours, not through faded text: the label keeps its contrast. */
-.btn:disabled, .btn[aria-disabled='true'] { background: var(--disabled-bg); border-color: var(--border); color: var(--muted); cursor: not-allowed; box-shadow: none; }
+.btn:disabled, .btn[aria-disabled='true']:not(.loading) { background: var(--disabled-bg); border-color: var(--border); color: var(--muted); cursor: not-allowed; box-shadow: none; }
 .btn.ghost:disabled { background: transparent; border-color: transparent; }
 .btn.primary:disabled { background: var(--surface3); border-color: var(--border); color: var(--muted); }
 /* Loading: same width (the label stays, invisible), a spinner on top, no clicks. */
-.btn.loading, .btn[aria-busy='true'] { color: transparent; pointer-events: none; cursor: progress; }
-.btn.loading::after, .btn[aria-busy='true']::after { content: ''; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid var(--btn-ink); border-right-color: transparent; animation: spin .7s linear infinite; }
-.btn.loading:disabled { color: transparent; } /* a loading button is also disabled; keep its look, hide only the label */
-.btn.primary.loading:disabled { background: var(--accent); border-color: var(--accent); }
-.btn.danger.solid.loading:disabled { background: var(--bad); border-color: var(--bad); }
+.btn.loading { color: transparent !important; pointer-events: none; cursor: progress; } /* !important: it must beat every variant's text colour (danger, danger solid, bld-del) */
+.btn.loading::after { content: ''; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid var(--btn-ink); border-right-color: transparent; animation: spin .7s linear infinite; }
 .btn.danger { --btn-ink: var(--bad); }
 .btn.danger.solid { --btn-ink: var(--on-bad); }
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border-radius: 99px; font-size: .75rem; font-weight: 500; background: var(--surface2); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
@@ -960,7 +957,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .kpi.skel { min-height: 96px; }
 .kpi-ic { position: absolute; top: 12px; right: 12px; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--surface2); color: var(--muted); }
 .kpi-label { font-size: .8rem; color: var(--muted); padding-right: 34px; overflow-wrap: anywhere; }
-.statcard .kpi-label { padding-right: 0; }
+.statcard:not(.withicon) .kpi-label { padding-right: 0; }
 .kpi-value { font-family: var(--head); font-size: 1.6rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
 .kpi-sub { font-size: .78rem; line-height: 1.4; min-height: 2.8em; color: var(--muted); overflow-wrap: anywhere; }
 .kpi.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
@@ -977,7 +974,8 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .panel-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); height: 56px; padding: 0 var(--space-4); border-bottom: 1px solid var(--border); }
 .panel-head h2 { margin: 0; font-size: 1rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-head > :not(h2) { flex: none; max-width: 70%; min-width: 0; }
-.panel > :not(.panel-head) { flex: 1 1 auto; min-height: 0; }
+.panel > :not(.panel-head) { flex: none; min-height: 0; }
+.panel > :not(.panel-head):last-child { flex: 1 1 auto; } /* only the last body child fills the cell */
 @media (max-width: 600px) { .panel-head { height: auto; min-height: 56px; flex-wrap: wrap; padding-block: var(--space-2); } .panel-head > :not(h2) { max-width: 100%; } }
 .panel-tools { gap: 8px; }
 .panel-tools .input { flex: 1 1 160px; }

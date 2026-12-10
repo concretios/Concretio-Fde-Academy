@@ -15,10 +15,15 @@ export { EmptyState } from './EmptyState';
 export { StatCard } from './StatCard';
 export { IconButton } from './IconButton';
 
-/** `loading` shows a spinner, keeps the width, and blocks clicks; the label stays for screen readers. */
+/** `loading` shows a spinner, keeps the width, and blocks clicks; the label stays for screen readers. It uses `aria-disabled`, not the native
+ *  `disabled`, so a focused button that starts loading keeps focus (inside a Modal, focus would otherwise fall out to the page). */
 export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger'; size?: 'sm'; loading?: boolean }>(
-  ({ variant, size, loading, className = '', disabled, ...p }, ref) => (
-    <button ref={ref} {...p} disabled={disabled || loading} aria-busy={loading || undefined} className={`btn ${variant ?? ''} ${size ?? ''} ${loading ? 'loading' : ''} ${className}`} />
+  ({ variant, size, loading, className = '', disabled, onClick, ...p }, ref) => (
+    <button
+      ref={ref} {...p} disabled={disabled} aria-busy={loading || undefined} aria-disabled={loading || undefined}
+      onClick={loading ? (e) => e.preventDefault() : onClick} // no click, and no form submit, while loading
+      className={`btn ${variant ?? ''} ${size ?? ''} ${loading ? 'loading' : ''} ${className}`}
+    />
   ),
 );
 
