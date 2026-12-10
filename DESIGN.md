@@ -2,12 +2,15 @@
 name: FDE Academy
 description: Calm operate-surface learning app; navy sidebar on a cool background, yellow only for the next action.
 colors:
-  bg: "#f4f6fa"
+  bg: "#eaeff7"
   surface: "#ffffff"
-  surface2: "#eef1f7"
-  border: "#dfe4ee"
+  surface2: "#f4f6fb"
+  surface3: "#e4e9f1"
+  border: "#e1e6ef"
   text: "#0f172a"
+  text-2: "#334155"
   muted: "#5a6578"
+  link: "#1a5fc0"
   accent: "#f5ba2f"
   accent-soft: "#fdf3d6"
   accent-ink: "#8a5a00"
@@ -56,18 +59,22 @@ Surface mode is Operate: people open the app to finish a lesson, a quiz, a team 
 Cool neutrals, one warm accent, status colours that always carry a soft background. Contrast target: WCAG 2.2 AA on every text pair (4.5:1 body, 3:1 large text and UI parts). When a pair fails, darken the text or ink; never lighten it. `npm run test:contrast` (Task 2) enforces it.
 
 ### Light theme tokens
-- **Background** `--bg #f4f6fa`: page canvas.
-- **Surface** `--surface #fff`: cards, tables, inputs, modals.
-- **Surface 2** `--surface2 #eef1f7`: hover rows, table heads, code chips, inset areas.
-- **Border** `--border #dfe4ee`: hairlines on cards, inputs, dividers.
-- **Text** `--text #0f172a`; **Muted** `--muted #5a6578` (secondary text, labels, hints; must pass on surface).
+- **Background** `--bg #eaeff7`: page canvas, cool and a step deeper than white so cards lift off it.
+- **Surface** `--surface #fff`: cards, tables, inputs, modals; always with `--shadow` (`0 1px 2px rgba(15,23,42,.06), 0 6px 16px rgba(15,23,42,.06)`).
+- **Surface 2** `--surface2 #f4f6fb`: panel header band, table heads, hover rows, inset areas. **Surface 3** `--surface3 #e4e9f1`: progress track, count chips.
+- **Border** `--border #e1e6ef` (lighter: the shadow does the lifting), `--border-strong #c9d1de`.
+- **Text** `--text #0f172a`; **Text 2** `--text-2 #334155` (table header text, between muted and text); **Muted** `--muted #5a6578` (secondary text, labels, hints; passes on surface, surface2 and bg).
+- **Link** `--link #1a5fc0`, hover `--link-hover #144a96`: every text link. No underline at rest except inside running text (paragraphs, lesson text), where blue alone is under 3:1 against body text (WCAG 1.4.1); underline on hover. Panel links ("Full log", "Course builder") are `--link` 600 text with a trailing arrow. `--accent-ink` is no longer a link colour; it stays for the pill, accent badges and eyebrows.
+- **Supporting chip tones** (chip strength only, never a card fill): blue `--info`/`--info-soft`, green `--ok`/`--ok-soft`, amber `--warn`/`--warn-soft`, navy `--navy-ink`/`--navy-soft (#e3e8f2)`. Utility classes `.tone-blue|green|amber|navy` set `--tone-bg`/`--tone-fg` for any chip.
+- **Hero band** `--hero-from #0f172a` to `--hero-to #1a2d55`, `--hero-text #fff`, `--hero-muted #8b98ae`.
+- **Buttons**: primary yellow with navy text and a 1px darker bottom edge `--accent-edge #c98f10`; secondary white with a softened navy border `--btn-line #75829b`. Progress fill is a yellow to amber gradient (`--accent` to `--amber #f29d0f`), `--ok` when complete, 8 px tall on `--surface3`.
 - **Accent** `--accent #f5ba2f`: fill for primary buttons, current nav item marker, selected state, progress and state markers. Text on it is `--accent-text` (dark ink).
 - **Accent soft** `--accent-soft #fdf3d6`: selected row or chip background. **Accent ink** `--accent-ink #8a5a00`: the only way yellow family appears as text or link colour on white.
 - **Navy** `#0f172a`: the sidebar and mobile drawer. Sidebar tokens `--side-bg`, `--side-text`, `--side-muted`, `--side-hover`, `--side-line`, `--side-active-bg`, `--side-active-text`; the white Concretio logo shows on navy without a filter.
 - **Status**: `--ok`, `--bad`, `--warn`, `--info`, each with a `-soft` background. Status text always sits on its own soft background or on white, and each pair is contrast checked.
 
 ### Dark theme
-Dark keeps its own values (deep blue-black canvas, raised surfaces, lighter accent ink, sidebar darker than the canvas). Same roles as light, same states, same AA rule. No light-only hard-coded colour may remain in any restyled component or page; use tokens. Exceptions that stay light by design: printed certificates and the code box.
+Dark values (Task 4c): `--bg #0a0f18`, `--surface #151d2a`, `--surface2 #1b2434`, `--surface3 #273245`, `--border #253144`, `--text-2 #c3ccd9`, `--link #86b7f7`, `--navy-soft #22304a` / `--navy-ink #d5deeb`, hero `#13213d` to `#1b3360` with `--hero-muted #a9b5c8`, `--btn-line #62749a`, a light shadow (`0 1px 2px rgba(0,0,0,.4), 0 4px 12px rgba(0,0,0,.16)`): lift comes from lighter surface steps, not heavy shadow. Dark keeps its own values (deep blue-black canvas, raised surfaces, lighter accent ink, sidebar darker than the canvas). Same roles as light, same states, same AA rule. No light-only hard-coded colour may remain in any restyled component or page; use tokens. Exceptions that stay light by design: printed certificates and the code box.
 
 ### Named Rules
 **The Yellow Means Act Rule.** Yellow is for a primary action, the current selection or a state marker. If a screen has more than one yellow button in view, one of them is wrong.
@@ -109,7 +116,8 @@ Spacing runs on a 4 px base: 4, 8, 12, 16, 24, 32, 48. Cards pad 16 to 24. Secti
 
 ### Spacing scale and symmetry rules
 `--space-1..8` are 4, 8, 12, 16, 24, 32, 40, 48 px; gaps and paddings use these steps only.
-- `.kpis` and `.dgrid` use `align-items: stretch`: cells in a row share one height.
+- Equal height only for cards of one kind: `.kpis`, `.grid.c*`, `.tcards` use `align-items: stretch`. Side-by-side list panels (`.dgrid`) use `align-items: start`: the main column and the right rail are two independent stacks, so neither has dead space; lists inside a `.dgrid` panel cap at 480 px and scroll inside (and long lists use `PagedList`). (Task 4c amends Task 4 step 4c.)
+- **Section rhythm:** 32 px between page sections (`.page-gap`), 16 px between cards, 24 px page padding at desktop (16 px below 860 px), a section title 8 px above its content (`.dsec`).
 - `StatCard` is the only KPI template: label row, value row, hint row (`min-height` for two lines), so a row of tiles lines up. `Kpi` in `Dashboards.tsx` shares its CSS (`.kpi`) until pages move to `StatCard`. Five tiles share one row from 700 px.
 - `Panel` (`.panel`) is a flex column: the header (`.panel-head`) has one fixed height (56 px, auto below 600 px) with an ellipsised title, and the body fills the cell (`flex: 1; min-height: 0`); lists inside keep their rows at the top.
 - Card titles clamp to two lines (`.clamp-2`, course and group cards). Time stamps, counts and scores use tabular numerals so columns line up; baseline alignment in feeds.
@@ -124,10 +132,49 @@ Every page starts with `PageHead`, left aligned on the same edge as the content,
 
 ## Elevation & Depth
 
-Tonal layering first, shadow second. Canvas (`--bg`) then surface (white, 1 px border) then raised (popover, menu, shadow). Resting cards use the border and at most a faint shadow; strong shadow is for overlays only. Hover and selection change colour, not elevation.
+Figure and ground: the canvas (`--bg #eaeff7`) is a visible step below the white surface, and every resting card, panel, KPI and table wrapper carries the layered soft `--shadow` with a light border, so content lifts off the page. Panel headers sit on a `--surface2` band with a 1 px divider. Strong shadow (`--shadow-lg`) is for overlays only. Hover and selection change colour, not elevation. Dark theme lifts with lighter surface steps and a faint shadow.
+
+### Focal point
+Admin, manager and learner Home open on a navy hero band (navy gradient with a faint yellow glow top right, white Poppins title, `--hero-muted` subtitle, yellow pill, the bell inside the band) as the page's single focal point. It is pure CSS: it applies when the sidebar's Home link is `aria-current="page"`. Every other page keeps the light header.
+
+### Active navigation
+The current sidebar item has a 12% yellow wash, a solid 3 px yellow bar on the left edge, a yellow icon and a white (`--side-strong`) label.
 
 ### Layering (z-index scale, CSS variables)
 `--z-sticky` < `--z-sidebar` < `--z-popover` < `--z-modal` < `--z-toast`. Nothing paints above a modal; every overlay uses one of these tokens, no raw z-index numbers in component CSS.
+
+## Type roles
+
+Pages use a role, never an ad-hoc size. Each role is a CSS custom property (`--fs-*`) and a utility class (`.t-*`).
+
+| Role | Font | Size / line height | Weight | Colour |
+|---|---|---|---|---|
+| Page title (`.t-page`) | Poppins | 1.75rem / 1.2 (2rem from 1440 px) | 600 | `--text` (white on the hero band) |
+| Section title (`.t-section`, panel and section h2) | Poppins | 1rem / 1.35 | 600 | `--text` (navy) |
+| Card title (`.t-card`, `.tcard-title`) | Poppins | 1rem / 1.35, 2 lines | 600 | `--text` |
+| Body (`.t-body`) | Inter | 0.9375rem / 1.6 | 400 | `--text` |
+| Description (`.tcard-desc`) | Inter | 0.875rem / 1.5, 2 lines | 400 | `--muted` |
+| Meta (`.t-meta`) | Inter | 0.8125rem / 1.45 | 400 | `--muted` |
+| Label (`.t-label`, KPI label) | Inter | 0.75rem / 1.3 | 600 | `--muted` (uppercase in `.t-label` and table heads, sentence case on KPI tiles) |
+| Number (`.t-number`, KPI value) | Poppins | 2rem / 1.15, tabular | 600 | `--text` |
+| Link (`.t-link`) | Inter | inherits | 600 in panels | `--link`, underline on hover |
+
+Table header text is `--text-2` on `--surface2`.
+
+## Card anatomy
+
+One template for every card in the app (course, assignment, quiz, tier, module, resource, badge): `.tcard` in `.tcards`.
+- 20 px padding, 16 px between cards, 12 px between rows inside.
+- Row 1 (`.tcard-top`): a 36 px icon chip (`.tcard-ic`, tone via `.tone-*`) on the left, the status `Badge` on the right.
+- Title (`.tcard-title`): 1rem / 1.35 Poppins 600, clamped to 2 lines.
+- Description (`.tcard-desc`): 0.875rem / 1.5 `--muted`, clamped to 2 lines.
+- Meta row (`.tcard-meta`): 0.8125rem, 16 px icons, 16 px between items.
+- Optional progress row (`.tcard-prog`).
+- Footer action row (`.tcard-foot`) pinned to the bottom (`margin-top: auto`), so actions line up across a grid.
+The existing course card (`.coursecard`) already follows it (20 px padding, 12 px rows, 36 px navy chip, badges right).
+
+### StatCard tones
+`StatCard` takes `tone`: a chip colour (`blue`, `green`, `amber`, `navy`) for the icon, or a status (`ok`, `warn`, `bad`) that also colours the value. With no tone, a tile in `.kpis` takes its chip from its place in the row (1 blue, 2 green, 3 amber, 4 navy, 5 blue), which gives admin Home members blue, active this week green, average progress amber, courses navy, new members blue. Value 2rem Poppins 600 `--text`, hint `--muted`.
 
 ## Shapes
 
@@ -148,7 +195,7 @@ Every interactive component ships all seven states, driven by tokens: default, h
 | Error | `--bad` border and `--bad-soft` message with text, not colour alone; linked to the field with `aria-describedby`. |
 
 ### Buttons
-Primary (yellow fill, dark text), ghost (transparent with border), danger (`--bad`). Size default and `sm`. Props stay `variant`, `size`; new `loading` is optional. One primary per view.
+Primary (yellow fill, navy text, 1 px darker bottom edge), secondary (white, softened navy border `--btn-line`), ghost (transparent), danger (`--bad`). Size default and `sm`. Props stay `variant`, `size`; new `loading` is optional. One primary per view.
 
 ### Cards / containers
 Surface, 1 px border, 12 px radius, 16 to 24 px padding. `StatCard` for KPI numbers (label, value, hint, tone). Page-local ad-hoc card markup is replaced with `Card`.
@@ -157,10 +204,10 @@ Surface, 1 px border, 12 px radius, 16 to 24 px padding. `StatCard` for KPI numb
 Surface background, `--border`, 8 px radius, focus ring, error state with text, disabled state. Labels above, hints below, never placeholder-as-label.
 
 ### Navigation
-Navy sidebar, groups and labels exactly as today ("Courses", "Manage" or "My team"); a group with no visible links is not rendered. Active item: `--side-active-bg` with a yellow marker. Collapse rail, hover peek and folded groups keep working. A "Next step" button above the nav for signed-in learners, yellow, hidden when collapsed or for guests.
+Navy sidebar, groups and labels exactly as today ("Courses", "Manage" or "My team"); a group with no visible links is not rendered. Active item: `--side-active-bg` (12% yellow wash), a solid 3 px yellow bar, yellow icon, white label. Collapse rail, hover peek and folded groups keep working. A "Next step" button above the nav for signed-in learners, yellow, hidden when collapsed or for guests.
 
 ### Tabs, badges, progress
-Tabs (Radix Tabs underneath, same props, arrow-key navigation): underline with the selected state in `--accent`/`--selected`, panel switch fade 150 ms, scroll sideways when narrow. Badges: status tones with soft backgrounds (ok, accent, warn, bad, info). Progress: neutral track, accent fill, value change animated.
+Tabs (Radix Tabs underneath, same props, arrow-key navigation): underline with the selected state in `--accent`/`--selected`, panel switch fade 150 ms, scroll sideways when narrow. Badges: status tones with soft backgrounds (ok, accent, warn, bad, info). Progress: 8 px, `--surface3` track, yellow to amber gradient fill (`--ok` when complete), value change animated.
 
 ### Tables
 Header row on `--surface2`, 1 px row dividers, status pills and progress bars in cells, row hover `--hover`. Below 640 px rows stack with label and value pairs.
