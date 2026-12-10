@@ -71,6 +71,27 @@ const pairs: [string, string, number, string][] = [
   ['--focus-ring', '--surface', UI, 'focus ring on cards'],
   ['--focus-ring', '--bg', UI, 'focus ring on the page'],
   ['--side-accent', '--side-bg', UI, 'focus ring in the sidebar (yellow, see .sidebar :focus-visible)'],
+  // Colour and depth pass (Task 4c)
+  ['--link', '--surface', T, 'links on cards'],
+  ['--link', '--bg', T, 'links on the page'],
+  ['--link', '--surface2', T, 'panel header links ("Full log")'],
+  ['--link-hover', '--surface', T, 'hovered link on cards'],
+  ['--text-2', '--surface2', T, 'table header text'],
+  ['--muted', '--surface2', T, 'muted text on panel headers and hover rows'],
+  ['--muted', '--surface3', T, 'count chip / muted text on the track tone'],
+  ['--info', '--info-soft', T, 'blue chip (info)'],
+  ['--ok', '--ok-soft', T, 'green chip (ok)'],
+  ['--warn', '--warn-soft', T, 'amber chip (warn)'],
+  ['--navy-ink', '--navy-soft', T, 'navy chip'],
+  ['--hero-text', '--hero-from', T, 'white title on the hero band (start)'],
+  ['--hero-text', '--hero-to', T, 'white title on the hero band (end)'],
+  ['--hero-muted', '--hero-from', T, 'hero subtitle (start)'],
+  ['--hero-muted', '--hero-to', T, 'hero subtitle (end)'],
+  ['--accent-text', '--accent', T, 'hero pill (navy on yellow)'],
+  ['--muted', '--disabled-bg', T, 'disabled button label'],
+  ['--btn-line', '--surface', UI, 'secondary button border on cards'],
+  ['--btn-line', '--bg', UI, 'secondary button border on the page'],
+  ['--side-active-text', '--side-active-bg', T, 'active sidebar label on the 12% yellow wash'],
 ];
 
 let failed = 0;
