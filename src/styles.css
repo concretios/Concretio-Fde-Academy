@@ -77,8 +77,9 @@ p { margin: 0 0 .75rem; }
 a { color: var(--link); text-decoration: none; text-underline-offset: 3px; }
 /* Only plain text links change on hover; a card or row that happens to be an <a> keeps its own hover. */
 a:not([class]):hover, a.small:hover { color: var(--link-hover); text-decoration: underline; }
-/* Inside running text a link keeps its underline: blue alone is under 3:1 against body text (WCAG 1.4.1). */
-p a:not([class]), .rich a:not([class]), .kv a:not([class]) { text-decoration: underline; text-decoration-thickness: 1px; }
+/* A plain text link keeps its underline at rest: blue alone is under 3:1 against body text (WCAG 1.4.1).
+   Nav-like links opt out through their own container rules further down (sidebar, trail, tabs, menus, table title links, cards). */
+a:not([class]) { text-decoration: underline; text-decoration-thickness: 1px; }
 button { font: inherit; color: inherit; cursor: pointer; }
 code { font-family: var(--mono); font-size: .88em; background: var(--surface2); padding: .1em .4em; border-radius: 5px; border: 1px solid var(--border); }
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -1540,15 +1541,16 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 }
 .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child { align-items: center; }
 .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child .page-head { margin: 0; }
-.app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter .page-head h1 { color: var(--hero-text); }
-.app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter .page-head p { color: var(--hero-muted); }
-.app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter .page-head .kicker { background: var(--accent); color: var(--accent-text); }
+/* Text colours only inside the band itself: a bare PageHead (Home's error state) keeps the light header. */
+.app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .page-head:first-child h1, .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child h1 { color: var(--hero-text); }
+.app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .page-head:first-child p, .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child .page-head p { color: var(--hero-muted); }
+.app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .page-head:first-child .kicker, .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child .kicker { background: var(--accent); color: var(--accent-text); }
 @media (min-width: 861px) {
   .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .page-head:first-child,
   .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .dash-head:first-child { padding-right: 84px; }
-  .app:has(.sidebar a[href='#/'][aria-current='page']) .notif-desk { top: calc(var(--space-5) + 20px); right: calc(var(--space-5) + 20px); }
-  .app:has(.sidebar a[href='#/'][aria-current='page']) .notif-desk .notifbtn { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .18); color: var(--hero-text); }
-  .app:has(.sidebar a[href='#/'][aria-current='page']) .notif-desk .notifbtn:hover { background: rgba(255, 255, 255, .14); }
+  .app:has(.sidebar a[href='#/'][aria-current='page']):has(.page-enter > .stack > :is(.page-head, .dash-head):first-child) .notif-desk { top: calc(var(--space-5) + 20px); right: calc(var(--space-5) + 20px); }
+  .app:has(.sidebar a[href='#/'][aria-current='page']):has(.page-enter > .stack > :is(.page-head, .dash-head):first-child) .notif-desk .notifbtn { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .18); color: var(--hero-text); }
+  .app:has(.sidebar a[href='#/'][aria-current='page']):has(.page-enter > .stack > :is(.page-head, .dash-head):first-child) .notif-desk .notifbtn:hover { background: rgba(255, 255, 255, .14); }
 }
 @media (max-width: 600px) {
   .app:has(.sidebar a[href='#/'][aria-current='page']) .page-enter > .stack > .page-head:first-child,
