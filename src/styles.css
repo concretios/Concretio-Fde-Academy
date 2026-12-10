@@ -773,9 +773,19 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .confetti span { position: absolute; top: -24px; border-radius: 2px; opacity: 0; animation: confetti-fall linear forwards; }
 @keyframes confetti-fall { 0% { opacity: 1; top: -24px; } 100% { opacity: .9; top: 105%; margin-left: 40px; } }
 .celebcard { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 28px 28px 22px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 24px 70px rgba(0, 0, 0, .35); animation: celeb-pop .45s cubic-bezier(.2, 1.3, .4, 1); }
-.celebicon { font-size: 3rem; line-height: 1; margin-bottom: 8px; }
+.celebicon { font-size: 3rem; line-height: 1; margin-bottom: 8px; display: inline-block; animation: celeb-icon .8s .15s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes celeb-icon { 0% { transform: scale(.3) rotate(-25deg); opacity: 0; } 60% { transform: scale(1.25) rotate(10deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+.popper { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.popper span { position: absolute; bottom: 0; border-radius: 2px; opacity: 0; animation: popper-shot cubic-bezier(.2, .7, .3, 1) forwards; }
+.popper span.l { left: 0; }
+.popper span.r { right: 0; }
+@keyframes popper-shot {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  45% { opacity: 1; transform: translate(var(--dx), var(--dy)) rotate(calc(var(--rot) * .5)); }
+  100% { opacity: 0; transform: translate(calc(var(--dx) * 1.25), calc(var(--dy) + 90vh)) rotate(var(--rot)); }
+}
 @keyframes celeb-pop { from { transform: scale(.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .confetti span, .celebcard { animation: none; } .confetti { display: none; } }
+@media (prefers-reduced-motion: reduce) { .confetti span, .celebcard, .celebicon { animation: none; } .confetti, .popper { display: none; } }
 
 .sfbadges { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 8px; }
 .sfbadge { display: flex; gap: 10px; align-items: center; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface); color: var(--muted); text-decoration: none; }

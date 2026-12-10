@@ -31,6 +31,7 @@ import { SalesforcePage } from './pages/Salesforce';
 import { CertificatePage } from './pages/Certificate';
 import { WallPage } from './pages/Wall';
 import { Celebration } from './components/Celebration';
+import { CourseWatch } from './components/CourseWatch';
 import { startAcademyWatch } from './lib/academyMilestones';
 import { LoginPage } from './pages/Login';
 import { Dashboard, ProgressPage } from './pages/Overview';
@@ -249,6 +250,7 @@ function AppInner() {
       {help && <ShortcutsHelp onClose={() => setHelp(false)} />}
       <ConceptDrawer />
       <Celebration />
+      <CourseWatch />
     </div>
   );
 }
