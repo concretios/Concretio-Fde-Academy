@@ -83,7 +83,7 @@ export function UsersPage() {
       .filter((p) => (roleFilter === 'all' || p.role === roleFilter) && (!n || p.name.toLowerCase().includes(n) || p.email.toLowerCase().includes(n)))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [people, q, roleFilter]);
-  const pg = useTablePage(shown, 25);
+  const pg = useTablePage(shown, 10);
 
   const title = 'Members and roles';
   if (auth.status !== 'user') return <PageHead title={title}>Sign in with an admin account to see this page.</PageHead>;

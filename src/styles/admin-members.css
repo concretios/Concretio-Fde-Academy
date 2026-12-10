@@ -37,8 +37,8 @@
 
 /* ---------- Table geometry (tablet and up; the phone card layout in styles.css is untouched) ---------- */
 @media (min-width: 640px) {
-  .admwide .admtablewrap .admtable.mbrgrid { table-layout: fixed; min-width: 880px; }
-  .admwide .admtablewrap .admtable.mbrgrid.teamtable { min-width: 760px; }
+  .admwide .admtablewrap .admtable.mbrgrid { table-layout: fixed; min-width: 680px; }
+  .admwide .admtablewrap .admtable.mbrgrid.teamtable { min-width: 640px; }
   .admwide .admtablewrap .admtable.mbrgrid.roletable { min-width: 560px; }
   .admwide .admtablewrap .admtable.mbrgrid :is(th, td) { padding: var(--space-2) var(--space-3); white-space: nowrap; }
   .admwide .admtablewrap .admtable.mbrgrid :is(th, td):first-child { padding-left: var(--space-4); }
@@ -50,33 +50,41 @@
   .admwide .admtablewrap .admtable.mbrgrid th { min-width: 0; }
 
   /* Members: Member (rest), Role, Status, Last active, Joined, Actions */
-  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(2) { width: 15%; }
-  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(3) { width: 12%; }
-  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(4) { width: 15%; }
-  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(5) { width: 13%; }
-  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(6) { width: 128px; min-width: 0; padding-inline: var(--space-2) var(--space-4); }
+  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(2) { width: 17%; }
+  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(3) { width: 13%; }
+  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(4) { width: 16%; }
+  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(5) { width: 15%; }
+  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(6) { width: 96px; min-width: 0; padding-inline: var(--space-2) var(--space-4); }
   /* Teams: Member (rest), Role, Reports to, Direct reports */
   .admwide .admtablewrap .admtable.mbrgrid.teamtable :is(th, td):first-child { width: auto; }
-  .admwide .admtablewrap .admtable.mbrgrid.teamtable :is(th, td):nth-child(2) { width: 15%; }
+  .admwide .admtablewrap .admtable.mbrgrid.teamtable :is(th, td):nth-child(2) { width: 16%; }
   .admwide .admtablewrap .admtable.mbrgrid.teamtable :is(th, td):nth-child(3) { width: 30%; }
-  .admwide .admtablewrap .admtable.mbrgrid.teamtable :is(th, td):nth-child(4) { width: 130px; }
+  .admwide .admtablewrap .admtable.mbrgrid.teamtable :is(th, td):nth-child(4) { width: 20%; }
   /* Roles: capability (rest) then three equal Yes/No columns */
-  .admwide .admtablewrap .admtable.mbrgrid.roletable :is(th, td):not(:first-child) { width: 120px; }
+  .admwide .admtablewrap .admtable.mbrgrid.roletable :is(th, td):not(:first-child) { width: 18%; }
   .admwide .admtablewrap .admtable.mbrgrid.roletable td:first-child { max-width: none; white-space: normal; }
+
+  .admwide .admtablewrap .admtable.mbrgrid.roletable td { height: 44px; padding-block: var(--space-2); }
+  .admwide .admtablewrap .admtable.mbrgrid th { height: 40px; padding-block: var(--space-2); }
+  .admtable.mbrtable :is(th.mbr-act, td[data-label='Actions']) { box-shadow: none; }
 
   /* Actions: icons side by side at the row end, pinned when the table scrolls */
   .admwide .admtablewrap .admtable.mbrgrid td[data-label='Actions'] .mbracts { display: inline-flex; flex-wrap: nowrap; gap: var(--space-1); justify-content: flex-end; }
 }
 
-/* ---------- Table width: the tables stop growing at a readable width, so no column is left with a wide empty gap.
-   Toolbar, intro text, table card and pager share one width per tab and sit on the same left edge as the tabs. ---------- */
+/* ---------- Table width: one frame for all three tabs. Tabs, intro, toolbar, table card and pager share one width, the whole
+   content column up to 1200 px, so the table lines up with the page head and the tab underline and no void is left at the right. ---------- */
 @media (min-width: 1100px) {
-  .admwide { --mbr-w: 1000px; }
-  .admwide:has(.teamtable) { --mbr-w: 900px; }
-  .admwide:has(.roletable) { --mbr-w: 820px; }
+  .admwide { --mbr-w: 1200px; }
   .admwide .mbrbar, .admwide .admtablewrap:has(.mbrgrid), .admwide .admtablewrap:has(.mbrgrid) + .tpager, .admwide .mbrtabs ~ p.muted { max-width: var(--mbr-w); }
-  /* Roles: capability, then three equal centred columns */
-  .admwide .admtablewrap .admtable.mbrgrid.roletable :is(th, td):not(:first-child) { width: 132px; text-align: center; }
+  .admwide .mbrtabs { max-width: var(--mbr-w); }
+  .admwide .admtablewrap .admtable.mbrgrid.roletable :is(th, td):not(:first-child) { text-align: center; }
+}
+
+/* Narrow desktop (tablet landscape): the three Yes/No columns shrink so the capability text keeps one line. */
+@media (min-width: 640px) and (max-width: 1099px) {
+  .admwide .admtablewrap .admtable.mbrgrid.roletable :is(th, td):not(:first-child) { width: 14%; text-align: center; }
+  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(6) { width: 88px; }
 }
 
 /* Touch sizes (below 980 px or a coarse pointer, styles.css makes controls 44 px): the row, toolbar and role select follow. */
