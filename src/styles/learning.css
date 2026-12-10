@@ -47,10 +47,6 @@
 .lf-agroups { display: grid; gap: var(--space-6); }
 .lf-agroup { min-width: 0; }
 
-/* The IconButton tooltip class (.tip in styles.css) also matches .callout.tip (lesson and assignment tip callouts):
-   it shrinks them to 240 px with white text. Undo it here until the shared tooltip class is renamed (shared-file request). */
-.callout.tip { z-index: auto; max-width: none; padding: 12px 16px 12px 19px; border-radius: var(--radius); background: var(--ok-soft); color: var(--text); font-size: inherit; font-weight: inherit; line-height: inherit; box-shadow: none; pointer-events: auto; }
-
 /* ---------- Learning path: one module card per module, same slots in every card ---------- */
 .lf-mods { grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); }
 .lf-mod { cursor: default; }

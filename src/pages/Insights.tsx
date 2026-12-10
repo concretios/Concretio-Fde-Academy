@@ -76,7 +76,7 @@ export function BarChart({ bars, fmt, avg, avgLabel, summary }: { bars: Bar[]; f
                       <i style={{ height: b.value ? pct(b.value) : undefined, ['--i' as string]: i }} />
                     </span>
                   </Tooltip.Trigger>
-                  <Tooltip.Portal><Tooltip.Content className="tip" side="top" sideOffset={6}>{b.tip}</Tooltip.Content></Tooltip.Portal>
+                  <Tooltip.Portal><Tooltip.Content className="ui-tip" side="top" sideOffset={6}>{b.tip}</Tooltip.Content></Tooltip.Portal>
                 </Tooltip.Root>
               </li>
             ))}

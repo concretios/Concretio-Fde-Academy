@@ -808,7 +808,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .certfoot { display: flex; justify-content: space-between; gap: 16px; width: 100%; margin-top: 26px; font-size: .88rem; color: #5b5240; flex-wrap: wrap; }
 @media print {
   @page { size: landscape; margin: 12mm; }
-  .sidebar, .mobilebar, .noprint, .celeb, .scrim { display: none !important; }
+  .sidebar, .mobilebar, .noprint, .celeb, .scrim, .notif-desk { display: none !important; }
   .app, .main { display: block !important; padding: 0 !important; margin: 0 !important; background: #fff !important; }
   .cert { box-shadow: none; border: 0; }
 }
@@ -1462,7 +1462,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .rowact.danger:hover { background: var(--bad-soft); color: var(--bad); }
 .rowact:disabled { color: var(--disabled); background: transparent; cursor: not-allowed; }
 @media (pointer: coarse) { .rowact { width: 44px; height: 44px; } }
-.tip { z-index: var(--z-popover); max-width: 240px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--text); color: var(--surface); font-size: .8125rem; font-weight: 500; line-height: 1.4; box-shadow: var(--shadow-lg); pointer-events: none; }
+.ui-tip { z-index: var(--z-popover); max-width: 240px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--text); color: var(--surface); font-size: .8125rem; font-weight: 500; line-height: 1.4; box-shadow: var(--shadow-lg); pointer-events: none; }
 .confirm .bld-field > span { display: block; } /* "Type <name> to confirm" reads as one sentence, not three spread cells */
 
 /* ---------- Home hero band: the single focal point of admin, manager and learner Home ----------

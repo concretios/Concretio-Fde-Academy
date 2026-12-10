@@ -13,7 +13,7 @@ export function IconButton({ icon, label, onClick, tone = 'default', disabled }:
         </button>
       </Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content className="tip" side="top" sideOffset={6}>{label}</Tooltip.Content>
+        <Tooltip.Content className="ui-tip" side="top" sideOffset={6}>{label}</Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>
   );
