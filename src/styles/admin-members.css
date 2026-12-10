@@ -68,6 +68,17 @@
   .admwide .admtablewrap .admtable.mbrgrid td[data-label='Actions'] .mbracts { display: inline-flex; flex-wrap: nowrap; gap: var(--space-1); justify-content: flex-end; }
 }
 
+/* ---------- Table width: the tables stop growing at a readable width, so no column is left with a wide empty gap.
+   Toolbar, intro text, table card and pager share one width per tab and sit on the same left edge as the tabs. ---------- */
+@media (min-width: 1100px) {
+  .admwide { --mbr-w: 1000px; }
+  .admwide:has(.teamtable) { --mbr-w: 900px; }
+  .admwide:has(.roletable) { --mbr-w: 820px; }
+  .admwide .mbrbar, .admwide .admtablewrap:has(.mbrgrid), .admwide .admtablewrap:has(.mbrgrid) + .tpager, .admwide .mbrtabs ~ p.muted { max-width: var(--mbr-w); }
+  /* Roles: capability, then three equal centred columns */
+  .admwide .admtablewrap .admtable.mbrgrid.roletable :is(th, td):not(:first-child) { width: 132px; text-align: center; }
+}
+
 /* Touch sizes (below 980 px or a coarse pointer, styles.css makes controls 44 px): the row, toolbar and role select follow. */
 @media (max-width: 979px), (pointer: coarse) {
   .mbrbar :is(input[type='text'], select, .btn) { height: 44px; }

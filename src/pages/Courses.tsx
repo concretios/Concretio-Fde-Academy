@@ -295,7 +295,7 @@ function CourseHome({ c }: { c: Course }) {
           {c.status === 'draft' && <div className="card notice">Draft: only admins can see this course.</div>}
         </div>
       )}
-      <div className="lc-course">
+      <div className="lc-coursepage">
         <section className="card lc-sum" aria-label="Your progress">
           <div className="lc-sum-main">
             <div className="lc-sum-head"><b className="lc-sum-pct">{pct}%</b> <span className="lc-sum-lbl">complete</span></div>
