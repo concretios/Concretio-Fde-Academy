@@ -307,6 +307,37 @@ function HealthPanel({ health }: { health: HealthRow[] }) {
   );
 }
 
+/** Teams: one row per manager, one column per figure, paged. Same table system as Course health so the two panels read alike. */
+type TeamRow = { id: string; name: string; reports: number; activeWeek: number; avg: number; need: number };
+function TeamsPanel({ teams }: { teams: TeamRow[] }) {
+  const pg = useTablePage(teams, 5);
+  return (
+    <Panel title="Teams" action={<a className="small" href="#/team">Open teams</a>}>
+      {teams.length === 0 ? <EmptyState title="No teams yet. Make someone a manager and pick who reports to them in Members and roles." /> : (
+        <>
+          <div className={`matrixwrap${pg.wrap}`}>
+            <table className="matrix teams compact">
+              <thead><tr><th>Manager</th><th className="num">People</th><th className="num">Active this week</th><th>Average progress</th><th className="num">Need attention</th></tr></thead>
+              <tbody ref={pg.body}>
+                {pg.rows.map((t) => (
+                  <tr key={t.id} className="rowgo" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) window.location.hash = href('team', t.id); }}>
+                    <td><a className="pwho" href={href('team', t.id)}><Avatar name={t.name} /><span><b title={t.name}>{t.name}</b><small>{t.reports ? 'Manager' : 'No reports yet'}</small></span></a></td>
+                    <td className="num" data-label="People">{t.reports}</td>
+                    <td className="num" data-label="Active this week">{t.activeWeek} <span className="muted">of {t.reports}</span></td>
+                    <td className="mcell" data-label="Average progress"><Progress value={t.avg} /><span>{t.avg}%</span></td>
+                    <td className="num" data-label="Need attention">{t.need ? <span className="reason">{t.need}</span> : <span className="muted">0</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {pg.foot}
+        </>
+      )}
+    </Panel>
+  );
+}
+
 /* ---------------- admin home ---------------- */
 interface Overview {
   members: { total: number; active: number; disabled: number; admin: number; manager: number; learner: number; activeWeek: number; neverActive: number; joinedMonth: number; noManager: number };
@@ -371,22 +402,7 @@ export function AdminHome() {
         <div className="adm-col">
           <HealthPanel health={health} />
 
-          <Panel title="Teams" action={<a className="small" href="#/team">Open teams</a>}>
-            <div className="tmlist">
-              <PagedList items={teamStats} getKey={(t) => t.id} pageSize={5} label="Teams" empty={<EmptyState title="No teams yet. Make someone a manager and pick who reports to them in Members and roles." />}
-                render={(t) => (
-                  <a className="tmrow" href={href('team', t.id)}>
-                    <span className="pwho"><Avatar name={t.name} /><span><b title={t.name}>{t.name}</b><small>{t.reports ? 'Manager' : 'No reports yet'}</small></span></span>
-                    <dl className="tmstats">
-                      <div><dt>People</dt><dd>{t.reports}</dd></div>
-                      <div><dt>Active this week</dt><dd>{t.activeWeek} <span className="muted">of {t.reports}</span></dd></div>
-                      <div><dt>Average progress</dt><dd className="tmprog"><Progress value={t.avg} /><span>{t.avg}%</span></dd></div>
-                      <div><dt>Need attention</dt><dd>{t.need ? <span className="reason">{t.need}</span> : <span className="muted">0</span>}</dd></div>
-                    </dl>
-                  </a>
-                )} />
-            </div>
-          </Panel>
+          <TeamsPanel teams={teamStats} />
         </div>
 
         <div className="adm-col">
