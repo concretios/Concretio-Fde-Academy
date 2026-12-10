@@ -75,7 +75,7 @@ Roles column: A admin, M manager, L learner, G guest. "Any signed in" means A, M
 | Mobile bar and drawer (below 980 px) | all | Menu opens the drawer on `Modal`, locks page scroll, Esc and scrim close it | T5, T4 |
 | Concept drawer (`ConceptDrawer`) | any signed in | Opens from a concept link, scroll lock, focus return | T4 |
 | Confirm dialogs (`ask()`) | A, M | Open, confirm and cancel, Esc, focus return | T4, T8 |
-| Unsaved-changes guard (`lib/unsaved.ts`) | A (groups, course builder, due dates forms) | Leaving with edits asks first; stay and leave both work | T8 |
+| Unsaved-changes guard (`lib/unsaved.ts`) | A (groups, course builder) | Leaving with edits asks first; stay and leave both work | T8 |
 | Celebration (milestone, certificate) | L | Plays once when a milestone is reached | T6, T7 |
 | Tree overlay (`TreeOverlay`) | any signed in | Opens, animates, closes | T6 |
 | Keyboard shortcuts (`g h`, `g d`, `g p`, `g l`, `c`, `?`) | any signed in | Still navigate; `?` opens shortcut help | T5 |
