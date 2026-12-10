@@ -121,6 +121,17 @@ const pairs: [string, string, number, string][] = [
   ['--accent-bar', '--surface3', UI, 'progress fill start on the track'],
   ['--accent-2', '--surface', UI, 'today bar and chart marks on cards'],
   ['--btn-line', '--surface', UI, 'input border on cards'],
+  // Certificate paper (src/styles/certificate.css): fixed light colours, the same in both themes. A '#...' name is the colour itself.
+  ['#0f172a', '#fffdf8', T, 'certificate name and frame ink on paper'],
+  ['#334155', '#fffdf8', T, 'certificate body text on paper'],
+  ['#475569', '#fffdf8', T, 'certificate muted text on paper'],
+  ['#1d4ed8', '#fffdf8', T, 'certificate heading, accent blue on paper'],
+  ['#0b2a5b', '#fffdf8', T, 'certificate heading, accent navy on paper'],
+  ['#0f766e', '#fffdf8', T, 'certificate heading, accent teal on paper'],
+  ['#15803d', '#fffdf8', T, 'certificate heading, accent green on paper'],
+  ['#86198f', '#fffdf8', T, 'certificate heading, accent plum on paper'],
+  ['#475569', '#fffdf8', T, 'certificate heading, accent slate on paper'],
+  ['#b42318', '#fffdf8', T, 'certificate REVOKED stamp on paper'],
 ];
 
 let failed = 0;
@@ -128,10 +139,10 @@ for (const [name, tokens] of [['light', light], ['dark', dark]] as const) {
   console.log(`\n${name} theme`);
   for (const [fg, bg, min, what] of pairs) {
     const label = `${fg} on ${bg}`.padEnd(46);
-    const f = parse(tokens[fg] ?? '', tokens);
-    const b = parse(tokens[bg] ?? '', tokens);
+    const f = parse(fg.startsWith('#') ? fg : tokens[fg] ?? '', tokens);
+    const b = parse(bg.startsWith('#') ? bg : tokens[bg] ?? '', tokens);
     if (!f || !b) {
-      const why = !(fg in tokens) || !(bg in tokens) ? 'token missing' : 'not a colour I can resolve';
+      const why = (!fg.startsWith('#') && !(fg in tokens)) || (!bg.startsWith('#') && !(bg in tokens)) ? 'token missing' : 'not a colour I can resolve';
       console.log(`  FAIL  ${label} ${why}`);
       failed++;
       continue;

@@ -1,0 +1,87 @@
+/* Certificate artboard (src/components/certificate). Every size inside the board is in cqw, so it scales the same on
+   screen, in print and in thumbnails. The board is paper: it stays light in the dark theme. */
+
+.cta-wrap { width: 100%; }
+.cta-sample { display: inline-block; margin: 0 0 6px; padding: 3px 9px; border: 1px solid var(--border-strong, #c8ced6); border-radius: 999px; font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted, #475569); }
+
+.cta-board { --cta-ink: #0f172a; --cta-body: #334155; --cta-muted: #475569; --cta-paper: #fffdf8;
+  container-type: inline-size; position: relative; width: 100%; overflow: hidden; color-scheme: light;
+  background: var(--cta-paper); color: var(--cta-ink); border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .14), 0 14px 34px rgba(15, 23, 42, .16);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; break-inside: avoid; }
+.cta-board[data-orient='landscape'] { aspect-ratio: 1.414; }
+.cta-board[data-orient='portrait'] { aspect-ratio: 1 / 1.414; }
+.cta-board[data-orient='square'] { aspect-ratio: 1; }
+.cta-board p { margin: 0; }
+
+/* Revoked: the content fades, the stamp sits across it (same red and angle as before). */
+.cta-content { position: absolute; inset: 0; }
+.cta-board[data-revoked] .cta-content { opacity: .55; }
+.cta-board[data-revoked]::after { content: 'REVOKED'; position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%) rotate(-14deg); font: 800 5.6cqw/1 Georgia, serif; letter-spacing: .12em; color: #b42318; border: .45cqw solid #b42318; padding: .5cqw 2cqw; border-radius: 1cqw; white-space: nowrap; }
+
+/* ---------- Shared pieces ---------- */
+.cta-logo { display: block; height: 3.7cqw; aspect-ratio: 1200 / 388; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-position: center; mask-position: center; }
+.cta-seal { display: block; width: 9.4cqw; height: 9.4cqw; flex: none; margin-top: .8cqw; }
+.cta-cred { font-size: 1.05cqw; line-height: 1.55; color: var(--cta-muted); text-align: center; overflow-wrap: anywhere; display: grid; }
+.cta-cred b { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .06em; color: var(--cta-ink); }
+
+/* ---------- Classic ---------- */
+.cta-classic { position: absolute; inset: 0; }
+.cta-cl-frame { position: absolute; inset: 2.2cqw; border: max(1.5px, .3cqw) solid var(--cta-ink); pointer-events: none; }
+.cta-cl-frame::after { content: ''; position: absolute; inset: .75cqw; border: max(1px, .08cqw) solid var(--cta-ink); opacity: .55; }
+.cta-cl-corner { position: absolute; width: 2.1cqw; height: 2.1cqw; border: 0 solid var(--cta-accent); pointer-events: none; }
+.cta-cl-corner[data-at='tl'] { top: 3.5cqw; left: 3.5cqw; border-top-width: max(1.5px, .22cqw); border-left-width: max(1.5px, .22cqw); }
+.cta-cl-corner[data-at='tr'] { top: 3.5cqw; right: 3.5cqw; border-top-width: max(1.5px, .22cqw); border-right-width: max(1.5px, .22cqw); }
+.cta-cl-corner[data-at='bl'] { bottom: 3.5cqw; left: 3.5cqw; border-bottom-width: max(1.5px, .22cqw); border-left-width: max(1.5px, .22cqw); }
+.cta-cl-corner[data-at='br'] { bottom: 3.5cqw; right: 3.5cqw; border-bottom-width: max(1.5px, .22cqw); border-right-width: max(1.5px, .22cqw); }
+.cta-cl-body { position: absolute; inset: 0; padding: 5.4cqw 8cqw 4.8cqw; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1.2cqw; }
+.cta-cl-main { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1cqw; }
+.cta-cl-heading { font-size: 1.35cqw; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; color: var(--cta-accent); overflow-wrap: anywhere; text-wrap: balance; }
+.cta-cl-small { font-size: 1.5cqw; line-height: 1.35; color: var(--cta-body); overflow-wrap: anywhere; }
+.cta-cl-name, .cta-cl-course { font-family: Georgia, 'Times New Roman', serif; max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.cta-cl-name { font-size: 5.6cqw; color: var(--cta-ink); padding: .2cqw 3cqw 1cqw; margin: .4cqw 0; background: linear-gradient(var(--cta-ink), var(--cta-ink)) bottom / 100% max(1px, .1cqw) no-repeat; }
+.cta-cl-name[data-t='1'] { font-size: 4.2cqw; }
+.cta-cl-name[data-t='2'] { font-size: 3.4cqw; }
+.cta-cl-name[data-t='3'] { font-size: 2.8cqw; }
+.cta-cl-name[data-t='4'] { font-size: 2.3cqw; }
+.cta-cl-course { font-size: 3.2cqw; color: var(--cta-accent); margin: .2cqw 0 .6cqw; }
+.cta-cl-course[data-t='1'] { font-size: 2.6cqw; }
+.cta-cl-course[data-t='2'] { font-size: 2.2cqw; }
+.cta-cl-course[data-t='3'] { font-size: 1.9cqw; }
+.cta-cl-foot { width: 100%; display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: end; gap: 2cqw; font-size: 1.3cqw; color: var(--cta-body); }
+.cta-cl-date { text-align: left; }
+.cta-cl-org { text-align: right; }
+.cta-cl-sig { text-align: center; }
+.cta-cl-sig > span { display: block; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 1.7cqw; color: var(--cta-ink); padding-top: .5cqw; border-top: max(1px, .08cqw) solid var(--cta-ink); max-width: 28cqw; margin: 0 auto; overflow-wrap: anywhere; }
+
+/* ---------- Learner page around the board ---------- */
+.cta-page { display: grid; gap: 14px; }
+.cta-page > * { min-width: 0; }
+.cta-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cta-bar-quiet { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-left: auto; }
+.cta-stage { padding: clamp(6px, 2.4vw, 28px); background: var(--surface3, #e3e6ea); border: 1px solid var(--border); border-radius: var(--radius-lg, 14px); }
+.cta-stage .cta-wrap { margin: 0 auto; }
+.cta-stage .cta-wrap[data-orient='landscape'] { max-width: min(960px, 100%); }
+.cta-stage .cta-wrap[data-orient='portrait'], .cta-stage .cta-wrap[data-orient='square'] { max-width: min(560px, 100%); }
+@media (min-width: 980px) { .cta-page > .cta-stage { margin-right: 52px; } } /* lines up with the action bar, clear of the bell */
+@media (max-width: 640px) {
+  .cta-bar { flex-direction: column; align-items: stretch; }
+  .cta-bar .btn { width: 100%; }
+  .cta-bar-quiet { margin-left: 0; flex-direction: column; align-items: stretch; }
+}
+
+/* ---------- Print: the page follows the template's orientation ---------- */
+@page cert-landscape { size: A4 landscape; margin: 10mm; }
+@page cert-portrait { size: A4 portrait; margin: 10mm; }
+.cta-board[data-orient='landscape'] { page: cert-landscape; }
+.cta-board[data-orient='portrait'] { page: cert-portrait; }
+@media print {
+  .cta-stage, .cta-page > .cta-stage { padding: 0; margin: 0; background: none; border: 0; border-radius: 0; }
+  .cta-stage .cta-wrap { max-width: none; }
+  .cta-sample { display: none; }
+  .cta-board { box-shadow: none; border-radius: 0; margin: 0 auto; }
+  /* A4 less the 10mm margins is 277 x 190 mm landscape and 190 x 277 mm portrait; keep the whole board on one page. */
+  .cta-board[data-orient='landscape'] { width: 264mm; }
+  .cta-board[data-orient='portrait'] { width: 186mm; }
+  .cta-board[data-orient='square'] { width: 180mm; }
+}

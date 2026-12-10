@@ -8,6 +8,8 @@ import { useApi } from '../lib/api';
 import { href } from '../lib/router';
 import { useQueryText } from '../lib/hashQuery';
 import { LOGO_FULL } from '../components/Sidebar';
+import { CertificateArt } from '../components/certificate/CertificateArt';
+import { DEFAULT_TWEAKS, type TemplateId, type TemplateTweaks } from '../../shared/certTemplates';
 import { Badge, Button, CopyButton, EmptyState, LinkButton, PageHead, PagedList, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { Icon } from '../ui/icons';
@@ -20,7 +22,8 @@ const longDate = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: '
 export const verifyUrl = (id: string) => `${window.location.origin}/#/verify/${id}`;
 
 /* ---------------- A learner's certificate for one course ---------------- */
-type Claim = { state: 'loading' } | { state: 'ok'; cert: MyCertificate; created: boolean } | { state: 'error'; error: string };
+interface CertTemplate { id: TemplateId; tweaks: TemplateTweaks }
+type Claim = { state: 'loading' } | { state: 'ok'; cert: MyCertificate; created: boolean; template: CertTemplate } | { state: 'error'; error: string };
 
 /** exit: where the back button goes; the course home by default (the FDE Program passes its final assessment page). */
 export function CourseCertificate({ c, exit }: { c: Course; exit?: { href: string; label: string } }) {
@@ -34,7 +37,7 @@ export function CourseCertificate({ c, exit }: { c: Course; exit?: { href: strin
         const j = await r.json().catch(() => ({}));
         if (!live) return;
         if (!r.ok) setRes({ state: 'error', error: j.error || `Could not load the certificate (${r.status})` });
-        else setRes({ state: 'ok', cert: j.certificate as MyCertificate, created: !!j.created });
+        else setRes({ state: 'ok', cert: j.certificate as MyCertificate, created: !!j.created, template: (j.template as CertTemplate | undefined) ?? { id: 'classic', tweaks: DEFAULT_TWEAKS } });
       })
       .catch(() => live && setRes({ state: 'error', error: 'The server is not reachable. Check your connection and refresh.' }));
     return () => { live = false; };
@@ -52,27 +55,19 @@ export function CourseCertificate({ c, exit }: { c: Course; exit?: { href: strin
   const cert = res.cert;
   const url = verifyUrl(cert.id);
   return (
-    <div className="stack">
+    <div className="cta-page">
       {res.created && <div className="card certnew noprint" role="status"><Icon name="award" /> <b>Well done. Your certificate is issued.</b> <span className="muted">Share the verify link so anyone can check it.</span></div>}
       {cert.status === 'revoked' && <div className="card notice noprint certwarn" role="alert">An admin revoked this certificate on {longDate(cert.revokedAt!)}. The verify link shows it as revoked. Ask an admin if you think this is a mistake.</div>}
-      <div className="row noprint certtop">
+      <div className="cta-bar noprint certtop">
         <Button variant="primary" onClick={() => window.print()} disabled={cert.status === 'revoked'}>Print or save as PDF</Button>
         <CopyButton text={url} className="btn" label="Copy verify link" />
-        <LinkButton variant="ghost" href={href('verify', cert.id)}>Open verify page</LinkButton>
-        <LinkButton variant="ghost" href={backTo.href}>{backTo.label}</LinkButton>
+        <span className="cta-bar-quiet">
+          <LinkButton variant="ghost" href={href('verify', cert.id)}>Open verify page</LinkButton>
+          <LinkButton variant="ghost" href={backTo.href}>{backTo.label}</LinkButton>
+        </span>
       </div>
-      <div className={`cert${cert.status === 'revoked' ? ' revoked' : ''}`} role="img" aria-label={`Certificate of completion for ${cert.name}, ${cert.course}`}>
-        <div className="certin">
-          <img src={LOGO_FULL} alt="Concretio" height={34} />
-          <div className="certkick">Certificate of completion</div>
-          <p className="certsmall">This certifies that</p>
-          <div className="certname">{cert.name}</div>
-          <p className="certsmall">has completed the course</p>
-          <div className="certlevel">{cert.course}</div>
-          <p className="certsmall">at Concretio Academy</p>
-          <div className="certfoot"><span>Issued on {longDate(cert.issuedAt)}</span><span>Concretio Academy</span></div>
-          <div className="certid">Credential ID <b>{cert.id}</b><br />Verify at {url.replace(/^https?:\/\//, '')}</div>
-        </div>
+      <div className="cta-stage">
+        <CertificateArt templateId={res.template.id} tweaks={res.template.tweaks} data={{ name: cert.name, course: cert.course, issuedAt: cert.issuedAt, credentialId: cert.id, verifyUrl: url, revoked: cert.status === 'revoked' }} />
       </div>
     </div>
   );
