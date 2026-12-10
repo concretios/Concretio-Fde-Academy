@@ -43,9 +43,19 @@
 .lf-acard:hover .lf-acard-foot svg { transform: translateX(2px); }
 .lf-acard:hover .t-link { color: var(--link-hover); text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .lf-acard-foot svg { transition: none; } .lf-acard:hover .lf-acard-foot svg { transform: none; } }
-/* One section per module, full width, so every heading reads in full. */
-.lf-agroups { display: grid; gap: var(--space-6); }
-.lf-agroup { min-width: 0; }
+/* One collapsible section per module. From 1100 px two modules sit side by side so the right side is used;
+   each card list then fits one or two columns of its own half. */
+.lf-agroups { display: grid; gap: var(--space-4); align-items: start; }
+@media (min-width: 1100px) { .lf-agroups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.lf-agroup { min-width: 0; display: block; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
+.lf-agroup[open] > .lf-acards { margin-top: var(--space-3); }
+.lf-ahead { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; list-style: none; border-radius: var(--radius-sm); }
+.lf-ahead::-webkit-details-marker { display: none; }
+.lf-ahead:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
+.lf-ahead h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-achev { display: inline-flex; color: var(--muted); transition: transform var(--fast); }
+.lf-agroup:not([open]) .lf-achev { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .lf-achev { transition: none; } }
 
 /* ---------- Learning path: one module card per module, same slots in every card ---------- */
 .lf-mods { grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); }

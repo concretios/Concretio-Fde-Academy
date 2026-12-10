@@ -3,7 +3,7 @@
    the shell and the table system stay in src/styles.css, which is imported first. */
 
 /* ---------- Admin and manager Home ----------
-   Main column (Needs your action, Course health) and right rail (Recent changes, Teams) from 1200 px; one column below.
+   Main column (Course health, Teams) and right rail (Needs your action, Recent changes) from 1200 px; one column below.
    The two columns are independent stacks: no panel is stretched, so a short list stays short and the next panel follows. */
 .adm-home { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 @media (min-width: 1200px) { .adm-home { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
@@ -21,6 +21,9 @@
 .panel .empty-state b { font-weight: 500; color: var(--muted); }
 .feed .paged-list > li + li { border-top: 1px solid var(--border); border-radius: 0; }
 .plist-more { margin: 0; }
+/* Home panels page with "Show more", and the list itself stops growing at 440 px and scrolls inside the panel, so a
+   long Teams, Needs your action or Recent changes list can never stretch the page. */
+.adm-col .paged-list { max-height: 440px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 
 /* Recent changes: text clamps to two lines, the time sits on the first line's baseline. */
 .feed li > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.45; }
@@ -38,6 +41,11 @@
 .tmprog { display: inline-flex; align-items: center; gap: 6px; }
 .tmprog .progress { width: 36px; height: 6px; margin: 0; }
 .tmrow .reason { line-height: 1.4; }
+/* In the wide main column a team is one row: who on the left, the 2 x 2 stats on the right. */
+@media (min-width: 1200px) {
+  .adm-col:first-child .tmrow { grid-template-columns: minmax(160px, 2fr) minmax(0, 3fr); align-items: center; gap: var(--space-4); }
+  .adm-col:first-child .tmstats { padding-top: 0; border-top: 0; }
+}
 
 /* Table headers that name a course stay one line and end in an ellipsis; the full name is the th title. */
 .th-trunc { display: block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -57,14 +65,15 @@
 }
 
 /* ---------- Members and roles ----------
-   Member takes the spare width (name and email truncate with a title, capped at 460 px); Role, Status, Last active,
-   Joined and Actions are content-sized and sit together at the right.
+   Member is about 30% wide (name and email truncate with a title, capped at 340 px); Role, Status, Last active,
+   Joined and Actions share the rest, so no column is left with a wide empty gap.
    Actions is a fixed, always-visible icon column at the row end. */
-.admtable.mbrtable:not(.roletable) :is(th, td) { width: 1%; white-space: nowrap; }
-.admtable.mbrtable:not(.roletable):not(.teamtable) :is(th, td):first-child { width: auto; }
+.admtable.mbrtable:not(.roletable) :is(th, td) { white-space: nowrap; }
+.admtable.mbrtable.teamtable :is(th, td) { width: 1%; }
+.admtable.mbrtable:not(.roletable):not(.teamtable) :is(th, td):first-child { width: 30%; }
 .admtable.mbrtable:not(.roletable):not(.teamtable) td:first-child { max-width: none; }
 .admtable.mbrtable.teamtable :is(th, td):nth-child(3) { width: auto; }
-.admtable.mbrtable:not(.roletable) .mbrwho { max-width: 460px; }
+.admtable.mbrtable:not(.roletable) .mbrwho { max-width: 340px; }
 .admtable.mbrtable .mbrrole { width: 130px; min-width: 0; max-width: 130px; }
 .admtable.mbrtable.teamtable .mbrrole { width: 200px; max-width: 200px; }
 .admtable.mbrtable :is(th, td).mbr-act, .admtable.mbrtable td[data-label='Actions'] { width: 120px; min-width: 120px; }

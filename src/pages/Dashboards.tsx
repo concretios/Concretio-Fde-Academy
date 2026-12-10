@@ -202,7 +202,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
         </Panel>
         <Panel title="Latest quiz results">
           <div className="qlist">
-            <PagedList items={feed} getKey={(x) => x.personId + x.what + x.at} label="Latest quiz results" empty={<EmptyState title="No quiz taken in the last 30 days." />} render={(x) => (
+            <PagedList items={feed} getKey={(x) => x.personId + x.what + x.at} pageSize={4} label="Latest quiz results" empty={<EmptyState title="No quiz taken in the last 30 days." />} render={(x) => (
               <>
                 <span className={`qdot ${x.passed ? 'ok' : 'bad'}`} aria-label={x.passed ? 'Passed' : 'Not passed'} />
                 <span className="qwhat"><b>{x.person}</b><small>{x.what}</small></span>
@@ -376,26 +376,10 @@ export function AdminHome() {
         <StatCard icon="plus" label="New members" value={m.joinedMonth} hint={m.joinedMonth ? 'joined in the last 30 days' : 'none in the last 30 days'} />
       </div>
 
-      {/* Main column and right rail are two independent stacks: each panel is as tall as its content, long lists page. */}
+      {/* Main column (Course health, Teams) and right rail (Needs your action, Recent changes) are two independent stacks: each panel is as tall as its content, long lists page. */}
       <div className="adm-home">
         <div className="adm-col">
-          <Panel title="Needs your action">
-            <div className="alist">
-              <PagedList items={actions} getKey={(a) => a.text} label="Needs your action" empty={<EmptyState title="All clear. Nothing waits for an admin." />}
-                render={(a) => <a href={a.href} className={a.tone ?? ''}><b>{a.n}</b><span>{a.text}</span><Icon name="arrow" size={16} /></a>} />
-            </div>
-          </Panel>
-
           <HealthPanel health={health} />
-        </div>
-
-        <div className="adm-col">
-          <Panel title="Recent changes" action={<a className="small" href="#/activity">Full log</a>}>
-            <div className="feed">
-              <PagedList items={o.activity} getKey={(a) => a.id} label="Recent changes" empty={<EmptyState title="No changes yet." />}
-                render={(a) => <><span title={a.text}>{a.text}</span><time dateTime={new Date(a.at).toISOString()}>{ago(a.at)}</time></>} />
-            </div>
-          </Panel>
 
           <Panel title="Teams" action={<a className="small" href="#/team">Open teams</a>}>
             <div className="tmlist">
@@ -411,6 +395,22 @@ export function AdminHome() {
                     </dl>
                   </a>
                 )} />
+            </div>
+          </Panel>
+        </div>
+
+        <div className="adm-col">
+          <Panel title="Needs your action">
+            <div className="alist">
+              <PagedList items={actions} getKey={(a) => a.text} label="Needs your action" empty={<EmptyState title="All clear. Nothing waits for an admin." />}
+                render={(a) => <a href={a.href} className={a.tone ?? ''}><b>{a.n}</b><span>{a.text}</span><Icon name="arrow" size={16} /></a>} />
+            </div>
+          </Panel>
+
+          <Panel title="Recent changes" action={<a className="small" href="#/activity">Full log</a>}>
+            <div className="feed">
+              <PagedList items={o.activity} getKey={(a) => a.id} label="Recent changes" empty={<EmptyState title="No changes yet." />}
+                render={(a) => <><span title={a.text}>{a.text}</span><time dateTime={new Date(a.at).toISOString()}>{ago(a.at)}</time></>} />
             </div>
           </Panel>
         </div>

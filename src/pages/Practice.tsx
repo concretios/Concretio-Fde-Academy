@@ -164,11 +164,12 @@ export function AssignmentsPage({ id }: { id?: string }) {
       {groups.length === 0 && <EmptyState title="No assignments match this filter." />}
       <div className="lf-agroups">
       {groups.map(({ m, all, items }) => (
-        <section key={m.id} className="dsec lf-agroup" aria-labelledby={`am-${m.id}`}>
-          <div className="dsec-head">
+        <details key={m.id} className="dsec lf-agroup" open>
+          <summary className="dsec-head lf-ahead">
+            <span className="lf-achev" aria-hidden><Icon name="chevronDown" size={18} /></span>
             <h2 id={`am-${m.id}`} className="t-section" title={`Module ${m.number}: ${m.title}`}>Module {m.number}: {m.title}</h2>
             <span className="t-meta lf-num">{all.filter((x) => statusOf(x.assignment.id) === 'done').length}/{all.length} done</span>
-          </div>
+          </summary>
           <ul className="tcards lf-acards">
             {items.map(({ assignment: a }) => {
               const st = p.assignments[a.id];
@@ -194,7 +195,7 @@ export function AssignmentsPage({ id }: { id?: string }) {
               );
             })}
           </ul>
-        </section>
+        </details>
       ))}
       </div>
     </div>

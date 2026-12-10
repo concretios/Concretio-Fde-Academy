@@ -1095,9 +1095,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
-/* splash: the white logo needs ink on the light background */
-:root:not([data-theme='dark']) .splash img { filter: brightness(0) opacity(.8); }
-.spin { border-color: var(--surface3); border-top-color: var(--accent); }
+/* splash: navy in both themes (same as the boot screen in index.html), so a reload never flashes white and the white logo stays visible. */
 
 /* FDE overview: achievements and rules stay compact */
 .rules { margin: 8px 0 24px; }
