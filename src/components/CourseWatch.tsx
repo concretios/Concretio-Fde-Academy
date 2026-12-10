@@ -7,12 +7,11 @@ import { getProgress, onProgressChange, type Progress } from '../lib/store';
 /**
  * Celebrates the moment a course reaches 100% from something the learner just did (a lesson, the quiz, an approved final).
  * Progress loaded from the account is silent, so signing in on a new device never replays old celebrations.
- * The FDE Program has its own milestones (academyMilestones), so built-in courses are skipped here.
  */
 export function CourseWatch() {
   const res = useApi('/api/courses', (j) => (j.courses ?? []) as CourseCard[]);
   const cards = useRef<CourseCard[]>([]);
-  cards.current = res.state === 'ok' ? res.data.filter((c) => !c.builtin && c.open !== false) : [];
+  cards.current = res.state === 'ok' ? res.data.filter((c) => c.open !== false) : [];
   useEffect(() => {
     let last: Progress = getProgress();
     return onProgressChange((s, silent) => {

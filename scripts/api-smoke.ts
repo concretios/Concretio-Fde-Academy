@@ -6,7 +6,6 @@ import path from 'node:path';
 import { emptyProgress, isForeignLocal, type ProgressData } from '../shared/progress';
 import { seedRefusal } from './seed-guard';
 import { dayShift, funnel, toCsv, utcDay } from '../shared/insights';
-import { final as fdeFinal } from '../src/content/final';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'academy-smoke-'));
 const DATA_FILE = path.join(dir, 'db.json');
@@ -43,8 +42,8 @@ const fakeGoogle = {
 
 const { createApp, clearRateLimits } = await import('../server/app.js');
 // Emails are caught here instead of being sent.
-const mails: { to: string; subject: string; text: string }[] = [];
-const fakeMailer = { async send(m: { to: string; subject: string; text: string }) { mails.push(m); } };
+const mails: { to: string; subject: string; text: string; html: string }[] = [];
+const fakeMailer = { async send(m: { to: string; subject: string; text: string; html: string }) { mails.push(m); } };
 const mailTo = (to: string, about: RegExp) => [...mails].reverse().find((m) => m.to === to && about.test(m.subject));
 const tokenIn = (text = '') => /#\/reset\/([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? '';
 const settle = () => new Promise((r) => setTimeout(r, 50)); // emails leave in the background
@@ -99,6 +98,9 @@ try {
   check('signup rejects short password', (await a.call('POST', '/api/auth/signup', { email: 'a@concret.io', password: 'short' })).s === 400);
   const pw = new Client();
   check('password signup works', (await pw.call('POST', '/api/auth/signup', { email: 'pat@concret.io', password: 'longenough1', name: 'Pat Password' })).s === 201);
+  await settle();
+  { const w = mailTo('pat@concret.io', /^Welcome to Concretio Academy$/);
+    check('welcome: a new member gets a welcome email with the logo and an open button', !!w && /brand\/concretio-logo-white\.png/.test(w.html) && /Open the academy/.test(w.html), w?.text); }
   check('duplicate signup is refused', (await new Client().call('POST', '/api/auth/signup', { email: 'pat@concret.io', password: 'longenough1' })).s === 409);
   check('wrong password is refused', (await new Client().call('POST', '/api/auth/login', { email: 'pat@concret.io', password: 'wrongwrong1' })).s === 401);
   const oldPw = new Client();
@@ -270,10 +272,14 @@ try {
   check('admin cannot disable themselves', (await boss.call('PATCH', `/api/admin/users/${bossId}/status`, { disabled: true })).s === 409);
   check('a manager cannot disable anyone', (await lea.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: true })).s === 403);
   check('admin disables pat', (await boss.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: true })).s === 200);
+  await settle();
+  check('disabled: the person is emailed that the account is disabled', !!mailTo('pat@concret.io', /has been disabled/));
   check('a disabled person is shut out at once', (await pw.call('GET', '/api/auth/me')).s === 403 && (await pw.call('GET', '/api/progress')).s === 403);
   check('a disabled person cannot sign in', (await new Client().call('POST', '/api/auth/login', { email: 'pat@concret.io', password: 'longenough1' })).s === 403);
   check('the member list shows the disabled status', (await boss.call('GET', '/api/admin/users')).j?.users?.find((x: { id: string }) => x.id === patId)?.disabled === true);
   check('admin enables pat again', (await boss.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: false })).s === 200 && (await pw.call('GET', '/api/auth/me')).s === 200);
+  await settle();
+  check('disabled: and is emailed when active again', !!mailTo('pat@concret.io', /is active again/));
 
   // ---- activity log ----
   check('a manager cannot read the activity log', (await lea.call('GET', '/api/admin/activity')).s === 403);
@@ -282,9 +288,9 @@ try {
 
   check('role writes need JSON', (await fetch(base + `/api/admin/users/${leaId}/role`, { method: 'PATCH', headers: { 'Content-Type': 'text/plain', Cookie: boss.cookie }, body: 'role=admin' })).status === 415);
 
-  // ---- courses as data (FDE is built-in course 1) ----
+  // ---- courses as data ----
   const slugs = async (c: Client) => ((await c.call('GET', '/api/courses')).j?.courses ?? []).map((x: { slug: string }) => x.slug);
-  check('the catalog starts with FDE and the sample Onboarding course', JSON.stringify(await slugs(pw)) === '["fde","onboarding"]', JSON.stringify(await slugs(pw)));
+  check('the catalog starts with the sample Onboarding course only: the old built-in FDE Program is gone', JSON.stringify(await slugs(pw)) === '["onboarding"]', JSON.stringify(await slugs(pw)));
   const onb = (await pw.call('GET', '/api/courses/onboarding')).j?.course;
   check('the sample Onboarding course is published with lessons and a quiz, no answers', onb?.status === 'published' && onb?.body?.lessons?.length === 5 && onb?.body?.quiz?.length === 5 && onb.body.quiz.every((q: { answer: number }) => q.answer === -1));
   check('the sample Onboarding course can be taken', (await pw.call('POST', '/api/courses/onboarding/quiz', { answers: [1, 2, 1, 1, 1] })).j?.passed === true);
@@ -294,7 +300,7 @@ try {
     const hit = (await pw.call('POST', '/api/courses/onboarding/quiz', { answers: [0, 2, 1, 1, 1] })).j;
     check('L-3: a passed quiz shows the right answer to each question', hit?.passed === true && JSON.stringify(hit?.key) === '[[1],[2],[1],[1],[1]]', JSON.stringify(hit));
   }
-  check('the FDE course opens by slug', (await pw.call('GET', '/api/courses/fde')).j?.course?.builtin === true);
+  check('the old built-in FDE slug is gone', (await pw.call('GET', '/api/courses/fde')).s === 404);
   const draftBody = { title: 'Security basics', summary: 'Short course', body: { lessons: [{ title: 'Passwords', body: 'Use a manager.' }, { title: 'Phishing', body: 'Check the sender.' }], quiz: [{ q: 'Reuse passwords?', options: ['Yes', 'No'], answer: 1 }, { q: 'Click unknown links?', options: ['Yes', 'No', 'Maybe'], answer: 1 }], passMark: 50 } };
   check('a learner cannot create a course', (await pw.call('POST', '/api/admin/courses', draftBody)).s === 403);
   check('a manager cannot create a course', (await lea.call('POST', '/api/admin/courses', draftBody)).s === 403);
@@ -306,7 +312,7 @@ try {
   check('the same title gets its own link', (await boss.call('POST', '/api/admin/courses', { ...draftBody, body: { lessons: [], quiz: [] } })).j?.course?.slug === 'security-basics-2');
   check('a draft is hidden from learners', !(await slugs(pw)).includes('security-basics') && (await pw.call('GET', '/api/courses/security-basics')).s === 404);
   check('admins see drafts in the catalog', (await slugs(boss)).includes('security-basics-2'));
-  check('the FDE course cannot be edited or archived', (await boss.call('PUT', '/api/admin/courses/fde', draftBody)).s === 409 && (await boss.call('PATCH', '/api/admin/courses/fde/status', { status: 'archived' })).s === 409);
+  check('the old FDE course id cannot be edited or archived', (await boss.call('PUT', '/api/admin/courses/fde', draftBody)).s === 404 && (await boss.call('PATCH', '/api/admin/courses/fde/status', { status: 'archived' })).s === 404);
   const bare = (await boss.call('GET', '/api/courses/security-basics-2')).j?.course;
   check('a course with no lessons cannot be published', (await boss.call('PATCH', `/api/admin/courses/${bare?.id}/status`, { status: 'published' })).s === 400);
   // An optional YouTube video per lesson: any usual link form is kept as one short link; anything else is refused.
@@ -460,6 +466,8 @@ try {
   check('review: an admin picks the reviewer', (await boss.call('PATCH', `/api/admin/courses/${rc?.id}/reviewer`, { reviewerId: revId })).j?.reviewerName === 'Riya Reviewer');
   check('review: the course publishes with a reviewer', (await boss.call('PATCH', `/api/admin/courses/${rc?.id}/status`, { status: 'published' })).j?.course?.status === 'published');
   check('review: the reviewer hears they were picked', ((await riya.call('GET', '/api/notifications')).j?.notifications ?? []).some((n: { text: string }) => /made you the reviewer of Reviewed course/.test(n.text)));
+  await settle();
+  check('review: the new reviewer is emailed', !!mailTo('riya@concret.io', /^You are now the reviewer of Reviewed course$/));
   const seenRc = (await pw.call('GET', '/api/courses/reviewed-course')).j?.course;
   check('review: a learner sees the reviewer name and the final assessment', seenRc?.reviewerName === 'Riya Reviewer' && seenRc?.body?.final?.title === 'Capstone');
   const fUrl = '/api/courses/reviewed-course/final/submission';
@@ -474,6 +482,8 @@ try {
   check('review: the learner hands in the final assessment', sent.s === 200 && sent.j?.submission?.status === 'submitted', JSON.stringify(sent.j));
   check('review: no certificate while the final assessment waits', /final assessment to be approved/.test((await claim2(pw)).j?.error ?? ''));
   await settle();
+  { const m = mailTo('riya@concret.io', /^Hand-in waiting for your review: Reviewed course$/);
+    check('review: the reviewer is emailed about the hand-in, with a link to the queue', !!m && /#\/reviews/.test(m.html), m?.subject); }
   const queue = (await riya.call('GET', '/api/reviews')).j;
   const qf = (queue?.items ?? []).find((x: { isFinal: boolean }) => x.isFinal);
   check('review: the reviewer queue holds the final assessment with its task', queue?.reviewer === true && queue?.pending === 2 && qf?.lessonTitle === 'Capstone' && qf?.task?.startsWith('Build the thing') && qf?.criteria?.length === 2, JSON.stringify(queue));
@@ -510,7 +520,6 @@ try {
   check('IN3-T557: claiming with lessons left is refused and says what is left', early.s === 400 && early.j?.error === 'Not complete yet: 3 lessons to finish.', JSON.stringify(early.j));
   check('IN3-T557: claiming with nothing done is refused', (await claim(lea)).j?.error === 'Not complete yet: 4 lessons to finish and the quiz to pass.');
   check('IN3-T557: a draft course issues no certificate', (await claim(boss, 'security-basics-2')).s === 404);
-  check('IN3-T557: no FDE certificate without a passed final exam', (await claim(pw, 'fde')).s === 400);
   check('IN3-T557: claiming needs a session', (await claim(new Client())).s === 401);
   const allIds: string[] = ((await pw.call('GET', '/api/courses/expense-policy')).j?.course?.body?.lessons ?? []).map((l: { id: string }) => l.id);
   const pdata = (await pw.call('GET', '/api/progress')).j?.data;
@@ -530,7 +539,6 @@ try {
   check('templates: the bulk route is admin only and needs a known template and course', (await pw.call('PUT', '/api/admin/cert-templates/modern/courses', { courseIds: [made?.id] })).s === 403
     && (await boss.call('PUT', '/api/admin/cert-templates/nope/courses', { courseIds: [] })).s === 404
     && (await boss.call('PUT', '/api/admin/cert-templates/modern/courses', { courseIds: ['no-such-course'] })).s === 400
-    && (await boss.call('PUT', '/api/admin/cert-templates/modern/courses', { courseIds: ['fde'] })).s === 400
     && (await boss.call('PUT', '/api/admin/cert-templates/modern/courses', {})).s === 400);
   const readMade = async () => (await boss.call('GET', '/api/courses/expense-policy')).j?.course;
   const asSaved = async () => { const c = await readMade(); return { title: c.title, summary: c.summary, body: c.body }; };
@@ -541,6 +549,11 @@ try {
   check('templates: saving a course without template fields keeps its template', (await boss.call('PUT', `/api/admin/courses/${made?.id}`, await asSaved())).s === 200 && (await readMade())?.certTemplateId === 'modern');
   const first = await claim(pw);
   const cid: string = first.j?.certificate?.id ?? '';
+  await settle();
+  { const m = mailTo('pat@concret.io', /^Congratulations: you completed Expense policy$/);
+    check('certificate: the learner is emailed the credential id and links', !!m && m.text.includes(cid) && /\/verify\//.test(m.text) && /View your certificate/.test(m.html), m?.text); }
+  await claim(pw); await settle();
+  check('certificate: claiming again does not email twice', mails.filter((m) => m.to === 'pat@concret.io' && /^Congratulations: you completed Expense policy$/.test(m.subject)).length === 1);
   check('templates: the certificate is issued with the course template', first.j?.certificate?.template?.id === 'modern' && first.j?.certificate?.template?.shape === 'certificate' && first.j?.certificate?.template?.tweaks?.accent === 'teal' && first.j?.certificate?.template?.tweaks?.heading === 'Well done', JSON.stringify(first.j));
   check('templates: the learner response also carries the badge, default when the course has none', first.j?.certificate?.badge?.id === 'shield' && first.j?.certificate?.badge?.tweaks?.heading === 'Course complete', JSON.stringify(first.j?.certificate?.badge));
   check('templates: the stored certificate carries templateId', (await boss.call('GET', '/api/admin/certificates')).j?.certificates?.some((c: { id: string }) => c.id === cid) === true && JSON.parse(readFileSync(DATA_FILE, 'utf8')).certificates.find((c: { id: string }) => c.id === cid)?.templateId === 'modern');
@@ -569,44 +582,17 @@ try {
   check('IN3-T557: the learner is told about the revoke', (await pw.call('GET', '/api/notifications')).j?.notifications?.some((n: { text: string }) => n.text === 'Your certificate for Expense policy was revoked by an admin.'));
   check('IN3-T557: an admin reinstates it', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: false })).j?.certificate?.status === 'valid' && (await new Client().call('GET', `/api/verify/${cid}`)).j?.certificate?.status === 'valid');
   check('IN3-T557: revoke needs a true or false', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: 'yes' })).s === 400);
-  // ---- FDE Program certificate: the final exam is marked by the server, then the credential verifies ----
+  // ---- A certificate of the old built-in FDE Program (now removed) still verifies and still shows in the lists ----
   const fia = new Client();
-  check('FDE cert: a fresh learner signs up', (await fia.call('POST', '/api/auth/signup', { email: 'fia@concret.io', password: 'longenough1', name: 'Fia Final' })).s === 201);
-  check('FDE cert: marking needs a session', (await new Client().call('POST', '/api/fde/final', { answers: {} })).s === 401);
-  const fq = fdeFinal.questions;
-  const upTo = (n: number) => fq.filter((q) => Number(q.module.slice(1)) <= n);
-  const answersOf = (qs: typeof fq, right: boolean) => Object.fromEntries(qs.map((q) => [q.id, right ? q.answer : (q.answer + 1) % q.options.length]));
-  const mark = (answers: unknown) => fia.call('POST', '/api/fde/final', { answers });
-  const fdeClaim = () => fia.call('POST', '/api/courses/fde/certificate', {});
-  const fp = (await fia.call('GET', '/api/progress')).j?.data;
-  await fia.call('PUT', '/api/progress', { data: { ...fp, final: { score: 27, total: 27, passed: true, at: Date.now(), attempts: 1, server: true, modules: 9 } } });
-  const fForged = (await fia.call('GET', '/api/progress')).j?.data?.final;
-  check('FDE cert: a browser cannot mark its own pass as server marked', fForged?.passed === true && fForged?.server === undefined && fForged?.modules === undefined, JSON.stringify(forged));
-  const legacyClaim = await fdeClaim();
-  check('FDE cert: a pass saved by the browser earns no certificate and asks for a retake', legacyClaim.s === 400 && legacyClaim.j?.retake === true, JSON.stringify(legacyClaim.j));
-  check('FDE cert: answers must be an object of id to option', (await mark([1, 2, 3])).s === 400 && (await mark(null)).s === 400);
-  check('FDE cert: leaving out the questions of a module is refused', (await mark(answersOf(upTo(3), true))).s === 400);
-  check('FDE cert: leaving out one question of the full exam is refused', (await mark(answersOf(upTo(9).slice(1), true))).s === 400);
-  check('FDE cert: an unknown question id is refused', (await mark({ ...answersOf(upTo(4), true), nope: 0 })).s === 400);
-  check('FDE cert: an option that does not exist is refused', (await mark({ ...answersOf(upTo(4), true), [upTo(4)[0].id]: 9 })).s === 400);
-  const fFail = await mark(answersOf(upTo(9), false));
-  check('FDE cert: wrong answers fail, marked by the server', fail.s === 200 && fFail.j?.passed === false && fFail.j?.score === 0 && fFail.j?.total === upTo(9).length && fFail.j?.final?.server === true && fFail.j?.final?.passed === false, JSON.stringify(fFail.j?.final));
-  check('FDE cert: the server result replaces the browser pass', (await fia.call('GET', '/api/progress')).j?.data?.final?.passed === false);
-  check('FDE cert: no certificate after a failed exam', (await fdeClaim()).s === 400);
-  const fPass = await mark(answersOf(upTo(4), true));
-  check('FDE cert: right answers on Modules 1 to 4 pass', pass.s === 200 && fPass.j?.passed === true && fPass.j?.modules === 4 && fPass.j?.total === upTo(4).length && Object.values(fPass.j?.results ?? {}).every(Boolean), JSON.stringify(fPass.j));
-  await mark(answersOf(upTo(8), false));
-  const kept = (await fia.call('GET', '/api/progress')).j?.data?.final;
-  check('FDE cert: a later failed attempt never loses the pass', kept?.passed === true && kept?.server === true && kept?.modules === 4 && kept?.attempts === 3, JSON.stringify(kept));
-  await fia.call('PUT', '/api/progress', { data: { ...(await fia.call('GET', '/api/progress')).j?.data, final: { score: 0, total: 27, passed: false, at: Date.now(), attempts: 9 } } });
-  check('FDE cert: a browser cannot overwrite the server result', JSON.stringify((await fia.call('GET', '/api/progress')).j?.data?.final) === JSON.stringify(kept));
-  const fc = await fdeClaim();
-  const fcid: string = fc.j?.certificate?.id ?? '';
-  check('FDE cert: the pass issues a credential that names the modules covered', fc.s === 201 && /^CIO-/.test(fcid) && fc.j?.certificate?.course === 'FDE Program: AI assisted engineering with Claude Code, Modules 1 to 4' && fc.j?.certificate?.slug === 'fde', JSON.stringify(fc.j));
-  check('FDE cert: claiming twice returns the same credential', ((r) => r.s === 200 && r.j?.certificate?.id === fcid)(await fdeClaim()));
+  check('legacy FDE cert: a learner signs up', (await fia.call('POST', '/api/auth/signup', { email: 'fia@concret.io', password: 'longenough1', name: 'Fia Final' })).s === 201);
+  const fiaId: string = (await fia.call('GET', '/api/auth/me')).j?.user?.id;
+  const fcid = 'CIO-FDE2345678';
+  await (await (await import('../server/store.js')).getStore()).issueCertificate({ id: fcid, userId: fiaId, courseId: 'fde', name: 'Fia Final', courseTitle: 'FDE Program: AI assisted engineering with Claude Code', issuedAt: Date.now(), revokedAt: null, revokedBy: null, templateId: null });
   const fpub = (await new Client().call('GET', `/api/verify/${fcid}`)).j?.certificate;
-  check('FDE cert: anyone can verify it', fpub?.status === 'valid' && fpub?.name === 'Fia Final' && /^FDE Program/.test(fpub?.course), JSON.stringify(fpub));
-  check('FDE cert: it is in the learner list and the admin list', (await fia.call('GET', '/api/certificates/mine')).j?.certificates?.some((c: { id: string; slug: string }) => c.id === fcid && c.slug === 'fde') && (await boss.call('GET', '/api/admin/certificates')).j?.certificates?.some((c: { id: string; slug: string }) => c.id === fcid && c.slug === 'fde'));
+  check('legacy FDE cert: anyone can still verify it', fpub?.status === 'valid' && fpub?.name === 'Fia Final' && /^FDE Program/.test(fpub?.course), JSON.stringify(fpub));
+  check('legacy FDE cert: it is still in the learner list (no course page) and the admin list', (await fia.call('GET', '/api/certificates/mine')).j?.certificates?.some((c: { id: string; slug: string | null }) => c.id === fcid && c.slug === null) && (await boss.call('GET', '/api/admin/certificates')).j?.certificates?.some((c: { id: string }) => c.id === fcid));
+  check('legacy FDE cert: an admin can still revoke it', (await boss.call('PATCH', `/api/admin/certificates/${fcid}`, { revoked: true })).s === 200 && (await new Client().call('GET', `/api/verify/${fcid}`)).j?.certificate?.status === 'revoked');
+  await boss.call('PATCH', `/api/admin/certificates/${fcid}`, { revoked: false });
   // ---- IN3-T558: learner insights, checked against a seeded set of events ----
   const ins = new Client();
   check('IN3-T558: a fresh learner signs up', (await ins.call('POST', '/api/auth/signup', { email: 'ines@concret.io', password: 'longenough1', name: 'Ines Insight' })).s === 201);
@@ -628,8 +614,8 @@ try {
   check('IN3-T558: time per course: FDE 1720 s, the course 360 s', mi?.time?.byCourse?.fde === 1720 && mi?.time?.byCourse?.[made?.id] === 360);
   check('IN3-T558: 14 days of daily time, today 900 s, yesterday 120 s', mi?.time?.daily?.length === 14 && mi.time.daily[13].seconds === 900 && mi.time.daily[12].seconds === 120 && mi.time.daily[11].seconds === 60 && mi.time.daily[4].seconds === 1000 && mi.time.daily[13].day === T);
   check('IN3-T558: streak of 3 days, best 3, 4 active days', mi?.streak?.current === 3 && mi?.streak?.best === 3 && mi?.activeDays === 4, JSON.stringify([mi?.streak, mi?.activeDays]));
-  check('IN3-T558: quiz accuracy 6 of 13 right is 46%, over 3 quizzes', mi?.quiz?.right === 6 && mi?.quiz?.questions === 13 && mi?.quiz?.accuracy === 46 && mi?.quiz?.quizzes === 3, JSON.stringify(mi?.quiz));
-  check('IN3-T558: weak topics: the failed course quiz, then the FDE lesson at 50%', mi?.weak?.map((w: { id: string }) => w.id).join() === `${made?.id},m1-l1`, JSON.stringify(mi?.weak));
+  check('IN3-T558: quiz accuracy counts the course quiz only: 0 of 5 right', mi?.quiz?.right === 0 && mi?.quiz?.questions === 5 && mi?.quiz?.accuracy === 0 && mi?.quiz?.quizzes === 1, JSON.stringify(mi?.quiz));
+  check('IN3-T558: weak topics: the failed course quiz', mi?.weak?.map((w: { id: string }) => w.id).join() === `${made?.id}`, JSON.stringify(mi?.weak));
   check('IN3-T558: nothing completed yet', mi?.completed?.length === 0);
   const teamIns = (await lea.call('GET', `/api/insights/people${tq}`)).j;
   const leaReports = ((await boss.call('GET', '/api/admin/cohort')).j?.learners ?? []).filter((l: { managerId: string }) => l.managerId === leaId).map((l: { id: string }) => l.id).sort().join();
@@ -646,13 +632,14 @@ try {
   check('IN3-T558: the learner still sees their own answers', (await ins.call('GET', '/api/progress')).j?.data?.quiz?.['m1-l1']?.answers?.join() === '0,1,2,3');
   // The heartbeat endpoint.
   const beat = (events: unknown) => ins.call('POST', '/api/events', { events });
-  check('IN3-T558: a heartbeat is saved', (await beat([{ course: 'fde', lesson: 'm1-l1', seconds: 30, day: T }])).j?.saved === 1);
+  check('IN3-T558: a heartbeat is saved', (await beat([{ course: made?.id, lesson: 'claims', seconds: 30, day: T }])).j?.saved === 1);
   check('IN3-T558: and counted', (await ins.call('GET', `/api/insights/me${tq}`)).j?.insights?.time?.total === 2110);
-  check('IN3-T558: heartbeats need a session', (await new Client().call('POST', '/api/events', { events: [{ course: 'fde', lesson: null, seconds: 30, day: T }] })).s === 401);
-  check('IN3-T558: too many seconds are refused', (await beat([{ course: 'fde', lesson: null, seconds: 5000, day: T }])).s === 400);
+  check('IN3-T558: heartbeats need a session', (await new Client().call('POST', '/api/events', { events: [{ course: made?.id, lesson: null, seconds: 30, day: T }] })).s === 401);
+  check('IN3-T558: too many seconds are refused', (await beat([{ course: made?.id, lesson: null, seconds: 5000, day: T }])).s === 400);
   check('IN3-T558: an unknown course is refused', (await beat([{ course: 'nope', lesson: null, seconds: 30, day: T }])).s === 400);
-  check('IN3-T558: a far away day is refused', (await beat([{ course: 'fde', lesson: null, seconds: 30, day: dayShift(T, -5) }])).s === 400);
-  check('IN3-T558: a huge batch is refused', (await beat(Array.from({ length: 21 }, () => ({ course: 'fde', lesson: null, seconds: 1, day: T })))).s === 400);
+  check('IN3-T558: so is the retired built-in FDE Program', (await beat([{ course: 'fde', lesson: null, seconds: 30, day: T }])).s === 400);
+  check('IN3-T558: a far away day is refused', (await beat([{ course: made?.id, lesson: null, seconds: 30, day: dayShift(T, -5) }])).s === 400);
+  check('IN3-T558: a huge batch is refused', (await beat(Array.from({ length: 21 }, () => ({ course: made?.id, lesson: null, seconds: 1, day: T })))).s === 400);
   check('IN3-T558: the funnel counts started, halfway and completed', JSON.stringify(funnel([0, 10, 50, 99, 100])) === '{"people":5,"started":4,"halfway":3,"completed":1}');
   check('IN3-T558: CSV cells are quoted and formulas made safe', toCsv([['a,b', '=SUM(A1)', 'say "hi"', 3]]) === '"a,b","\'=SUM(A1)","say ""hi""","3"\r\n');
   await boss.call('PATCH', `/api/admin/users/${insId}/manager`, { managerId: null }); // leave Lea's team as the later checks expect
@@ -852,7 +839,6 @@ try {
 
     // Certificates: the learner hears; the other admins hear about a revoke.
     check('T560: a learner hears that their course certificate is ready', has(await bell(pw), /Your certificate for Expense policy is ready\. Credential ID CIO-/));
-    check('T560: a learner hears that their FDE certificate is ready', has(await bell(fia), /Your FDE Program certificate is ready/));
     await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true });
     check('T560: other admins hear about a revoke', has(await bell(ada), new RegExp(`revoked the certificate of Pat Password for Expense policy \\(${cid}\\)`)));
     await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: false });
@@ -961,7 +947,7 @@ try {
     const made = await boss.call('POST', '/api/admin/courses', { title: 'Client NDA basics', summary: 'What you may share.', body: { lessons: [{ title: 'The rules', body: 'Never share client code.' }], quiz: [{ q: 'Share client code?', options: ['No', 'Yes'], answer: 0 }], passMark: 100 } });
     const cid: string = made.j?.course?.id;
     const members = (path = '') => `/api/admin/courses/${cid}/members${path}`;
-    check('assign: the FDE Program cannot be restricted', (await boss.call('PATCH', '/api/admin/courses/fde/access', { access: 'assigned' })).s === 409);
+    check('assign: the removed FDE Program cannot be assigned or restricted', (await boss.call('PATCH', '/api/admin/courses/fde/access', { access: 'assigned' })).s === 404);
     check('assign: an unknown access value is refused', (await boss.call('PATCH', `/api/admin/courses/${cid}/access`, { access: 'secret' })).s === 400);
     check('assign: the admin restricts the course to assigned people', (await boss.call('PATCH', `/api/admin/courses/${cid}/access`, { access: 'assigned' })).j?.course?.access === 'assigned');
     check('assign: a learner cannot assign courses', (await nia.call('POST', members(), { target: { kind: 'user', id: niaId } })).s === 403);
@@ -977,6 +963,17 @@ try {
     check('assign: on publish the assigned person hears it was assigned', has(await bell(nia), /^Boss assigned you Client NDA basics\.$/));
     await settle();
     check('assign: and gets an email', !!mailTo('nia@concret.io', /^New course for you: Client NDA basics$/));
+    { const cb = made.j?.course?.body;
+      const edit = (title: string) => boss.call('PUT', `/api/admin/courses/${cid}`, { title: 'Client NDA basics', summary: 'What you may share.', body: { ...cb, lessons: [...cb.lessons, { title, body: 'Ask first.' }] } });
+      check('update: saving a published course with new content works', (await edit('Extra rules')).s === 200);
+      await settle();
+      const u = mailTo('nia@concret.io', /^Updated: Client NDA basics$/);
+      check('update: an assigned person is emailed what changed', !!u && /Extra rules/.test(u.text), u?.text);
+      check('update: and gets a notification', has(await bell(nia), /Client NDA basics was updated/));
+      check('update: people not assigned and the editor are not emailed', !mailTo('pat@concret.io', /^Updated: Client NDA basics$/) && !mailTo('boss@concret.io', /^Updated: Client NDA basics$/));
+      const before = mails.length;
+      await edit('Another rule'); await settle();
+      check('update: a second save within the hour sends nothing more', mails.length === before); }
     check('assign: people not on the list hear nothing', !has(await bell(pw), /Client NDA basics/));
 
     // Who sees it.
@@ -1133,7 +1130,7 @@ try {
     // ---- Deleting a course: admins only, typed title to confirm; files, assignments and due dates go, certificates stay ----
     {
       const del = (c: Client, id: string, confirm?: string) => c.call('DELETE', `/api/admin/courses/${id}`, confirm === undefined ? {} : { confirm });
-      check('delete: the FDE Program cannot be deleted', (await del(boss, 'fde', 'FDE Program')).s === 409);
+      check('delete: the removed FDE Program id is not found', (await del(boss, 'fde', 'FDE Program')).s === 404);
       check('delete: a learner cannot delete a course', (await del(nia, cid, 'Client NDA basics')).s === 403);
       check('delete: a manager cannot delete a course', (await del(mo, cid, 'Client NDA basics')).s === 403);
       check('delete: an unknown course is not found', (await del(boss, 'nope', 'x')).s === 404);

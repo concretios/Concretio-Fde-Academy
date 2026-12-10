@@ -1,0 +1,37 @@
+/* Public verify page: no app shell, so it carries its own navy band. Tokens only; follows the app theme (the certificate art stays light by design). */
+.vfy { min-height: 100vh; background: var(--bg); }
+.vfy-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) clamp(16px, 4vw, 48px); background: linear-gradient(100deg, var(--hero-from), var(--hero-to)); color: var(--hero-text); }
+.vfy-logo { display: inline-flex; margin-right: auto; }
+.vfy-label { color: var(--hero-muted); font-size: .8125rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
+.vfy-pill { padding: 3px 12px; border: 1px solid rgba(255, 255, 255, .25); border-radius: 99px; color: var(--hero-text); font-size: .75rem; }
+.vfy-main { width: min(100%, 760px); margin: 0 auto; padding: var(--space-5) var(--space-4) var(--space-6); display: grid; gap: var(--space-4); }
+.vfy-main h1 { margin: 0; font-family: var(--head); font-size: var(--fs-page); }
+.vfy-main p { margin: 0; }
+.vfy-left { display: grid; gap: var(--space-3); align-content: start; min-width: 0; }
+.vfy-art { min-width: 0; align-self: start; }
+/* A result opens side by side on wide screens: lookup and facts on the left, the certificate on the right, so nothing needs scrolling. */
+@media (min-width: 960px) {
+  .vfy-main.two { width: min(100%, 1280px); grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+  .vfy-main.two .vfy-art { position: sticky; top: var(--space-4); }
+  .vfy-main.two .vfy-facts { grid-template-columns: 1fr; gap: var(--space-2); }
+}
+@media (min-width: 600px) and (max-width: 959px) { .vfy-main.two .vfy-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.vfy-form { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
+.vfy-form label { font-size: .875rem; font-weight: 600; }
+.vfy-row { display: flex; gap: var(--space-2); }
+.vfy-row input { flex: 1 1 auto; min-width: 0; min-height: 48px; padding: 0 var(--space-3); font-family: var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+.vfy-row .btn { min-height: 48px; }
+.vfy-res { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); animation: adm-rise var(--mid) var(--ease); }
+.vfy-res.ok { border-color: var(--ok); }
+.vfy-res.bad { border-color: var(--bad); }
+.vfy-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
+.vfy-res.ok .vfy-head { background: var(--ok-soft); color: var(--ok); }
+.vfy-res.bad .vfy-head { background: var(--bad-soft); color: var(--bad); }
+.vfy-head .certcode { margin-left: auto; }
+.vfy-ic { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: currentColor; }
+.vfy-ic .icon { color: var(--surface); }
+.vfy-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); margin: 0; }
+.vfy-facts dt { color: var(--muted); font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; }
+.vfy-facts dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .vfy-row { flex-direction: column; } .vfy-head .certcode { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { .vfy-res { animation: none; } }

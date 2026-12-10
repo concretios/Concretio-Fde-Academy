@@ -5,12 +5,9 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { myInsights, plausibleDay, timeByPerson, utcDay, validateEvents } from '../shared/insights.js';
 import { CREDENTIAL_ALPHABET, CREDENTIAL_ID, completion, normalizeCredential, toPublic, type CertificateRecord } from '../shared/certificates.js';
 import { TEMPLATES, pickTemplate, resolveTweaks, templateById, validateCourseTemplates, validateSettings, type CertSettings, type TemplateId } from '../shared/certTemplates.js';
-import { DAY1_ASSIGNMENT, earnedMilestones, levelPct, reachedLevel } from '../shared/milestones.js';
 import { keepServerQuizzes, mergeProgress, sanitize, type ProgressData } from '../shared/progress.js';
-import { COURSE_ACCESS, COURSE_STATUSES, FDE_COURSE, PROGRAM_SLUGS, accessOf, answersProblem, forLearner, isRight, kindOf, publishProblem, modulesIn, rightOf, slugify, validateCourseInput, type Course, type CourseAccess, type CourseLesson, type CourseStatus, type EnrollmentRecord, type Picked } from '../shared/courses.js';
-import { finalTitle, gradeFinal, nextFinal } from '../shared/fdeFinal.js';
+import { COURSE_ACCESS, COURSE_STATUSES, PROGRAM_SLUGS, accessOf, answersProblem, forLearner, isRight, kindOf, publishProblem, modulesIn, rightOf, slugify, validateCourseInput, type Course, type CourseAccess, type CourseLesson, type CourseStatus, type EnrollmentRecord, type Picked } from '../shared/courses.js';
 import { dueProblem, longDay, stageOf, type DueRecord, type Stage } from '../shared/due.js';
-import { final as fdeFinal } from '../src/content/final.js';
 import { MEDIA_MAX, MEDIA_TYPES, mediaIdsIn, mediaProblem, safeFileName, type MediaRecord } from '../shared/media.js';
 import { FINAL_STEP, readReview, readSubmission, type SubmissionRecord } from '../shared/submissions.js';
 import { mediaSettings, s3Storage, type MediaStorage } from './media.js';
@@ -126,7 +123,7 @@ async function requireUser(req: AuthedRequest, res: Response, next: NextFunction
   }
 }
 
-/* ---- notifications: short in-app messages, never emailed ---- */
+/* ---- notifications: short in-app messages; the events that matter are also emailed, see mail() in createApp ---- */
 type Note = { userId: string; text: string; link?: string | null };
 async function notify(list: Note[]) {
   if (!list.length) return;
@@ -140,6 +137,23 @@ async function notifyAdmins(text: string, link: string, exceptId?: string) {
 /* ---- activity log: what admins did, and who joined. Shown to admins only ---- */
 async function logActivity(actorId: string | null, text: string) {
   await (await getStore()).addActivity({ id: randomUUID(), actorId, text: text.slice(0, 300), at: Date.now() });
+}
+
+/** A short list of what an admin changed between two saved versions of a course, for the update email. Empty when nothing a learner would notice. */
+function courseChanges(a: Course['body'], b: Course['body']): string[] {
+  const out: string[] = [];
+  const old = new Map((a?.lessons ?? []).map((l) => [l.id, l]));
+  const now = new Map((b?.lessons ?? []).map((l) => [l.id, l]));
+  const added = [...now.values()].filter((l) => !old.has(l.id));
+  const removed = [...old.values()].filter((l) => !now.has(l.id));
+  const edited = [...now.values()].filter((l) => old.has(l.id) && JSON.stringify(old.get(l.id)) !== JSON.stringify(l));
+  const names = (list: CourseLesson[]) => list.slice(0, 4).map((l) => `"${l.title}"`).join(', ') + (list.length > 4 ? ` and ${list.length - 4} more` : '');
+  if (added.length) out.push(`New: ${names(added)}`);
+  if (edited.length) out.push(`Updated: ${names(edited)}`);
+  if (removed.length) out.push(`Removed: ${names(removed)}`);
+  if (JSON.stringify([a?.quiz, a?.passMark]) !== JSON.stringify([b?.quiz, b?.passMark])) out.push('The quiz changed');
+  if (JSON.stringify(a?.final ?? null) !== JSON.stringify(b?.final ?? null)) out.push('The final assessment changed');
+  return out;
 }
 
 /* ---- a new member: everyone from an allowed domain joins as a learner; an admin sets their role and manager ---- */
@@ -217,14 +231,32 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   const google = opts.google ?? realGoogle;
   const mailer = opts.mailer ?? defaultMailer();
   const storage = opts.storage !== undefined ? opts.storage : s3Storage();
-  // Sent in the background: a slow or failing mail service never changes or delays an answer.
-  const mail = (to: string, subject: string, body: Parameters<typeof layout>[0]) => {
+  // A failing mail service never changes an answer: errors are logged, not thrown. Older callers let it run in the
+  // background; the ones that must not lose a message (serverless hosts can freeze after the response) await it.
+  const mail = (to: string, subject: string, body: Parameters<typeof layout>[0]): Promise<void> => {
     const { text, html } = layout(body);
-    void mailer.send({ to, subject, text, html }).catch((e) => console.error('[email] not sent:', e instanceof Error ? e.message : e));
+    return mailer.send({ to, subject, text, html }).catch((e) => console.error('[email] not sent:', e instanceof Error ? e.message : e));
   };
   // Links in emails use APP_URL. In production it must be set: building them from request headers would let a
   // forged Host header send someone a link to another site.
   const linkBase = (req: Request) => (process.env.APP_URL ? process.env.APP_URL.replace(/\/$/, '') : isProd() ? null : baseUrl(req));
+  const WELCOME_MAIL: Record<Role, string> = {
+    learner: 'Your account is ready. Start with the Onboarding course; your courses, progress and certificates are all on your Home page.',
+    manager: 'Your account is ready. Your Home shows the progress of the people who report to you, and you can set due dates for your team.',
+    admin: 'Your account is ready. Members and roles is where you set roles and managers, and the Course builder is where you create and publish courses.',
+  };
+  /** The email a new member gets once, when their account is created. */
+  const welcomeMail = (req: Request, u: UserRecord) => {
+    const role = roleOf(u);
+    const base = linkBase(req);
+    return mail(u.email, 'Welcome to Concretio Academy', {
+      heading: `Welcome, ${u.name.split(/\s+/)[0].replace(/[^\p{L}'-]/gu, '').slice(0, 30) || 'there'}`, // letters only: a name is typed by whoever signed up, so no link or text rides along in a branded mail
+      preheader: 'Your Concretio Academy account is ready.',
+      lines: [WELCOME_MAIL[role]],
+      facts: [['Signed in as', u.email], ['Role', ROLE_NAME[role]]],
+      ...(base ? { base, button: { label: 'Open the academy', url: `${base}/${WELCOME_LINK[role]}` } } : {}),
+    });
+  };
   /** Emails a one-time reset link. by is the admin who sent it, or null when the person asked for it. */
   async function sendReset(req: Request, u: UserRecord, by: UserRecord | null): Promise<boolean> {
     const base = linkBase(req);
@@ -281,6 +313,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const inv = await takeInvite(user);
     try { await store.createUser(user); } catch { return res.status(409).json({ error: exists }); }
     await afterJoin(user, inv);
+    await welcomeMail(req, user);
     setSession(res, user);
     res.status(201).json({ user: publicUser(user) });
   }));
@@ -394,6 +427,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       const inv = await takeInvite(user);
       await store.createUser(user);
       await afterJoin(user, inv);
+      await welcomeMail(req, user);
     } else {
       if (user.disabled) return fail(DISABLED);
       // Same email, same account: someone who signed up with a password can also use Google, and keeps their progress.
@@ -437,7 +471,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // the same module: finished steps, passed quizzes and accepted hand-ins are copied over. Only into courses they started
   // or were assigned. Returns true when something was added.
   const carryOver = async (store: Store, userId: string, data: ProgressData) => {
-    const courses = (await store.listCourses()).filter((c) => !c.builtin && c.body?.lessons.some((l) => l.moduleId));
+    const courses = (await store.listCourses()).filter((c) => c.body?.lessons.some((l) => l.moduleId));
     if (courses.length < 2) return false;
     const assigned = new Set((await store.listEnrollments({ userIds: [userId] })).map((e) => e.courseId));
     const subs = await store.listSubmissions({ userId });
@@ -496,7 +530,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   }));
 
   // Admin dashboard: the health of the whole platform in one call. Counts only, never a password, hash or Google id.
-  // FDE Program progress is worked out in the browser from the cohort, because its content lives in the app bundle.
   app.get('/api/admin/overview', requireUser, requireRole('admin'), wrap(async (_req, res) => {
     const store = await getStore();
     const [rows, courses, activity] = await Promise.all([store.listAll(), store.listCourses(), store.listActivity(6)]);
@@ -622,6 +655,10 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       await store.setDisabled(target.id, disabled);
       await logActivity(req.me!.id, `${req.me!.name} ${disabled ? 'disabled' : 'enabled'} the account of ${target.name} (${target.email})`);
       if (!disabled) await notify([{ userId: target.id, text: `${req.me!.name} enabled your account again. Welcome back.`, link: '#/' }]);
+      const base = linkBase(req);
+      await mail(target.email, disabled ? 'Your Concretio Academy account has been disabled' : 'Your Concretio Academy account is active again', disabled
+        ? { heading: 'Your account has been disabled', preheader: 'You cannot sign in to Concretio Academy for now.', lines: [`${req.me!.name}, an admin of Concretio Academy, disabled your account, so you cannot sign in for now. Your progress and certificates are kept.`, 'If you think this is a mistake, please contact your admin.'], facts: [['Account', target.email]], ...(base ? { base } : {}) }
+        : { heading: 'Your account is active again', preheader: 'You can sign in to Concretio Academy again.', lines: [`${req.me!.name}, an admin of Concretio Academy, enabled your account again. Welcome back: your progress and certificates are all there.`], facts: [['Account', target.email]], ...(base ? { base, button: { label: 'Sign in', url: `${base}/#/` } } : {}) });
       if (roleOf(target) === 'admin') {
         const others = (await store.listAll()).filter((r) => roleOf(r.user) === 'admin' && r.user.id !== req.me!.id && r.user.id !== target.id && !r.user.disabled);
         await notify(others.map((r) => ({ userId: r.user.id, text: `${req.me!.name} ${disabled ? 'disabled' : 'enabled'} the admin account of ${target.name}.`, link: '#/users' })));
@@ -716,10 +753,10 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.json({ user: publicUser({ ...target, managerId: raw }) });
   }));
 
-  /* ---------------- Courses. The FDE Program is built in (course 1); the rest are made by admins ---------------- */
+  /* ---------------- Courses, made by admins ---------------- */
   // Catalog card: never the lesson text or the quiz, just enough to list the course.
   const card = (c: Course, author?: string | null) => ({
-    id: c.id, slug: c.slug, title: c.title, summary: c.summary, status: c.status, builtin: !!c.builtin, access: accessOf(c),
+    id: c.id, slug: c.slug, title: c.title, summary: c.summary, status: c.status, access: accessOf(c),
     lessons: c.body?.lessons.length ?? null, questions: c.body?.quiz.length ?? null, final: !!c.body?.final,
     quizzes: c.body?.lessons.filter((l) => kindOf(l) === 'quiz').length ?? 0, assignments: c.body?.lessons.filter((l) => kindOf(l) === 'assignment').length ?? 0,
     updatedAt: c.updatedAt, publishedAt: c.publishedAt,
@@ -757,19 +794,17 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (admin) for (const e of await store.listEnrollments()) counts.set(e.courseId, (counts.get(e.courseId) ?? 0) + 1);
     const out = [];
     const authorOf = await authorNames(all);
-    // Once the FDE programs exist as courses, they replace the old built-in FDE Program card.
-    const asCourses = all.some((c) => c.slug === PROGRAM_SLUGS.claude);
-    for (const c of asCourses ? all : [FDE_COURSE, ...all]) {
+    for (const c of all) {
       const open = mayOpen(c, admin, mine) && (admin || c.status === 'published');
       const forTeam = !open && c.status === 'published' && team.has(c.id);
       if (!open && !forTeam) continue;
-      out.push({ ...card(c, c.builtin ? null : authorOf(c)), assigned: mine.has(c.id), open, ...(admin ? { members: counts.get(c.id) ?? 0 } : {}) });
+      out.push({ ...card(c, authorOf(c)), assigned: mine.has(c.id), open, ...(admin ? { members: counts.get(c.id) ?? 0 } : {}) });
     }
     res.json({ courses: out });
   }));
 
   // Text for Ctrl+K search: the courses this person may open, with each lesson as plain text (no markup, no media
-  // lines, no quiz answers). Admins also find drafts. The FDE Program is indexed in the app from its own content.
+  // lines, no quiz answers). Admins also find drafts.
   const plain = (s: string) => s.replace(/^!(video|audio|file)?\[[^\]]*\]\([^)]*\)\s*$/gm, ' ').replace(/```[^\n]*/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#*`>_-]+/g, ' ').replace(/\s+/g, ' ').trim();
   app.get('/api/search/courses', requireUser, wrap(async (req, res) => {
@@ -786,7 +821,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // One course with its lessons. Drafts are admins only; a course for assigned people only is for its list.
   // Learners never receive the right answers.
   app.get('/api/courses/:slug', requireUser, wrap(async (req, res) => {
-    if (req.params.slug === FDE_COURSE.slug) return res.json({ course: FDE_COURSE });
     const c = await (await getStore()).getCourseBySlug(req.params.slug);
     const admin = await isAdmin(req);
     if (!c || !mayOpen(c, admin, await assignedTo(req.userId!))) return res.status(404).json({ error: 'Course not found' });
@@ -840,9 +874,23 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // own hand-in. Approving the final assessment is what completes the course for the learner.
   const canReview = (c: Course, req: AuthedRequest, admin: boolean) => admin || (!!c.reviewerId && c.reviewerId === req.userId);
   /** Tell the course's reviewer about a hand-in; with no reviewer set, tell the admins. */
-  const tellReviewer = async (c: Course, text: string, exceptId: string) => {
+  const tellReviewer = async (c: Course, text: string, exceptId: string, mailing?: { learner: string; step: string; again: boolean; base: string | null }) => {
     if (c.reviewerId && c.reviewerId !== exceptId) await notify([{ userId: c.reviewerId, text, link: '#/reviews' }]);
     else if (!c.reviewerId) await notifyAdmins(text, '#/reviews', exceptId);
+    // One email per learner and step an hour; the bell still tells the reviewer about every hand-in.
+    if (!mailing || limited(`handinmail:${c.id}:${mailing.step}:${exceptId}`, 1, 3600000)) return;
+    const store = await getStore();
+    const to = c.reviewerId
+      ? (c.reviewerId !== exceptId ? [await store.findById(c.reviewerId)] : [])
+      : (await store.listAll()).filter((r) => roleOf(r.user) === 'admin' && r.user.id !== exceptId).map((r) => r.user);
+    const { base } = mailing;
+    await Promise.all(to.filter((u): u is UserRecord => !!u && !u.disabled).map((u) => mail(u.email, `Hand-in waiting for your review: ${c.title}`, {
+      heading: 'A hand-in is waiting for your review',
+      preheader: `${mailing.learner} handed in ${mailing.step} of ${c.title}.`,
+      lines: [text],
+      facts: [['Learner', mailing.learner], ['Course', c.title], [mailing.again ? 'Handed in again' : 'Handed in', mailing.step]],
+      ...(base ? { base, button: { label: 'Review the hand-in', url: `${base}/#/reviews` } } : {}),
+    })));
   };
   // The step being handed in: an assignment step, or (final) the course's final assessment.
   const handInTarget = async (req: AuthedRequest, final: boolean) => {
@@ -889,7 +937,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     // Handing in an assignment step counts the step as done; a review that asks for changes does not undo it.
     if (!at.isFinal && !prev.lessons[at.id]) { data.courses[c.id] = { ...prev, lessons: { ...prev.lessons, [at.id]: now } }; await store.saveProgress(req.userId!, data); }
     const me = await store.findById(req.userId!);
-    await tellReviewer(c, `${me?.name ?? 'A learner'} handed in ${at.isFinal ? 'the final assessment' : `"${at.title}"`} of ${c.title}${old ? ' again' : ''}. It is waiting for your review.`, req.userId!);
+    await tellReviewer(c, `${me?.name ?? 'A learner'} handed in ${at.isFinal ? 'the final assessment' : `"${at.title}"`} of ${c.title}${old ? ' again' : ''}. It is waiting for your review.`, req.userId!,
+      { learner: me?.name ?? 'A learner', step: at.isFinal ? 'the final assessment' : `"${at.title}"`, again: !!old, base: linkBase(req) });
     res.json({ submission: { ...sub, reviewer: null }, progress: data.courses[c.id] ?? prev });
   });
   app.get('/api/courses/:slug/lessons/:lessonId/submission', requireUser, getHandIn(false));
@@ -978,7 +1027,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
 
   // Who reviews this course. Any active member can be picked; they then see the hand-ins of this course under Reviews.
   app.patch('/api/admin/courses/:id/reviewer', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The built-in FDE Program has no reviewer' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id!);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -992,33 +1040,24 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     await store.putCourse(next);
     await logActivity(req.me!.id, who ? `${req.me!.name} made ${who.name} the reviewer of ${c.title}` : `${req.me!.name} removed the reviewer of ${c.title}`);
     if (who && who.id !== req.me!.id && who.id !== c.reviewerId) await notify([{ userId: who.id, text: `${req.me!.name} made you the reviewer of ${c.title}. Hand-ins and final assessments of this course reach you under Reviews.`, link: '#/reviews' }]);
-    res.json({ course: next, reviewerName: who?.name ?? null });
-  }));
-
-  // The FDE Program final exam, marked here so a pass (and the certificate it earns) cannot be forged in the browser.
-  app.post('/api/fde/final', requireUser, wrap(async (req, res) => {
-    if (limited(`final:${req.userId}`, 20, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
-    const g = gradeFinal(req.body?.answers, fdeFinal.questions, fdeFinal.passMark);
-    if (!g.ok) return res.status(400).json({ error: g.error });
-    const store = await getStore();
-    const rec = await store.getProgress(req.userId!);
-    const data = rec?.data ?? sanitize(null);
-    const had = !!(data.final?.server && data.final.passed);
-    data.final = nextFinal(data.final, g, Date.now());
-    await store.saveProgress(req.userId!, data);
-    if (g.passed && !had) {
-      const me = req.me!;
-      await logActivity(me.id, `${me.name} passed the FDE final assessment (${g.score} of ${g.total})`);
-      if (me.managerId) await notify([{ userId: me.managerId, text: `${me.name} passed the FDE final assessment (${g.pct}%).`, link: '#/' }]);
+    if (who && who.id !== req.me!.id && who.id !== c.reviewerId) {
+      const base = linkBase(req);
+      await mail(who.email, `You are now the reviewer of ${c.title}`, {
+        heading: 'You are now a reviewer',
+        preheader: `Hand-ins of ${c.title} will reach you under Reviews.`,
+        lines: [`${req.me!.name} made you the reviewer of ${c.title}. Hand-ins and final assessments of this course reach you under Reviews, and you will get an email when one is waiting.`],
+        facts: [['Course', c.title]],
+        ...(base ? { base, button: { label: 'Open Reviews', url: `${base}/#/reviews` } } : {}),
+      });
     }
-    res.json({ score: g.score, total: g.total, pct: g.pct, passMark: fdeFinal.passMark, passed: g.passed, modules: g.modules, results: g.results, final: data.final });
+    res.json({ course: next, reviewerName: who?.name ?? null });
   }));
 
   // ---- Course due dates ----
   // Admins set dates for a person, a manager's team or everyone; managers for their own direct reports only.
   // A team or everyone becomes one row per person at that moment.
-  const courseLink = (c: Course) => (c.id === FDE_COURSE.id ? '#/fde' : `#/courses/${c.slug}`);
-  const courseName = (c: Course) => (c.id === FDE_COURSE.id ? 'the FDE Program' : c.title);
+  const courseLink = (c: Course) => `#/courses/${c.slug}`;
+  const courseName = (c: Course) => c.title;
   /**
    * Who a course action is for: one person, several, a manager's team or everyone (learners and managers). Admins may
    * pick anyone; a manager only their own direct reports. Disabled accounts are left out.
@@ -1062,18 +1101,16 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   }
 
   const findCourse = async (id: unknown): Promise<Course | null> => {
-    if (id === FDE_COURSE.id) return FDE_COURSE;
     return typeof id === 'string' ? (await (await getStore()).getCourse(id)) : null;
   };
-  /** Finished, so no more reminders: the FDE final passed, or every lesson done and the quiz passed. */
-  const doneWith = (c: Course, data: ProgressData | undefined) =>
-    c.id === FDE_COURSE.id ? !!data?.final?.passed : completion(c, data?.courses[c.id]).complete;
+  /** Finished, so no more reminders: every lesson done and the quiz passed. */
+  const doneWith = (c: Course, data: ProgressData | undefined) => completion(c, data?.courses[c.id]).complete;
 
   app.post('/api/due', requireUser, requireRole('admin', 'manager'), wrap(async (req, res) => {
     const me = req.me!, role = req.role!;
     const store = await getStore();
     const c = await findCourse(req.body?.courseId);
-    if (!c || (c.id !== FDE_COURSE.id && c.status !== 'published')) return res.status(400).json({ error: 'Pick a published course' });
+    if (!c || c.status !== 'published') return res.status(400).json({ error: 'Pick a published course' });
     const due = req.body?.due ?? null;
     const today = utcDay(Date.now());
     if (due !== null) { const p = dueProblem(due, today); if (p) return res.status(400).json({ error: p }); }
@@ -1162,12 +1199,12 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       if (!r || r.user.disabled) continue;
       if (!courses.has(d.courseId)) courses.set(d.courseId, await findCourse(d.courseId));
       const c = courses.get(d.courseId);
-      if (!c || (c.id !== FDE_COURSE.id && c.status !== 'published') || doneWith(c, r.progress?.data)) continue;
+      if (!c || c.status !== 'published' || doneWith(c, r.progress?.data)) continue;
       const stage = stageOf(d.due, today);
       if (!stage || d.reminded.includes(stage)) continue;
       if (!(await store.markReminded(d.userId, d.courseId, d.due, stage))) continue;
       sent++;
-      const title = c.id === FDE_COURSE.id ? 'The FDE Program' : c.title;
+      const title = c.title;
       const text = REMIND[stage](title, d.due, today);
       await notify([{ userId: r.user.id, text, link: courseLink(c) }]);
       if (stage === 'over' && r.user.managerId) await notify([{ userId: r.user.managerId, text: `${r.user.name}, who reports to you, has not finished ${courseName(c)}, due on ${longDay(d.due)}.`, link: '#/' }]);
@@ -1186,7 +1223,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // course for assigned people only, the list decides who can see it; on an open course it marks it as theirs to do.
   const tellAssigned = async (c: Course, people: UserRecord[], by: string, due: string | null) => {
     if (!people.length) return;
-    const title = c.id === FDE_COURSE.id ? 'The FDE Program' : c.title;
+    const title = c.title;
     const text = `${by} assigned you ${courseName(c)}${due ? `. Finish it by ${longDay(due)}` : ''}.`;
     await notify(people.map((u) => ({ userId: u.id, text, link: courseLink(c) })));
     const base = (process.env.APP_URL || '').replace(/\/$/, '');
@@ -1197,6 +1234,23 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
         ...(base ? { button: { label: 'Open the course', url: `${base}/${courseLink(c)}` } } : {}),
       });
     }
+  };
+
+  /** Everyone on a course (assigned, with a due date, or started) hears that its content changed. Not the admin who saved it, not disabled accounts. */
+  const tellCourseUpdated = async (c: Course, changes: string[], req: AuthedRequest) => {
+    const store = await getStore();
+    const ids = new Set<string>([...(await store.listEnrollments({ courseId: c.id })).map((e) => e.userId), ...(await store.listDue({ courseId: c.id })).map((d) => d.userId)]);
+    const rows = await store.listAll();
+    const people = rows.filter((r) => r.user.id !== req.me!.id && !r.user.disabled && (ids.has(r.user.id) || (roleOf(r.user) !== 'admin' && r.progress?.data.courses[c.id])));
+    if (!people.length) return;
+    await notify(people.map((r) => ({ userId: r.user.id, text: `${c.title} was updated.`, link: courseLink(c) })));
+    const base = linkBase(req);
+    await Promise.all(people.map((r) => mail(r.user.email, `Updated: ${c.title}`, {
+      heading: `${c.title} was updated`,
+      preheader: changes[0],
+      lines: [`${req.me!.name} updated this course. Your progress is kept; have a look at what changed.`, ...changes],
+      ...(base ? { base, button: { label: 'Open the course', url: `${base}/${courseLink(c)}` } } : {}),
+    })));
   };
 
   app.get('/api/admin/courses/:id/members', requireUser, requireRole('admin'), wrap(async (req, res) => {
@@ -1211,7 +1265,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       const r = rows.get(e.userId);
       if (!r) continue;
       const cp = r.progress?.data.courses[c.id];
-      const started = c.id === FDE_COURSE.id ? !!r.progress?.data.profile.done : !!cp && (Object.keys(cp.lessons).length > 0 || !!cp.quiz);
+      const started = !!cp && (Object.keys(cp.lessons).length > 0 || !!cp.quiz);
       out.push({
         userId: r.user.id, name: r.user.name, email: r.user.email, role: roleOf(r.user), disabled: !!r.user.disabled,
         manager: r.user.managerId ? rows.get(r.user.managerId)?.user.name ?? null : null,
@@ -1270,7 +1324,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.patch('/api/admin/courses/:id/access', requireUser, requireRole('admin'), wrap(async (req, res) => {
     const access = req.body?.access as CourseAccess;
     if (!COURSE_ACCESS.includes(access)) return res.status(400).json({ error: 'Access must be everyone or assigned' });
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is open to everyone' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1450,13 +1503,13 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.redirect(302, url);
   }));
 
-  // Admin authoring. The FDE course is built in and cannot be changed here.
+  // Admin authoring.
   const uniqueSlug = async (title: string) => {
     const store = await getStore();
     const base = slugify(title) || 'course';
     for (let n = 1; ; n++) {
       const s = n === 1 ? base : `${base}-${n}`;
-      if (s !== FDE_COURSE.slug && !(await store.getCourseBySlug(s))) return s;
+      if (!(await store.getCourseBySlug(s))) return s;
     }
   };
   const shortId = () => randomUUID().slice(0, 8);
@@ -1510,7 +1563,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.get('/api/admin/modules', requireUser, requireRole('admin'), wrap(async (_req, res) => {
     const store = await getStore();
     const records = new Map((await store.listModules()).map((m) => [m.id, m]));
-    const courses = (await store.listCourses()).filter((c) => !c.builtin && c.body);
+    const courses = (await store.listCourses()).filter((c) => c.body);
     const items = new Map<string, any>();
     for (const c of courses) {
       for (const b of blocksOf(c.body!.lessons)) {
@@ -1575,7 +1628,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
 
   // Saves new content. The link (slug) never changes, so shared links keep working after a rename.
   app.put('/api/admin/courses/:id', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is built in and cannot be edited here' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1594,12 +1646,14 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     await store.putCourse(next);
     await dropUnusedModules(store);
     await logActivity(req.me!.id, `${req.me!.name} edited the course ${next.title}`);
+    // People on a published course hear about real content changes, at most once an hour per course (several saves in a row make one email).
+    const changes = c.status === 'published' && next.status === 'published' ? courseChanges(c.body, next.body) : [];
+    if (changes.length && !limited(`courseupd:${c.id}`, 1, 60 * 60_000)) await tellCourseUpdated(next, changes, req);
     res.json({ course: next });
   }));
 
   // The picture on a course's card: an image already uploaded to this course, or null to show the plain card.
   app.put('/api/admin/courses/:id/cover', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is built in and cannot be edited here' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1618,7 +1672,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.patch('/api/admin/courses/:id/status', requireUser, requireRole('admin'), wrap(async (req, res) => {
     const status = req.body?.status as CourseStatus;
     if (!COURSE_STATUSES.includes(status)) return res.status(400).json({ error: 'Status must be draft, published or archived' });
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is always published' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1652,7 +1705,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // title to confirm. Certificates already earned stay valid (they keep their own copy of the title); progress records
   // stay too but no longer show anywhere. Files go from storage first, so a failure there leaves the course intact.
   app.delete('/api/admin/courses/:id', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is built in and cannot be deleted' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1685,25 +1737,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
 
   app.post('/api/courses/:slug/certificate', requireUser, wrap(async (req, res) => {
     const store = await getStore();
-    if (req.params.slug === FDE_COURSE.slug) {
-      // The FDE Program certificate: earned by passing the final exam as marked by the server.
-      const had = (await store.listCertificates({ userId: req.userId! })).find((x) => x.courseId === FDE_COURSE.id);
-      if (had) return res.json({ certificate: learnerView(had, FDE_COURSE.slug, await store.getCertSettings(), FDE_COURSE), created: false });
-      const f = (await store.getProgress(req.userId!))?.data.final;
-      if (!f?.passed) return res.status(400).json({ error: 'Not complete yet: pass the final assessment first.' });
-      if (!f.server) return res.status(400).json({ error: 'Your pass was saved before exams were marked by the server. Retake the final assessment to get a certificate anyone can verify.', retake: true });
-      if (limited(`cert:${req.userId}`, 10, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
-      const me = req.me!;
-      const title = finalTitle(f.modules);
-      const settings = await store.getCertSettings();
-      const { cert, created } = await store.issueCertificate({ id: credentialId(), userId: me.id, courseId: FDE_COURSE.id, name: me.name, courseTitle: title, issuedAt: Date.now(), revokedAt: null, revokedBy: null, templateId: pickTemplate(settings, 'certificate', FDE_COURSE.certTemplateId) });
-      if (created) {
-        await logActivity(me.id, `${me.name} earned the certificate for ${title} (${cert.id})`);
-        await notify([{ userId: me.id, text: `Your FDE Program certificate is ready. Credential ID ${cert.id}: anyone can check it on the verify page.`, link: '#/certificate/final' },
-          ...(me.managerId ? [{ userId: me.managerId, text: `${me.name} earned the FDE Program certificate.`, link: '#/' }] : [])]);
-      }
-      return res.status(created ? 201 : 200).json({ certificate: learnerView(cert, FDE_COURSE.slug, settings, FDE_COURSE), created });
-    }
     const c = await store.getCourseBySlug(req.params.slug);
     if (!c || c.status === 'draft' || !c.body) return res.status(404).json({ error: 'Course not found' });
     const had = (await store.listCertificates({ userId: req.userId! })).find((x) => x.courseId === c.id);
@@ -1723,13 +1756,22 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       await logActivity(me.id, `${me.name} earned the certificate for ${c.title} (${cert.id})`);
       if (me.managerId) await notify([{ userId: me.managerId, text: `${me.name} completed ${c.title} and earned a certificate.`, link: '#/' }]);
       await notify([{ userId: me.id, text: `Your certificate for ${c.title} is ready. Credential ID ${cert.id}: anyone can check it on the verify page.`, link: `#/courses/${c.slug}/certificate` }]);
+      const base = linkBase(req);
+      await mail(me.email, `Congratulations: you completed ${c.title}`, {
+        heading: `You completed ${c.title}`,
+        preheader: `Your certificate is ready. Credential ID ${cert.id}.`,
+        lines: [`Well done, ${me.name.split(' ')[0] || 'there'}. You finished every step of ${c.title}, and your certificate is ready.`, 'Open it to print it or save it as a PDF. Anyone can check that it is genuine with the verify link, so you can share it with a client or add it to your profile.'],
+        facts: [['Course', c.title], ['Credential ID', cert.id], ['Issued', longDay(new Date(cert.issuedAt).toISOString().slice(0, 10))]],
+        ...(base ? { base, button: { label: 'View your certificate', url: `${base}/#/courses/${c.slug}/certificate` } } : {}),
+        footer: base ? `Verify it at ${base}/verify/${cert.id}` : undefined,
+      });
     }
     res.status(created ? 201 : 200).json({ certificate: learnerView(cert, c.slug, settings, c), created });
   }));
 
   app.get('/api/certificates/mine', requireUser, wrap(async (req, res) => {
     const store = await getStore();
-    const courses = new Map([[FDE_COURSE.id, FDE_COURSE], ...(await store.listCourses()).map((c) => [c.id, c] as [string, Course])]);
+    const courses = new Map((await store.listCourses()).map((c) => [c.id, c] as [string, Course]));
     const settings = await store.getCertSettings();
     res.json({ certificates: (await store.listCertificates({ userId: req.userId! })).map((c) => learnerView(c, courses.get(c.courseId)?.slug ?? null, settings, courses.get(c.courseId))) });
   }));
@@ -1738,15 +1780,18 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.get('/api/verify/:id', wrap(async (req, res) => {
     if (limited(`verify:${req.ip}`, 60, 60_000)) return res.status(429).json({ error: 'Too many checks. Wait a minute and try again.' });
     const id = normalizeCredential(String(req.params.id));
-    const c = CREDENTIAL_ID.test(id) ? await (await getStore()).getCertificate(id) : null;
+    const store = await getStore();
+    const c = CREDENTIAL_ID.test(id) ? await store.getCertificate(id) : null;
     if (!c) return res.status(404).json({ error: 'No certificate has this credential id' });
-    res.json({ certificate: toPublic(c) });
+    const settings = await store.getCertSettings();
+    const tid = pickTemplate(settings, 'certificate', c.templateId); // so the page can draw it the way it was issued
+    res.json({ certificate: toPublic(c), template: { id: tid, tweaks: resolveTweaks(settings, tid) } });
   }));
 
   app.get('/api/admin/certificates', requireUser, requireRole('admin'), wrap(async (_req, res) => {
     const store = await getStore();
     const users = new Map((await store.listAll()).map((r) => [r.user.id, r.user]));
-    const slugs = new Map([[FDE_COURSE.id, FDE_COURSE.slug], ...(await store.listCourses()).map((c) => [c.id, c.slug] as [string, string])]);
+    const slugs = new Map((await store.listCourses()).map((c) => [c.id, c.slug] as [string, string]));
     res.json({ certificates: (await store.listCertificates()).map((c) => ({ ...mineView(c, slugs.get(c.courseId) ?? null), email: users.get(c.userId)?.email ?? null, revokedBy: c.revokedBy ? users.get(c.revokedBy)?.name ?? null : null })) });
   }));
 
@@ -1791,7 +1836,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (!t) return res.status(404).json({ error: 'Template not found' });
     const ids = req.body?.courseIds;
     if (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string')) return res.status(400).json({ error: 'Send courseIds as a list of course ids' });
-    if (ids.includes(FDE_COURSE.id)) return res.status(400).json({ error: 'The FDE Program is built in and cannot use a certificate template' });
     const store = await getStore();
     const all = await store.listCourses();
     const known = new Set(all.map((c) => c.id));
@@ -1818,7 +1862,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const store = await getStore();
     const ids = new Set((await store.listCourses()).map((c) => c.id));
     const now = Date.now();
-    const v = validateEvents(req.body, (id) => id === FDE_COURSE.id || ids.has(id), now);
+    const v = validateEvents(req.body, (id) => ids.has(id), now);
     if (!v.ok) return res.status(400).json({ error: v.error });
     await store.addEvents(v.events.map((e) => ({ ...e, id: randomUUID(), userId: req.userId!, at: now })));
     res.json({ ok: true, saved: v.events.length });
@@ -1836,25 +1880,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const store = await getStore();
     const ids = (await store.listAll()).filter((r) => req.role === 'admin' || r.user.managerId === req.me!.id).map((r) => r.user.id);
     res.json({ scope: req.role === 'admin' ? 'all' : 'team', people: timeByPerson(ids, await store.listEvents({ userIds: ids }), todayOf(req)) });
-  }));
-
-  // The program wall: only learners who opted in, and only a name, their level and their milestones. Never an email or any other progress.
-  app.get('/api/wall', requireUser, wrap(async (req, res) => {
-    const rows = await (await getStore()).listAll();
-    const learners = rows.flatMap((r) => {
-      if (!r.progress) return [];
-      const p = sanitize(r.progress.data);
-      if (!p.profile.share) return [];
-      const earned = earnedMilestones(p);
-      return [{
-        id: r.user.id, name: r.user.name, me: r.user.id === req.userId, program: p.profile.sf ? 'sf' : 'academy',
-        academy: { final: !!p.final?.passed, day1: !!p.assignments[DAY1_ASSIGNMENT]?.done, assignments: Object.values(p.assignments).filter((a) => a.done).length, exercises: Object.values(p.exercises).filter((e) => e.done).length },
-        level: reachedLevel(p), pct: { associate: levelPct(p, 'associate'), fde: levelPct(p, 'fde'), senior: levelPct(p, 'senior') },
-        recent: earned.slice(-3).reverse().map((e) => ({ id: e.def.id, title: e.def.title, at: e.at })),
-        count: earned.length, at: earned.length ? earned[earned.length - 1].at : (p.final?.at ?? 0),
-      }];
-    });
-    res.json({ learners });
   }));
 
   // Everyone's own notifications. Nobody can read or mark another person's.

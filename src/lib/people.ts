@@ -1,8 +1,6 @@
 // One summary per person for the manager and admin dashboards: progress in every course, quiz results, and the
 // reasons someone needs attention. Pure functions of the cohort rows the server sends, so both dashboards agree.
-import { lessonById } from '../content';
 import { sanitize, type CourseProgress, type CourseQuizResult, type ProgressData } from '../../shared/progress';
-import { LESSON_PASS_PCT, overall } from './stats';
 import type { Role } from './auth';
 
 export interface CohortRow {
@@ -21,7 +19,7 @@ export function courseContents(c: Pick<CourseCard, 'lessons' | 'questions' | 'qu
 }
 
 export interface CourseCard {
-  id: string; slug: string; title: string; summary: string; status: 'draft' | 'published' | 'archived'; builtin: boolean;
+  id: string; slug: string; title: string; summary: string; status: 'draft' | 'published' | 'archived';
   /** Every step (lessons, quizzes and assignments among them); questions is the final quiz only. */
   lessons: number | null; questions: number | null; updatedAt: number; publishedAt: number | null;
   /** The course has a final assessment that its reviewer approves. */
@@ -48,7 +46,7 @@ export interface QuizEvent { personId: string; person: string; what: string; bes
 export interface CourseState { pct: number; started: boolean; quiz: CourseQuizResult | null }
 export interface Person extends CohortRow {
   p: ProgressData;
-  course: Record<string, CourseState>; // by course id; the FDE Program is "fde"
+  course: Record<string, CourseState>; // by course id
   avg: number; // average progress over the courses this person started
   state: State;
   reasons: string[]; // why they need attention; empty when on track
@@ -69,19 +67,11 @@ export function coursePct(c: Pick<CourseCard, 'lessons' | 'questions' | 'final'>
   return Math.round((done / steps) * 100);
 }
 
-/** When this person last did something in the FDE Program, from their saved progress. 0 when never. */
-export function fdeLastAt(p: ProgressData): number {
-  const times = [...Object.values(p.lessonsViewed), ...Object.values(p.quiz).map((q) => q.at), p.final?.at ?? 0];
-  return times.reduce((a, b) => (typeof b === 'number' && b > a ? b : a), 0);
-}
-export const fdeStarted = (p: ProgressData) => Object.keys(p.lessonsViewed).length > 0 || Object.keys(p.quiz).length > 0 || overall(p).done > 0;
-
 export function summarize(rows: CohortRow[], courses: CourseCard[], now = Date.now()): Person[] {
-  const others = courses.filter((c) => !c.builtin);
+  const others = courses; // ponytail: the old built-in FDE card is gone, so every card is a real course
   return rows.map((r) => {
     const p = sanitize(r.data);
     const course: Record<string, CourseState> = {};
-    course.fde = { pct: overall(p).pct, started: fdeStarted(p), quiz: null };
     for (const c of others) {
       const cp = p.courses[c.id];
       course[c.id] = { pct: coursePct(c, cp), started: !!cp && (Object.keys(cp.lessons).length > 0 || !!cp.quiz), quiz: cp?.quiz ?? null };
@@ -96,11 +86,6 @@ export function summarize(rows: CohortRow[], courses: CourseCard[], now = Date.n
     const ev = (what: string, q: { best: number; total: number; at: number; attempts: number }, passed: boolean) =>
       quizzes.push({ personId: r.id, person: r.name, what, best: q.best, total: q.total, passed, at: q.at, attempts: q.attempts });
     for (const c of others) { const q = course[c.id]!.quiz; if (q) ev(shortTitle(c.title), q, q.passed); }
-    if (p.final) ev('FDE final assessment', { best: p.final.score, total: p.final.total, at: p.final.at, attempts: p.final.attempts }, p.final.passed);
-    for (const [id, q] of Object.entries(p.quiz)) {
-      const l = lessonById(id);
-      if (l && q.total) ev(`FDE: ${l.lesson.title}`, q, (q.best / q.total) * 100 >= LESSON_PASS_PCT);
-    }
     quizzes.sort((a, b) => b.at - a.at);
 
     const reasons: string[] = [];
@@ -109,8 +94,6 @@ export function summarize(rows: CohortRow[], courses: CourseCard[], now = Date.n
       else if (!started.length) reasons.push('No course started');
       if (state === 'stalled') reasons.push(`Inactive ${idleDays} days`);
       for (const c of others) { const q = course[c.id]!.quiz; if (q && !q.passed) reasons.push(`Failed the ${shortTitle(c.title)} quiz`); }
-      const stuck = Object.entries(p.quiz).filter(([, q]) => q.attempts >= 2 && q.total && (q.best / q.total) * 100 < LESSON_PASS_PCT);
-      if (stuck.length) reasons.push(stuck.length === 1 ? `Stuck on the quiz of ${lessonById(stuck[0]![0])?.lesson.title ?? 'a lesson'}` : `Stuck on ${stuck.length} FDE quizzes`);
     }
     return { ...r, p, course, avg, state, reasons, quizzes, idleDays };
   });

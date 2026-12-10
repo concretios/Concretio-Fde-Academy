@@ -161,11 +161,14 @@
 .cta-sb-name[data-t='3'] { font-size: 3.8cqw; }
 .cta-sb-date { flex: none; font: 400 3.2cqw/1.3 var(--cta-sans); color: var(--cta-muted); }
 .cta-sealb .cta-cred { flex: none; font-size: 2.2cqw; line-height: 1.45; }
+.cta-sealb .cta-logo { flex: none; height: 4.8cqw; margin-top: .4cqw; }
 
 /* ---------- Shield badge: rounded card, gradient header ---------- */
 .cta-board:has(.cta-shield) { border-radius: 6%; }
 .cta-shield { display: flex; flex-direction: column; background: #fff; }
 .cta-sh-head { flex: 0 0 38%; background: linear-gradient(150deg, var(--cta-ink) 0%, var(--cta-accent) 100%); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4cqw; padding: 3cqw 8cqw; text-align: center; min-height: 0; }
+.cta-sh-head { position: relative; }
+.cta-sh-head .cta-logo { position: absolute; top: 3.2cqw; left: 50%; transform: translateX(-50%); height: 4.4cqw; }
 .cta-sh-icon { width: 18cqw; height: 18cqw; padding: 3.6cqw; box-sizing: border-box; border: .5cqw solid rgba(255, 255, 255, .85); border-radius: 50%; flex: none; }
 .cta-sh-heading { font: 600 3.7cqw/1.25 var(--cta-head); letter-spacing: .16em; text-transform: uppercase; overflow-wrap: anywhere; text-wrap: balance; max-width: 100%; }
 .cta-sh-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.3cqw; padding: 3cqw 8cqw 2cqw; text-align: center; }
@@ -204,9 +207,11 @@
 @page cert-landscape { size: A4 landscape; margin: 10mm; }
 @page cert-portrait { size: A4 portrait; margin: 10mm; }
 @page cert-square { size: 200mm 200mm; margin: 10mm; }
-.cta-board[data-orient='landscape'] { page: cert-landscape; }
-.cta-board[data-orient='portrait'] { page: cert-portrait; }
-.cta-board[data-orient='square'] { page: cert-square; }
+/* The named page sits on the root, not on the board: a named page on a nested box forces a break before it, so anything printed above
+   the board (a stray bar, an empty block) got a sheet of its own and the PDF came out with a blank first page. */
+html:has(.cta-board[data-orient='landscape']) { page: cert-landscape; }
+html:has(.cta-board[data-orient='portrait']) { page: cert-portrait; }
+html:has(.cta-board[data-orient='square']) { page: cert-square; }
 @media print {
   .cta-stage, .cta-page > .cta-stage { padding: 0; margin: 0; background: none; border: 0; border-radius: 0; }
   .cta-stage .cta-wrap { max-width: none; }

@@ -6,6 +6,7 @@ import { App } from './App';
 import './styles.css';
 import './styles/learner-core.css';
 import './styles/learning.css';
+import './styles/verify.css';
 import './styles/admin.css';
 import './styles/admin-members.css';
 import './styles/admin-insights.css';

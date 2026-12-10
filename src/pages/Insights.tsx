@@ -10,7 +10,6 @@ import { roleOf, useAuth } from '../lib/auth';
 import { ago, pctOf, shortTitle, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
 import { useQueryText } from '../lib/hashQuery';
-import { lessonById } from '../content';
 import { Badge, Button, EmptyState, PageHead, PagedList, Progress, Skeleton, StatCard } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { Avatar, Panel, useTablePage } from './Dashboards';
@@ -19,7 +18,7 @@ const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() +
 const dateOf = (day: string) => new Date(day + 'T00:00:00');
 /** "Mon 8 Dec" */
 const fullDay = (day: string) => { const d = dateOf(day); return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${d.getDate()} ${d.toLocaleDateString(undefined, { month: 'short' })}`; };
-const courseName = (c: CourseCard) => (c.builtin ? 'FDE Program' : shortTitle(c.title));
+const courseName = (c: CourseCard) => shortTitle(c.title);
 
 type Tab = 'me' | 'team' | 'org';
 
@@ -178,7 +177,7 @@ function MeView() {
         <StatCard icon="chart" label="Time this week" value={fmtSeconds(m.time.week)} hint={`${fmtSeconds(m.time.total)} in all`} />
         <StatCard icon="flag" label="Streak" value={`${m.streak.current} day${m.streak.current === 1 ? '' : 's'}`} hint={`Best ${m.streak.best}, ${m.activeDays} active day${m.activeDays === 1 ? '' : 's'}`} tone={m.streak.current >= 3 ? 'ok' : undefined} />
         <StatCard icon="help" label="Quiz accuracy" value={m.quiz.accuracy === null ? 'No quizzes yet' : `${m.quiz.accuracy}%`} hint={m.quiz.questions ? `${m.quiz.right} of ${m.quiz.questions} right, best attempts of ${m.quiz.quizzes} quiz${m.quiz.quizzes === 1 ? '' : 'zes'}` : 'Take a quiz to see this'} tone={m.quiz.accuracy !== null && m.quiz.accuracy < 70 ? 'warn' : undefined} />
-        <StatCard icon="award" label="Courses completed" value={m.completed.length} hint={m.completed.length ? m.completed.map((id) => (id === 'fde' ? 'FDE Program' : byId.get(id) ? courseName(byId.get(id)!) : 'A course')).join(', ') : 'None yet'} tone={m.completed.length ? 'ok' : undefined} />
+        <StatCard icon="award" label="Courses completed" value={m.completed.length} hint={m.completed.length ? m.completed.map((id) => (byId.get(id) ? courseName(byId.get(id)!) : 'A course')).join(', ') : 'None yet'} tone={m.completed.length ? 'ok' : undefined} />
       </div>
       <div className="ins-row">
         <Panel title="Last 14 days" className="ins-chart">
@@ -189,7 +188,7 @@ function MeView() {
         </Panel>
         <Panel title="Time by course">
           {perCourse.length === 0 ? <InsEmpty icon="chart">No time recorded yet. Open a lesson to start.</InsEmpty> : (
-            <TimeByCourse total={m.time.total} rows={perCourse.map(([id, s]) => ({ id, s, name: id === 'fde' ? 'FDE Program' : byId.get(id) ? courseName(byId.get(id)!) : 'A course no longer listed' }))} />
+            <TimeByCourse total={m.time.total} rows={perCourse.map(([id, s]) => ({ id, s, name: byId.get(id) ? courseName(byId.get(id)!) : 'A course no longer listed' }))} />
           )}
         </Panel>
       </div>
@@ -197,12 +196,11 @@ function MeView() {
         {m.weak.length === 0 ? <InsEmpty icon="check">{m.quiz.quizzes ? 'No weak topics: every quiz is at 70% or more.' : 'Take some quizzes, and topics that need another look show up here.'}</InsEmpty> : (
           <ul className="ins-list ins-weak">
             {m.weak.map((w) => {
-              const fde = w.kind === 'fde' ? lessonById(w.id) : null;
-              const c = w.kind === 'course' ? byId.get(w.id) : null;
-              const link = fde ? href('lesson', w.id) : c ? href('courses', c.slug) : null;
-              const name = fde ? `FDE: ${fde.lesson.title}` : c ? `${courseName(c)} quiz` : 'A quiz';
+              const c = byId.get(w.id);
+              const link = c ? href('courses', c.slug) : null;
+              const name = c ? `${courseName(c)} quiz` : 'A quiz';
               return (
-                <li key={w.kind + w.id}>
+                <li key={w.id}>
                   <span className="ins-name" title={name}>{link ? <a href={link}>{name}</a> : name}</span>
                   <span className="ins-meter"><Progress value={pctOf(w.best, w.total)} /></span>
                   <Badge tone="warn">{w.best} of {w.total}</Badge>

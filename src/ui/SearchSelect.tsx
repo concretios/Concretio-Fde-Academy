@@ -87,7 +87,7 @@ export function SearchSelect({ value, onChange, options, placeholder = '', 'aria
   const onTriggerKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); show(); }
-    else if (e.key.length === 1 && e.key !== ' ') { e.preventDefault(); show(e.key); } // typing on the closed button opens it and starts the search
+    else if (e.key.length === 1 && e.key !== ' ') { e.preventDefault(); e.stopPropagation(); show(e.key); } // typing on the closed button opens it and starts the search
   };
 
   const onFindKey = (e: KeyboardEvent) => {

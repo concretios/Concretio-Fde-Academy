@@ -79,8 +79,8 @@ export function SearchPalette() {
 export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = [
     [`${modKey} K  or  /`, 'Search everything'],
-    ['G then D / P / L', 'Go to Dashboard, Path or Playground'],
-    ['C', 'Continue where you left off'],
+    ['G then H / C / R', 'Go to Home, Courses or Reviews'],
+    ['C', 'Open your courses'],
     ['[', 'Collapse or expand the sidebar'],
     ['?', 'Show this help'],
     ['Esc', 'Close dialogs'],

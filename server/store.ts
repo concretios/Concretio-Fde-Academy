@@ -24,7 +24,9 @@ export interface UserRecord { id: string; email: string; name: string; passwordH
 export interface ResetTokenRecord { hash: string; userId: string; expiresAt: number; usedAt: number | null; createdAt: number; createdBy: string | null }
 export interface ProgressRecord { data: ProgressData; updatedAt: number }
 // One message in a person's notification panel. link is an in-app hash route such as #/users.
-export interface NotificationRecord { id: string; userId: string; text: string; link: string | null; at: number; read: boolean }
+/** Read notifications are deleted this long after they were read. */
+const READ_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+export interface NotificationRecord { id: string; userId: string; text: string; link: string | null; at: number; read: boolean; readAt?: number | null }
 // A role (and manager) waiting for an email address. Applied the first time that person signs in.
 export interface InviteRecord { email: string; role: Role; managerId: string | null; invitedBy: string | null; at: number }
 /** A named set of people (a department, a project, a cohort), so a course or a due date can go to all of them at once. */
@@ -173,6 +175,7 @@ async function createPgStore(url: string): Promise<Store> {
       at BIGINT NOT NULL,
       read BOOLEAN NOT NULL DEFAULT FALSE
     );
+    ALTER TABLE academy_notifications ADD COLUMN IF NOT EXISTS read_at BIGINT;
     CREATE INDEX IF NOT EXISTS academy_notifications_user_at ON academy_notifications (user_id, at DESC);
     ALTER TABLE academy_users ADD COLUMN IF NOT EXISTS disabled BOOLEAN NOT NULL DEFAULT FALSE;
     ALTER TABLE academy_users ADD COLUMN IF NOT EXISTS env_admin_done BOOLEAN NOT NULL DEFAULT FALSE;
@@ -352,12 +355,13 @@ async function createPgStore(url: string): Promise<Store> {
       for (const n of list) await pool.query('INSERT INTO academy_notifications (id, user_id, text, link, at, read) VALUES ($1,$2,$3,$4,$5,$6)', [n.id, n.userId, n.text, n.link, n.at, n.read]);
     },
     async listNotifications(userId, limit) {
+      await pool.query('DELETE FROM academy_notifications WHERE user_id = $1 AND read = TRUE AND COALESCE(read_at, at) < $2', [userId, Date.now() - READ_KEEP_MS]); // read for over a week: gone
       const r = await pool.query('SELECT * FROM academy_notifications WHERE user_id = $1 ORDER BY at DESC LIMIT $2', [userId, limit]);
       return r.rows.map(note);
     },
     async markRead(userId, ids) {
-      if (ids === null) await pool.query('UPDATE academy_notifications SET read = TRUE WHERE user_id = $1 AND read = FALSE', [userId]);
-      else if (ids.length) await pool.query('UPDATE academy_notifications SET read = TRUE WHERE user_id = $1 AND id = ANY($2)', [userId, ids]);
+      if (ids === null) await pool.query('UPDATE academy_notifications SET read = TRUE, read_at = $2 WHERE user_id = $1 AND read = FALSE', [userId, Date.now()]);
+      else if (ids.length) await pool.query('UPDATE academy_notifications SET read = TRUE, read_at = $3 WHERE user_id = $1 AND id = ANY($2) AND read = FALSE', [userId, ids, Date.now()]);
     },
     async setDisabled(userId, disabled) { await pool.query('UPDATE academy_users SET disabled = $2 WHERE id = $1', [userId, disabled]); },
     async setPassword(userId, hash) { await pool.query('UPDATE academy_users SET password_hash = $2 WHERE id = $1', [userId, hash]); },
@@ -615,9 +619,14 @@ async function createFileStore(file: string): Promise<Store> {
     async claimEnvAdmin(userId) { const u = user(userId); if (u) { u.role = 'admin'; u.envAdminDone = true; await persist(); } },
     async setManager(userId, managerId) { const u = user(userId); if (u) { u.managerId = managerId; await persist(); } },
     async addNotifications(list) { db.notifications.push(...list); await persist(); },
-    async listNotifications(userId, limit) { return db.notifications.filter((n) => n.userId === userId).sort((a, b) => b.at - a.at).slice(0, limit); },
+    async listNotifications(userId, limit) {
+      const cutoff = Date.now() - READ_KEEP_MS;
+      const keep = db.notifications.filter((n) => !(n.userId === userId && n.read && (n.readAt ?? n.at) < cutoff)); // read for over a week: gone
+      if (keep.length !== db.notifications.length) { db.notifications = keep; await persist(); }
+      return db.notifications.filter((n) => n.userId === userId).sort((a, b) => b.at - a.at).slice(0, limit);
+    },
     async markRead(userId, ids) {
-      for (const n of db.notifications) if (n.userId === userId && (ids === null || ids.includes(n.id))) n.read = true;
+      for (const n of db.notifications) if (n.userId === userId && !n.read && (ids === null || ids.includes(n.id))) { n.read = true; n.readAt = Date.now(); }
       await persist();
     },
     async setDisabled(userId, disabled) { const u = user(userId); if (u) { u.disabled = disabled; await persist(); } },

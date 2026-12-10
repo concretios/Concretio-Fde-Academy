@@ -191,6 +191,7 @@
 
 /* ---------- Certificates admin ---------- */
 .lf-certbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+.lf-certbar .catq { flex: 0 1 280px; max-width: 280px; }
 .lf-cert { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin: 0; }
 .lf-cert-main { flex: 1 1 280px; display: grid; gap: var(--space-1); min-width: 0; }
 .lf-cert-main .t-meta { overflow-wrap: anywhere; }

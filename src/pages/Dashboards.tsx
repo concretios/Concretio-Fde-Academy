@@ -6,7 +6,7 @@ import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { ago, DAY, initials, pctOf, shortTitle, STALL_DAYS, STATE_LABEL, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
-import { closeKey, oneOf, orNull, useHashQuery } from '../lib/hashQuery';
+import { closeKey, oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
 import { Badge, EmptyState, LinkButton, PageHead, PagedList, Pager, Progress, Skeleton, StatCard, usePaging } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { CloseButton, Modal } from '../ui/Modal';
@@ -96,7 +96,7 @@ function PersonDrawer({ person, courses, onClose }: { person: Person; courses: C
           const s = person.course[c.id]!;
           return (
             <div key={c.id} className="admmrow">
-              <span className="small">{c.builtin ? 'FDE Program' : shortTitle(c.title)}</span>
+              <span className="small">{shortTitle(c.title)}</span>
               <Progress value={s.pct} tone={s.pct === 100 ? 'ok' : undefined} />
               <span className="small">{s.started ? `${s.pct}%` : '-'}</span>
             </div>
@@ -137,10 +137,9 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
   // Drawer (p), search (q), sort and the table filter live in the URL, e.g. #/team?filter=stalled&p=<id>; defaults are left out.
   const [qs, setQs] = useHashQuery();
   const sel = qs.get('p');
-  const q = qs.get('q') ?? '';
+  const [q, setQ] = useQueryText();
   const sort = oneOf(qs, 'sort', ['attention', 'name', 'avg', 'active'] as const, 'attention');
   const filter = oneOf(qs, 'filter', ['all', 'stalled', 'never', 'attention'] as const, 'all');
-  const setQ = (v: string) => setQs({ q: orNull(v) });
   const setSort = (v: string) => setQs({ sort: orNull(v, 'attention') });
   const setFilter = (v: string) => setQs({ filter: orNull(v, 'all') });
   const openPerson = (id: string) => setQs({ p: id }, { push: true }); // a history entry: Back closes the drawer
@@ -191,11 +190,11 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
         </Panel>
         <Panel title="Latest quiz results">
           <div className="qlist">
-            <PagedList items={feed} getKey={(x) => x.personId + x.what + x.at} pageSize={4} label="Latest quiz results" empty={<EmptyState title="No quiz taken in the last 30 days." />} render={(x) => (
+            <PagedList items={feed} getKey={(x) => x.personId + x.what + x.at} pageSize={6} label="Latest quiz results" empty={<EmptyState title="No quiz taken in the last 30 days." />} render={(x) => (
               <>
                 <span className={`qdot ${x.passed ? 'ok' : 'bad'}`} aria-label={x.passed ? 'Passed' : 'Not passed'} />
-                <span className="qwhat"><b>{x.person}</b><small>{x.what}</small></span>
-                <span className="qscore">{x.best}/{x.total}</span>
+                <span className="qwhat"><b title={x.person}>{x.person}</b><small title={x.what}>{x.what}</small></span>
+                <span className="qscore">{x.best}/{x.total} <Badge tone={x.passed ? 'ok' : 'bad'}>{x.passed ? 'Passed' : 'Failed'}</Badge></span>
                 <span className="qwhen">{ago(x.at)}</span>
               </>
             )} />
@@ -216,9 +215,9 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
             <button type="button" className="admchip on" onClick={() => setFilter('all')} aria-label={`Showing only: ${FILTERS[filter].label}. Clear this filter`}>{FILTERS[filter].label}: {byQ.filter(FILTERS[filter].match).length} <Icon name="x" size={12} /></button>
           </div>
         )}
-        <div className={`matrixwrap${pg.wrap}`}>
+        <div className={`matrixwrap keep${pg.wrap}`}>
           <table className="matrix">
-            <thead><tr><th>Person</th>{courses.map((c) => { const t = c.builtin ? 'FDE Program' : shortTitle(c.title); return <th key={c.id} title={t}><span className="th-trunc">{t}</span></th>; })}<th className="num">Last active</th></tr></thead>
+            <thead><tr><th>Person</th>{courses.map((c) => { const t = shortTitle(c.title); return <th key={c.id} title={t}><span className="th-trunc">{t}</span></th>; })}<th className="num">Last active</th></tr></thead>
             <tbody ref={pg.body}>
               {rows.length === 0 && <tr><td colSpan={courses.length + 2} className="muted">{n ? `No people match "${q.trim()}".` : 'No one matches this filter.'}</td></tr>}
               {pg.rows.map((p) => (
@@ -227,7 +226,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
                   {courses.map((c) => {
                     const s = p.course[c.id]!;
                     return (
-                      <td key={c.id} className="mcell" data-label={c.builtin ? 'FDE Program' : shortTitle(c.title)}>
+                      <td key={c.id} className="mcell" data-label={shortTitle(c.title)}>
                         {s.started ? <><Progress value={s.pct} tone={s.pct === 100 ? 'ok' : undefined} /><span>{s.pct}%{s.quiz && <i className={s.quiz.passed ? 'qok' : 'qbad'} title={`Quiz ${s.quiz.best} of ${s.quiz.total}`}>{s.quiz.passed ? 'quiz passed' : 'quiz failed'}</i>}</span></> : <span className="muted">Not started</span>}
                       </td>
                     );
@@ -360,7 +359,7 @@ export function AdminHome() {
   const avg = started.length ? Math.round(started.reduce((a, p) => a + p.avg, 0) / started.length) : 0;
   const stalled = live.filter((p) => p.state === 'stalled').length;
   const needs = live.filter((p) => p.reasons.length > 0).length;
-  const published = o.courses.filter((c) => c.status === 'published').length + 1; // + the FDE Program
+  const published = o.courses.filter((c) => c.status === 'published').length;
   const drafts = o.courses.filter((c) => c.status === 'draft');
   const managersNoTeam = o.teams.filter((t) => t.role === 'manager' && t.reports === 0);
 
@@ -372,13 +371,9 @@ export function AdminHome() {
     { n: drafts.length, text: `draft course${drafts.length === 1 ? '' : 's'} not published`, href: '#/build' },
   ].filter((a) => a.n > 0);
 
-  // FDE Program row, worked out from the cohort.
-  const fdeIn = live.filter((p) => p.course.fde!.started);
-  const fdeQuiz = live.flatMap((p) => p.quizzes.filter((x) => x.what.startsWith('FDE')));
   const health = [
-    { key: 'fde', title: 'FDE Program (built-in)', href: null as string | null, status: 'published' as const, enrolled: fdeIn.length, completed: fdeIn.filter((p) => p.p.final?.passed).length, avgScore: fdeQuiz.length ? Math.round(fdeQuiz.reduce((a, x) => a + x.best / (x.total || 1), 0) / fdeQuiz.length * 100) : null, pass: fdeQuiz.length ? pctOf(fdeQuiz.filter((x) => x.passed).length, fdeQuiz.length) : null },
     ...o.courses.filter((c) => c.status !== 'archived' || c.enrolled > 0).map((c) => ({ key: c.id, title: shortTitle(c.title), href: href('courses', c.slug), status: c.status, enrolled: c.enrolled, completed: c.completed, avgScore: c.avgScore, pass: c.quizTakers ? pctOf(c.quizPassed, c.quizTakers) : null })),
-  ].filter((c) => c.key !== 'fde' || c.enrolled > 0); // the old built-in program shows only while someone has started it
+  ];
   const teamStats = o.teams.map((t) => {
     const mine = live.filter((p) => p.managerId === t.id);
     const st = mine.filter((p) => p.state !== 'notstarted');
@@ -393,7 +388,7 @@ export function AdminHome() {
         <StatCard icon="chart" label="Active this week" value={m.activeWeek} hint={`${pctOf(m.activeWeek, m.active)}% of members`} />
         <StatCard icon="route" label="Average progress" value={`${avg}%`} hint={`${needs} need attention`} />
         <StatCard icon="book" label="Courses live" value={published} hint={drafts.length ? `${drafts.length} draft${drafts.length === 1 ? '' : 's'}` : 'no drafts'} />
-        <StatCard icon="plus" label="New members" value={m.joinedMonth} hint={m.joinedMonth ? 'joined in the last 30 days' : 'none in the last 30 days'} />
+        <StatCard icon="users" label="New members" value={m.joinedMonth} hint={m.joinedMonth ? 'joined in the last 30 days' : 'none in the last 30 days'} />
       </div>
 
       {/* Main column (Course health, Teams) and right rail (Needs your action, Recent changes) are two independent stacks: each panel is as tall as its content, long lists page. */}
