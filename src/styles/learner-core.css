@@ -150,3 +150,35 @@ a.lc-jstep:hover { background: var(--hover); border-color: var(--border-strong);
 .lc-recent li svg { flex: none; color: var(--accent-ink); align-self: center; }
 .lc-recent li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lc-recent li time { flex: none; font-variant-numeric: tabular-nums; }
+
+/* Start, Glossary, Setup */
+.lc-noclamp { display: block; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; }
+.lc-pick { width: 100%; }
+.lc-pick.chosen { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.lc-callout { background: var(--ok-soft); border-color: var(--ok); margin: 0; padding: 16px 20px; display: grid; gap: var(--space-2); }
+.lc-callout p { margin: 0; }
+.lc-callout .ct { margin: 0; }
+.lc-four { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.lc-prose { margin: 0; max-width: 75ch; }
+.lc-list { padding-left: 1.25em; display: grid; gap: var(--space-1); }
+.lc-inline { text-decoration: underline; }
+.lc-term { width: 100%; }
+.lc-term .tcard-top { align-items: flex-start; }
+.lc-term .tcard-top .badge { flex: none; }
+.lc-rich { -webkit-line-clamp: 3; line-clamp: 3; }
+.lc-rich .rich, .lc-rich .rich p { display: inline; margin: 0; }
+.lc-setup .levelpick { margin-top: 0; }
+.lc-setupfoot { gap: var(--space-4); }
+.lc-planprev { margin: 0; padding: 20px; display: grid; gap: var(--space-1); }
+.lc-planprev h2 { margin: 0; }
+.lc-signin { gap: var(--space-3); }
+
+/* Auth and Login */
+.lc-google { display: block; text-align: center; margin-bottom: var(--space-1); }
+.lc-or { text-align: center; margin: 10px 0; }
+.lc-forgot { align-self: flex-start; justify-self: start; margin-top: -4px; }
+.lc-authlink { display: inline-block; margin-top: 14px; }
+.lc-authlogo { margin-bottom: 14px; }
+.lc-loginwrap { max-width: 440px; display: grid; gap: var(--space-3); }
+.lc-note { margin: 10px 0 0; }
+.lc-onbact { margin-top: 6px; }

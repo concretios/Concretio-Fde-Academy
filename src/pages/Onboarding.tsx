@@ -108,7 +108,7 @@ export function Onboarding() {
               <h1>Let us build your plan.</h1>
               <p className="muted">A few quick questions, about half a minute. We use them to suggest where to start and how much to do. Nothing you pick locks anything: every module and page stays open.</p>
               <Button variant="primary" onClick={() => to(1, 'fwd')}>Get started</Button>
-              <p className="small muted" style={{ marginTop: 10 }}>Press Enter to begin.</p>
+              <p className="small muted lc-note">Press Enter to begin.</p>
             </div>
           )}
 
@@ -151,7 +151,7 @@ export function Onboarding() {
                   <p className="small muted">{plan.sf ? 'Your path is fixed: Associate, then FDE, then Senior FDE, with the Salesforce courses first and the Claude courses and modules after them at each level. ' : ''}{plan.rest.length > 0 && <>The other {plan.rest.length} module{plan.rest.length === 1 ? ' is' : 's are'} {plan.sf ? 'hidden, not locked: you can show ' : 'still open whenever you want '}{plan.rest.length === 1 ? 'it' : 'them'}{plan.sf ? ' any time.' : '.'}</>}</p>
                 </>
               ) : <p className="muted">We could not build a plan from those answers. Go back and pick a goal.</p>}
-              <div className="row" style={{ marginTop: 6 }}>
+              <div className="row lc-onbact">
                 <Button variant="primary" onClick={finish} disabled={!plan}>Start learning</Button>
               </div>
             </div>
