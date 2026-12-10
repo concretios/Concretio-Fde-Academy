@@ -16,7 +16,7 @@ import { FINAL_STEP, readReview, readSubmission, type SubmissionRecord } from '.
 import { mediaSettings, s3Storage, type MediaStorage } from './media.js';
 import { defaultMailer, emailConfigured, layout, type Mailer } from './email.js';
 import { googleConfigured, newPkce, randomToken, realGoogle, type GoogleClient } from './google.js';
-import { getStore, isRole, type Role, type Store, type UserRecord } from './store.js';
+import { getStore, isRole, type InviteRecord, type Role, type Store, type UserRecord } from './store.js';
 
 const COOKIE = 'cca_session';
 const MAX_AGE_S = 60 * 60 * 24 * 30;
@@ -143,8 +143,23 @@ async function logActivity(actorId: string | null, text: string) {
 }
 
 /* ---- a new member: everyone from an allowed domain joins as a learner; an admin sets their role and manager ---- */
-async function afterJoin(user: UserRecord) {
-  await logActivity(user.id, `${user.name} (${user.email}) joined as ${ROLE_NAME[roleOf(user)]}`);
+// An admin's invite gives a new account its role and manager. Call before createUser; afterJoin then removes it.
+async function takeInvite(user: UserRecord): Promise<InviteRecord | null> {
+  const store = await getStore();
+  const inv = await store.getInvite(user.email);
+  if (!inv) return null;
+  user.role = inv.role;
+  // The manager may have left or become a learner since the invite: then the person joins with no manager.
+  const mgr = inv.managerId ? await store.findById(inv.managerId) : null;
+  user.managerId = mgr && !mgr.disabled && roleOf(mgr) !== 'learner' ? mgr.id : null;
+  return inv;
+}
+async function afterJoin(user: UserRecord, inv: InviteRecord | null = null) {
+  if (inv) {
+    await (await getStore()).deleteInvite(user.email);
+    if (inv.invitedBy && inv.invitedBy !== user.id) await notify([{ userId: inv.invitedBy, text: `${user.name} accepted your invite and joined as ${ROLE_NAME[roleOf(user)]}.`, link: '#/users' }]);
+  }
+  await logActivity(user.id, `${user.name} (${user.email}) joined as ${ROLE_NAME[roleOf(user)]}${inv ? ' from an invite' : ''}`);
   await notifyAdmins(`New member joined: ${user.name} (${user.email})`, '#/users', user.id);
   await notify([{ userId: user.id, text: WELCOME[roleOf(user)], link: WELCOME_LINK[roleOf(user)] }]);
 }
@@ -263,8 +278,9 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const exists = 'An account with this email already exists. Sign in instead, or use Continue with Google.';
     if (await store.findByEmail(email)) return res.status(409).json({ error: exists });
     const user: UserRecord = { id: randomUUID(), email, name, passwordHash: await bcrypt.hash(password, 10), googleSub: null, createdAt: Date.now() };
+    const inv = await takeInvite(user);
     try { await store.createUser(user); } catch { return res.status(409).json({ error: exists }); }
-    await afterJoin(user);
+    await afterJoin(user, inv);
     setSession(res, user);
     res.status(201).json({ user: publicUser(user) });
   }));
@@ -375,8 +391,9 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     let user = await store.findByEmail(id.email);
     if (!user) {
       user = { id: randomUUID(), email: id.email, name: id.name.slice(0, 80), passwordHash: null, googleSub: id.sub, createdAt: Date.now() };
+      const inv = await takeInvite(user);
       await store.createUser(user);
-      await afterJoin(user);
+      await afterJoin(user, inv);
     } else {
       if (user.disabled) return fail(DISABLED);
       // Same email, same account: someone who signed up with a password can also use Google, and keeps their progress.
@@ -525,6 +542,72 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.get('/api/admin/users', requireUser, requireRole('admin'), wrap(async (_req, res) => {
     const rows = await (await getStore()).listAll();
     res.json({ users: rows.map(({ user: u, progress }) => ({ id: u.id, name: u.name, email: u.email, joined: u.createdAt, lastActive: progress?.updatedAt ?? 0, role: roleOf(u), managerId: u.managerId ?? null, disabled: !!u.disabled, lockedUntil: u.lockedUntil && u.lockedUntil > Date.now() ? u.lockedUntil : null, password: !!u.passwordHash })) });
+  }));
+
+  // Invites: an admin emails people a link to join, with their role and manager set in advance. Nothing is created
+  // until the person signs up (password or Google) with that email; then the invite gives the account its role and
+  // manager and is removed. Inviting the same email again updates the invite and sends the email again.
+  const INVITE_MAX = 50;
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  app.get('/api/admin/invites', requireUser, requireRole('admin'), wrap(async (_req, res) => {
+    const store = await getStore();
+    const [list, rows] = await Promise.all([store.listInvites(), store.listAll()]);
+    const names = new Map(rows.map((r) => [r.user.id, r.user.name]));
+    const taken = new Set(rows.map((r) => r.user.email));
+    res.json({ invites: list.filter((i) => !taken.has(i.email)).map((i) => ({ email: i.email, role: i.role, managerId: i.managerId, manager: i.managerId ? names.get(i.managerId) ?? null : null, invitedBy: i.invitedBy ? names.get(i.invitedBy) ?? null : null, at: i.at })) });
+  }));
+
+  app.post('/api/admin/invites', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const me = req.me!;
+    const raw: unknown = req.body?.emails;
+    const list = (Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[\s,;]+/) : []).filter((e): e is string => typeof e === 'string').map((e) => e.trim().toLowerCase()).filter(Boolean);
+    const emails = [...new Set(list)];
+    if (!emails.length) return res.status(400).json({ error: 'Type at least one email address' });
+    if (emails.length > INVITE_MAX) return res.status(400).json({ error: `Invite at most ${INVITE_MAX} people at a time` });
+    const role = req.body?.role ?? 'learner';
+    if (!isRole(role)) return res.status(400).json({ error: 'Role must be admin, manager or learner' });
+    const managerId = req.body?.managerId ?? null;
+    if (managerId !== null && typeof managerId !== 'string') return res.status(400).json({ error: 'managerId must be a user id or null' });
+    const store = await getStore();
+    let mgr: UserRecord | null = null;
+    if (managerId) {
+      mgr = await store.findById(managerId);
+      if (!mgr || mgr.disabled) return res.status(404).json({ error: 'Manager not found' });
+      if (roleOf(mgr) === 'learner') return res.status(400).json({ error: 'Make this person a manager first' });
+    }
+    const base = linkBase(req);
+    if (!base) return res.status(503).json({ error: 'Invite emails are not set up on this server (APP_URL is missing).' });
+    if (limited(`invites:${me.id}`, 300, 60 * 60_000)) return res.status(429).json({ error: 'You sent many invites in the last hour. Wait a while before sending more.' });
+    const domains = allowedDomains();
+    const invited: string[] = [];
+    const skipped: { email: string; why: string }[] = [];
+    for (const email of emails) {
+      if (!EMAIL_RE.test(email) || email.length > 200) { skipped.push({ email, why: 'Not a valid email address' }); continue; }
+      if (domains.length && !domains.includes(email.split('@')[1]!)) { skipped.push({ email, why: `Only ${domains.map((d) => '@' + d).join(', ')} can join` }); continue; }
+      if (await store.findByEmail(email)) { skipped.push({ email, why: 'Already a member' }); continue; }
+      if (limited(`invite:${email}`, 3, 60 * 60_000)) { skipped.push({ email, why: 'Invited 3 times in the last hour already' }); continue; }
+      await store.putInvite({ email, role, managerId: mgr?.id ?? null, invitedBy: me.id, at: Date.now() });
+      mail(email, `${me.name} invited you to Concretio Academy`, {
+        heading: 'You are invited to Concretio Academy',
+        lines: [
+          `${me.name} invited you to join Concretio Academy as a ${ROLE_NAME[role].toLowerCase()}${mgr ? `, reporting to ${mgr.name}` : ''}.`,
+          `Create your account with this email address (${email}), or use Continue with Google with the same address. Your role is set the moment you join.`,
+        ],
+        button: { label: 'Join Concretio Academy', url: `${base}/#/?invite=${encodeURIComponent(email)}` },
+      });
+      invited.push(email);
+    }
+    if (invited.length) await logActivity(me.id, `${me.name} invited ${invited.length === 1 ? invited[0] : `${invited.length} people`} as ${ROLE_NAME[role]}${mgr ? `, reporting to ${mgr.name}` : ''}`);
+    res.status(invited.length ? 201 : 200).json({ invited, skipped, emailed: emailConfigured() });
+  }));
+
+  app.delete('/api/admin/invites/:email', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const email = String(req.params.email ?? '').trim().toLowerCase();
+    const store = await getStore();
+    if (!(await store.getInvite(email))) return res.status(404).json({ error: 'Invite not found' });
+    await store.deleteInvite(email);
+    await logActivity(req.me!.id, `${req.me!.name} cancelled the invite for ${email}`);
+    res.json({ ok: true });
   }));
 
   // Disable or enable an account. A disabled person is signed out on their next request and cannot sign in.
