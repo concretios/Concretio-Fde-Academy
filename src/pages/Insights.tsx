@@ -11,7 +11,7 @@ import { ago, pctOf, shortTitle, summarize, type CohortRow, type CourseCard, typ
 import { href } from '../lib/router';
 import { useQueryText } from '../lib/hashQuery';
 import { lessonById } from '../content';
-import { Badge, Button, EmptyState, PageHead, Progress, Skeleton, StatCard } from '../ui';
+import { Badge, Button, EmptyState, PageHead, PagedList, Progress, Skeleton, StatCard } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { Avatar, Panel, useTablePage } from './Dashboards';
 
@@ -134,6 +134,29 @@ function Last14({ daily, today }: { daily: { day: string; seconds: number }[]; t
   );
 }
 
+/** "Time by course": the total, one stacked bar of each course's share, then a row per course (name, time, share).
+ *  The five biggest courses get their own tint, the rest share a neutral one. Shares and the takeaway come from the same numbers. */
+function TimeByCourse({ total, rows }: { total: number; rows: { id: string; s: number; name: string }[] }) {
+  const share = (s: number) => { const p = Math.round((s / total) * 100); return s > 0 && p < 1 ? '<1%' : `${p}%`; };
+  const tint = (i: number) => `r${Math.min(i, 4)}`;
+  const [one, two] = rows;
+  const takeaway = !two ? `All your time so far went to ${one!.name}.`
+    : rows.length === 2 ? `${one!.name} took ${share(one!.s)} of your time, ${two.name} the rest.`
+    : `${one!.name} and ${two.name} make up ${pctOf(one!.s + two.s, total)}% of your time.`;
+  const summary = `Share of your ${fmtSeconds(total)} by course: ${rows.map((r) => `${r.name} ${share(r.s)}`).join(', ')}.`;
+  return (
+    <div className="tbc">
+      <div className="tbc-head"><b>{fmtSeconds(total)}</b><span className="muted small">all time, {rows.length} course{rows.length === 1 ? '' : 's'}</span></div>
+      <div className="tbc-bar" role="img" aria-label={summary}>
+        {rows.map((r, i) => <i key={r.id} className={tint(i)} style={{ flexGrow: r.s, ['--i' as string]: i }} title={`${r.name}: ${fmtSeconds(r.s)}`} />)}
+      </div>
+      <PagedList items={rows.map((r, i) => ({ ...r, i }))} pageSize={5} label="Time by course" getKey={(r) => r.id}
+        render={(r) => <div className={`tbc-row${r.i === 0 ? ' top' : ''}`}><span className={`tbc-sw ${tint(r.i)}`} aria-hidden="true" /><span className="tbc-name" title={r.name}>{r.name}</span><b className="tbc-time">{fmtSeconds(r.s)}</b><span className="tbc-pct">{share(r.s)}</span></div>} />
+      <p className="bc-insight tbc-take">{takeaway}</p>
+    </div>
+  );
+}
+
 function MeView() {
   const res = useApi(`/api/insights/me?today=${localDay()}`, (j) => j.insights as MyInsights);
   const courses = useApi('/api/courses', (j) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.open !== false));
@@ -166,12 +189,7 @@ function MeView() {
         </Panel>
         <Panel title="Time by course">
           {perCourse.length === 0 ? <InsEmpty icon="chart">No time recorded yet. Open a lesson to start.</InsEmpty> : (
-            <ol className="ins-list ins-rank">
-              {perCourse.map(([id, s], i) => {
-                const name = id === 'fde' ? 'FDE Program' : byId.get(id) ? courseName(byId.get(id)!) : 'A course no longer listed';
-                return <li key={id}><span className="ins-n">{i + 1}</span><span className="ins-name" title={name}>{name}</span><span className="ins-meter"><Progress value={pctOf(s, m.time.total)} /></span><b>{fmtSeconds(s)}</b></li>;
-              })}
-            </ol>
+            <TimeByCourse total={m.time.total} rows={perCourse.map(([id, s]) => ({ id, s, name: id === 'fde' ? 'FDE Program' : byId.get(id) ? courseName(byId.get(id)!) : 'A course no longer listed' }))} />
           )}
         </Panel>
       </div>

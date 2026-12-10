@@ -140,7 +140,7 @@ export function UsersPage() {
     </button>
   );
   const filters = (
-    <div className="admbar">
+    <div className="admbar mbrbar">
       <input type="text" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search members" />
       <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | Role)} aria-label="Role">
         <option value="all">All members</option><option value="admin">Admins</option><option value="manager">Managers</option><option value="learner">Learners</option>
@@ -168,8 +168,8 @@ export function UsersPage() {
         {filters}
         {shown.length === 0 ? <EmptyState title="No one matches this search." /> : (<>
           <div className={`admtablewrap${pg.wrap}`}>
-            <table className="admtable mbrtable">
-              <thead><tr><th>Member</th><th>Role</th><th>Status</th><th className="num">Last active</th><th className="num">Joined</th><th className="end mbr-act">Actions</th></tr></thead>
+            <table className="admtable mbrtable mbrgrid">
+              <thead><tr><th>Member</th><th>Role</th><th>Status</th><th>Last active</th><th>Joined</th><th className="end mbr-act">Actions</th></tr></thead>
               <tbody ref={pg.body}>
                 {pg.rows.map((p) => {
                   const seen = lastSeen(p.lastActive);
@@ -179,7 +179,7 @@ export function UsersPage() {
                       <td>{who(p)}</td>
                       <td data-label="Role">
                         {locked
-                          ? <span title="You cannot change your own role">{ROLE_LABEL[p.role]}</span>
+                          ? <span className="mbrrole-static" title="You cannot change your own role">{ROLE_LABEL[p.role]}</span>
                           : <select className="mbrrole" value={p.role} onChange={(e) => void setRole(p, e.target.value as Role)} aria-label={`Role for ${p.name}`}>
                               <option value="learner">Learner</option><option value="manager">Manager</option><option value="admin">Admin</option>
                             </select>}
@@ -189,8 +189,8 @@ export function UsersPage() {
                           : p.lockedUntil ? <span className="mbrstatus lock" title={`Locked until ${new Date(p.lockedUntil).toLocaleString()}`}>Locked</span>
                           : <span className="mbrstatus on">Active</span>}
                       </td>
-                      <td data-label="Last active" className={`num${seen.old ? ' mbrold' : ''}`}>{seen.text}</td>
-                      <td data-label="Joined" className="num">{dateOf(p.joined)}</td>
+                      <td data-label="Last active" className={seen.old ? 'mbrold' : undefined}>{seen.text}</td>
+                      <td data-label="Joined">{dateOf(p.joined)}</td>
                       <td data-label="Actions" className="end">
                         {!locked && (
                           <span className="mbracts">
@@ -217,8 +217,8 @@ export function UsersPage() {
         {filters}
         {shown.length === 0 ? <EmptyState title="No one matches this search." /> : (<>
         <div className={`admtablewrap${pg.wrap}`}>
-          <table className="admtable mbrtable teamtable">
-            <thead><tr><th>Member</th><th>Role</th><th>Reports to</th><th className="num">Direct reports</th></tr></thead>
+          <table className="admtable mbrtable teamtable mbrgrid">
+            <thead><tr><th>Member</th><th>Role</th><th>Reports to</th><th>Direct reports</th></tr></thead>
             <tbody ref={pg.body}>
               {pg.rows.map((p) => {
                 const reports = people.filter((x) => x.managerId === p.id).length;
@@ -233,7 +233,7 @@ export function UsersPage() {
                         {p.managerId && !managers.some((m) => m.id === p.managerId) && <option value={p.managerId}>{byId.get(p.managerId)?.name ?? 'Unknown'} (not a manager)</option>}
                       </select>
                     </td>
-                    <td data-label="Direct reports" className="num">{p.role === 'learner' ? <span className="muted">None</span> : reports}</td>
+                    <td data-label="Direct reports">{p.role === 'learner' ? <span className="muted">None</span> : reports}</td>
                   </tr>
                 );
               })}
@@ -246,7 +246,7 @@ export function UsersPage() {
 
       {tab === 'roles' && (
         <div className="admtablewrap">
-          <table className="admtable mbrtable roletable">
+          <table className="admtable mbrtable roletable mbrgrid">
             <thead><tr><th>What they can do</th><th>Admin</th><th>Manager</th><th>Learner</th></tr></thead>
             <tbody>
               {CAPS.map(([what, ...on]) => (

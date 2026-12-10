@@ -1,0 +1,86 @@
+/* Area stylesheet: admin-members. Owned by one agent; loads after admin.css so these rules win at equal specificity.
+   Members and roles (#/users). One rule for every column: text, dates and counts are left aligned with 12 px gutters;
+   only the Actions icons sit at the right edge. One 56 px row on all three tabs. The member column takes the slack,
+   the other columns have fixed shares, so no column is left with a wide empty gap. */
+
+/* ---------- Tabs: the same underline pattern as .tab ---------- */
+.mbrtabs { gap: var(--space-1); margin: var(--space-3) 0 var(--space-4); padding-bottom: 0; }
+.mbrtab { border: 0; border-bottom: 2px solid transparent; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: transparent; padding: 10px 12px; transition: background var(--fast), color var(--fast), border-color var(--fast); }
+.mbrtab:hover { background: var(--hover); color: var(--text); }
+.mbrtab.on { background: transparent; border-color: transparent transparent var(--accent) transparent; color: var(--accent-ink); }
+
+/* ---------- Toolbar: search, role filter, Refresh; all 36 px, flush with the table edges ---------- */
+.mbrbar { gap: var(--space-2); margin-bottom: var(--space-3); }
+.mbrbar :is(input[type='text'], select, .btn) { box-sizing: border-box; height: 36px; min-height: 36px; }
+.mbrbar input[type='text'] { width: 280px; }
+.mbrbar select { padding-block: 0; }
+.mbrbar .btn.ghost { border-color: var(--border); background: var(--surface); margin: 0; }
+.mbrbar .btn.ghost:hover { background: var(--hover); }
+.mbrtabs ~ p.muted { margin: 0 0 var(--space-3); max-width: 78ch; }
+
+/* ---------- Member cell ---------- */
+.admtable.mbrtable:not(.roletable) .mbrwho { max-width: none; gap: var(--space-3); }
+.mbrwho b, .mbrwho small { line-height: 1.35; }
+.mbrwho small { font-size: .8125rem; }
+.mbravatar { width: 32px; height: 32px; }
+
+/* ---------- Status pill ---------- */
+.mbrstatus { padding: 2px 10px; border: 1px solid transparent; border-radius: 99px; font-size: .75rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.mbrstatus.on { background: var(--ok-soft); color: var(--ok); }
+.mbrstatus.off { background: transparent; border-color: var(--border); color: var(--muted); }
+.mbrstatus.lock { background: var(--warn-soft); color: var(--warn); }
+
+/* ---------- Role control: same box as the select, so your own (read only) role lines up with the rest ---------- */
+.admtable.mbrtable .mbrrole { box-sizing: border-box; width: 100%; min-width: 0; max-width: 150px; height: 32px; padding: 0 8px; border-radius: var(--radius-sm); font-size: .875rem; }
+.admtable.mbrtable.teamtable .mbrrole { max-width: 240px; }
+.mbrrole-static { display: inline-block; padding: 0 9px; }
+
+/* ---------- Table geometry (tablet and up; the phone card layout in styles.css is untouched) ---------- */
+@media (min-width: 640px) {
+  .admwide .admtablewrap .admtable.mbrgrid { table-layout: fixed; min-width: 880px; }
+  .admwide .admtablewrap .admtable.mbrgrid.teamtable { min-width: 760px; }
+  .admwide .admtablewrap .admtable.mbrgrid.roletable { min-width: 560px; }
+  .admwide .admtablewrap .admtable.mbrgrid :is(th, td) { padding: var(--space-2) var(--space-3); white-space: nowrap; }
+  .admwide .admtablewrap .admtable.mbrgrid :is(th, td):first-child { padding-left: var(--space-4); }
+  .admwide .admtablewrap .admtable.mbrgrid :is(th, td):last-child { padding-right: var(--space-4); }
+  .admwide .admtablewrap .admtable.mbrgrid td { height: 56px; }
+  /* one alignment rule: left, tabular numerals for dates and counts; Actions is the only right-aligned column */
+  .admwide .admtablewrap .admtable.mbrgrid:not(.roletable) :is(th, td):not(.end) { text-align: left; }
+  .admwide .admtablewrap .admtable.mbrgrid:not(.roletable) :is(th, td).end { text-align: right; }
+  .admwide .admtablewrap .admtable.mbrgrid th { min-width: 0; }
+
+  /* Members: Member (rest), Role, Status, Last active, Joined, Actions */
+  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(2) { width: 15%; }
+  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(3) { width: 12%; }
+  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(4) { width: 15%; }
+  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(5) { width: 13%; }
+  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(6) { width: 128px; min-width: 0; padding-inline: var(--space-2) var(--space-4); }
+  /* Teams: Member (rest), Role, Reports to, Direct reports */
+  .admwide .admtablewrap .admtable.mbrgrid.teamtable :is(th, td):first-child { width: auto; }
+  .admwide .admtablewrap .admtable.mbrgrid.teamtable :is(th, td):nth-child(2) { width: 15%; }
+  .admwide .admtablewrap .admtable.mbrgrid.teamtable :is(th, td):nth-child(3) { width: 30%; }
+  .admwide .admtablewrap .admtable.mbrgrid.teamtable :is(th, td):nth-child(4) { width: 130px; }
+  /* Roles: capability (rest) then three equal Yes/No columns */
+  .admwide .admtablewrap .admtable.mbrgrid.roletable :is(th, td):not(:first-child) { width: 120px; }
+  .admwide .admtablewrap .admtable.mbrgrid.roletable td:first-child { max-width: none; white-space: normal; }
+
+  /* Actions: icons side by side at the row end, pinned when the table scrolls */
+  .admwide .admtablewrap .admtable.mbrgrid td[data-label='Actions'] .mbracts { display: inline-flex; flex-wrap: nowrap; gap: var(--space-1); justify-content: flex-end; }
+}
+
+/* Touch sizes (below 980 px or a coarse pointer, styles.css makes controls 44 px): the row, toolbar and role select follow. */
+@media (max-width: 979px), (pointer: coarse) {
+  .mbrbar :is(input[type='text'], select, .btn) { height: 44px; }
+  .admtable.mbrtable .mbrrole { height: 44px; }
+  .admwide .admtablewrap .admtable.mbrgrid td { height: 64px; }
+  .admwide .admtablewrap .admtable.mbrgrid:not(.teamtable):not(.roletable) :is(th, td):nth-child(6) { width: 152px; }
+}
+
+/* ---------- Roles matrix: Yes is green and bold, No stays muted ---------- */
+.admtable.roletable td.mbryes { font-weight: 600; }
+.admtable.roletable td.muted { font-weight: 400; }
+
+@media (max-width: 639px) {
+  .mbrbar input[type='text'] { width: auto; }
+  .mbrstatus { align-self: flex-start; }
+}
