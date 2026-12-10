@@ -6,7 +6,7 @@ import type { CourseAccess } from '../../shared/courses';
 import { dueLabel, dueProblem, longDay } from '../../shared/due';
 import { utcDay } from '../../shared/insights';
 import { useApi } from '../lib/api';
-import { Badge, Button, EmptyState, IconButton, Skeleton } from '../ui';
+import { Badge, Button, EmptyState, IconButton, SearchSelect, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { Icon } from '../ui/icons';
 import { refreshMenuCourses } from './Courses';
@@ -108,10 +108,10 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
             </label>
             {kind === 'team' && (
               <label>Team of
-                <select value={managerId} onChange={(e) => setManagerId(e.target.value)}>
-                  <option value="">Pick a manager</option>
-                  {managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </select>
+                <SearchSelect
+                  value={managerId} onChange={setManagerId} aria-label="Team of"
+                  options={[{ value: '', label: 'Pick a manager' }, ...managers.map((m) => ({ value: m.id, label: m.name, hint: m.email }))]}
+                />
               </label>
             )}
             {kind === 'group' && (

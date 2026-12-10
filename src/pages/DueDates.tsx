@@ -7,7 +7,7 @@ import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import type { CohortRow, CourseCard } from '../lib/people';
 import { useQueryText } from '../lib/hashQuery';
-import { Badge, Button, EmptyState, IconButton, PageHead, Skeleton } from '../ui';
+import { Badge, Button, EmptyState, IconButton, PageHead, SearchSelect, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { useTablePage } from './Dashboards';
 
@@ -116,18 +116,18 @@ export function DueDatesPage() {
           </label>
           {kind === 'user' && (
             <label>Person
-              <select value={userId} onChange={(e) => setUserId(e.target.value)}>
-                <option value="">Pick a person</option>
-                {learners.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.email})</option>)}
-              </select>
+              <SearchSelect
+                value={userId} onChange={setUserId} aria-label="Person"
+                options={[{ value: '', label: 'Pick a person' }, ...learners.map((p) => ({ value: p.id, label: p.name, hint: p.email }))]}
+              />
             </label>
           )}
           {kind === 'team' && admin && (
             <label>Team of
-              <select value={managerId} onChange={(e) => setManagerId(e.target.value)}>
-                <option value="">Pick a manager</option>
-                {managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
+              <SearchSelect
+                value={managerId} onChange={setManagerId} aria-label="Team of"
+                options={[{ value: '', label: 'Pick a manager' }, ...managers.map((m) => ({ value: m.id, label: m.name, hint: m.email }))]}
+              />
             </label>
           )}
           {kind === 'group' && admin && (

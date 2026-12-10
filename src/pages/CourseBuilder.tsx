@@ -9,7 +9,7 @@ import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
 import { oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
-import { Badge, Button, EmptyState, IconButton, LinkButton, PageHead, Rich, Skeleton } from '../ui';
+import { Badge, Button, EmptyState, IconButton, LinkButton, PageHead, Rich, SearchSelect, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
 import { Icon, type IconName } from '../ui/icons';
@@ -887,10 +887,10 @@ function ReviewerPicker({ course, onChange }: { course: Course; onChange: (revie
       <h2 id="bld-reviewer">Reviewer</h2>
       <p className="muted small">The reviewer sees every hand-in of this course under Reviews, and decides on the final assessment. Approving the final assessment is what completes the course for a learner. Admins can always review too, and nobody reviews their own work.</p>
       <div className="row">
-        <select className="input" value={course.reviewerId ?? ''} disabled={busy || people.state !== 'ok'} onChange={(e) => void pick(e.target.value)} aria-label="Reviewer of this course">
-          <option value="">No reviewer: admins review</option>
-          {list.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
-        </select>
+        <SearchSelect
+          className="ss-compact" value={course.reviewerId ?? ''} disabled={busy || people.state !== 'ok'} onChange={(v) => void pick(v)} aria-label="Reviewer of this course"
+          options={[{ value: '', label: 'No reviewer: admins review' }, ...list.map((u) => ({ value: u.id, label: u.name, hint: u.email }))]}
+        />
         {course.reviewerName && <Badge tone="ok">{course.reviewerName}</Badge>}
         {err && <span className="small warnText" role="alert">{err}</span>}
       </div>

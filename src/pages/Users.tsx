@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
-import { Button, EmptyState, IconButton, PageHead, Skeleton } from '../ui';
+import { Button, EmptyState, IconButton, PageHead, SearchSelect, Skeleton } from '../ui';
 import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
 import { ask } from '../ui/confirm';
 import { useTablePage } from './Dashboards';
@@ -227,11 +227,14 @@ export function UsersPage() {
                     <td>{who(p)}</td>
                     <td data-label="Role">{ROLE_LABEL[p.role]}</td>
                     <td data-label="Reports to">
-                      <select className="mbrrole" value={p.managerId ?? ''} onChange={(e) => void setManager(p, e.target.value || null)} aria-label={`Manager for ${p.name}`}>
-                        <option value="">No manager</option>
-                        {managers.filter((m) => m.id !== p.id).map((m) => <option key={m.id} value={m.id}>{m.name}{m.role === 'admin' ? ' (admin)' : ''}</option>)}
-                        {p.managerId && !managers.some((m) => m.id === p.managerId) && <option value={p.managerId}>{byId.get(p.managerId)?.name ?? 'Unknown'} (not a manager)</option>}
-                      </select>
+                      <SearchSelect
+                        className="mbrrole" value={p.managerId ?? ''} onChange={(v) => void setManager(p, v || null)} aria-label={`Manager for ${p.name}`}
+                        options={[
+                          { value: '', label: 'No manager' },
+                          ...managers.filter((m) => m.id !== p.id).map((m) => ({ value: m.id, label: `${m.name}${m.role === 'admin' ? ' (admin)' : ''}`, hint: m.email })),
+                          ...(p.managerId && !managers.some((m) => m.id === p.managerId) ? [{ value: p.managerId, label: `${byId.get(p.managerId)?.name ?? 'Unknown'} (not a manager)` }] : []),
+                        ]}
+                      />
                     </td>
                     <td data-label="Direct reports">{p.role === 'learner' ? <span className="muted">None</span> : reports}</td>
                   </tr>
