@@ -204,7 +204,7 @@ Surface, 1 px border, 12 px radius, 16 to 24 px padding. `StatCard` for KPI numb
 Surface background, `--border`, 8 px radius, focus ring, error state with text, disabled state. Labels above, hints below, never placeholder-as-label.
 
 ### Navigation
-Navy sidebar, groups and labels exactly as today ("Courses", "Manage" or "My team"); a group with no visible links is not rendered. Active item: `--side-active-bg` (14% blue wash), a solid 3 px blue bar, blue icon, white label. Collapse rail, hover peek and folded groups keep working. A "Next step" button above the nav for signed-in learners, blue, hidden when collapsed or for guests.
+Navy sidebar, groups and labels exactly as today ("Courses", "Manage" or "My team"); a group with no visible links is not rendered. Active item: `--side-active-bg` (14% blue wash), a solid 3 px blue bar, blue icon, white label. Collapse rail, hover peek and folded groups keep working. The sidebar holds only the logo with the "Academy" wordmark and the collapse toggle (one row), search, the nav groups and the user menu. Items are 36 px, group headers 24 px, 8 px between groups; the logo row, search and user block stay pinned and only the nav list scrolls (thin themed scrollbar), so the full admin nav fits at 1280x720 with groups open.
 
 ### Tabs, badges, progress
 Tabs (Radix Tabs underneath, same props, arrow-key navigation): underline with the selected state in `--accent`/`--selected`, panel switch fade 150 ms, scroll sideways when narrow. Badges: status tones with soft backgrounds (ok, accent, warn, bad, info). Progress: 8 px, `--surface3` track, blue to teal gradient fill (`--ok` when complete), value change animated.

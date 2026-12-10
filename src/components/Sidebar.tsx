@@ -7,7 +7,7 @@ import { modKey, setSearchOpen } from './SearchPalette';
 import { ProfileMenu } from './ProfileMenu';
 import { useMenuCourses } from '../pages/Courses';
 import { isFdeRoute } from '../lib/fde';
-import { nextAction, overall } from '../lib/stats';
+import { overall } from '../lib/stats';
 import { coursePct } from '../lib/people';
 
 const BASE = import.meta.env.BASE_URL;
@@ -120,20 +120,17 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
           <img className="logo-full" src={LOGO_FULL} alt="Concretio" height={24} />
           <img className="logo-mark" src={LOGO_MARK} alt="Concretio" width={28} height={28} />
         </a>
+        <span className="product lbl">Academy</span>
         <button className="iconbtn collapse-btn" onClick={onToggleCollapsed}
           aria-label={collapsed || peeking ? 'Lock the sidebar open' : 'Unlock: collapse the sidebar, open it on hover'}
           title={collapsed || peeking ? 'Lock the sidebar open ([)' : 'Collapse; it opens when you hover ([)'}>
           <Icon name={collapsed || peeking ? 'chevronsRight' : 'chevronsLeft'} />
         </button>
       </div>
-      <div className="product lbl">Academy</div>
 
       <button className="searchbtn" onClick={() => setSearchOpen(true)} title={`Search (${modKey} K)`}>
         <Icon name="search" /><span className="lbl">Search</span><kbd className="lbl">{modKey} K</kbd>
       </button>
-
-      {/* The one next thing to do, for signed-in people who learn in the FDE Program (the same rule as the C shortcut). Not on the icon rail. */}
-      {signedIn && !rail && (role === 'learner' || p.profile.done) && <NextStepButton next={nextAction(p)} />}
 
       <nav className="nav" aria-label="Pages">
         <div className="navgroup">{home.map(link)}</div>
@@ -183,15 +180,6 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
         )}
       </div>
     </aside>
-  );
-}
-
-function NextStepButton({ next }: { next: ReturnType<typeof nextAction> }) {
-  return (
-    <a className="nextstep" href={next.href} title={`${next.verb}: ${next.target}`}>
-      <span className="nextstep-txt"><small>{next.verb}</small><b>{next.target}</b></span>
-      <Icon name="arrow" size={16} />
-    </a>
   );
 }
 
