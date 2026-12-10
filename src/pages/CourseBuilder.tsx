@@ -2,8 +2,8 @@
 // The server is the authority on every rule (shared/courses.ts); the editor runs the same check first so a
 // mistake shows before anything is sent. Lesson and question ids are kept on every save, so learners keep
 // their progress when a published course is edited.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { LIMITS, accessOf, kindOf, rightOf, validateCourseInput, type Course, type LessonKind, type CourseLesson, type CourseQuestion, type CourseStatus } from '../../shared/courses';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { LIMITS, accessOf, kindOf, rightOf, validateCourseInput, type Course, type FinalAssessment, type LessonKind, type CourseLesson, type CourseQuestion, type CourseStatus } from '../../shared/courses';
 import { useApi } from '../lib/api';
 import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
@@ -19,11 +19,13 @@ import { uploadMedia, type StoredMedia } from '../lib/media';
 import { parseYouTube, YOUTUBE_HELP } from '../../shared/youtube';
 import { YouTubePlayer } from '../components/YouTubePlayer';
 import { refreshMenuCourses, type CourseCard } from './Courses';
-import { SUBMISSION_LABEL, SUBMISSION_LIMITS, type SubmissionRecord, type SubmissionStatus } from '../../shared/submissions';
+import { HandInRow, type HandIn } from '../components/HandInReview';
+import { Fold } from '../components/Fold';
 
 const STATUS_TONE = { draft: 'warn', published: 'ok', archived: undefined } as const;
 const STATUS_LABEL = { draft: 'Draft', published: 'Published', archived: 'Archived' } as const;
 const newId = () => (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, '').slice(0, 8);
+const blankQ = (): CourseQuestion => ({ id: newId(), q: '', options: ['', ''], answer: -1 });
 const when = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 function AdminsOnly() {
@@ -118,10 +120,10 @@ function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
 const coverTone = (id: string) => [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % 6;
 
 /* ---------------- The editor ---------------- */
-interface Draft { title: string; summary: string; lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number }
-const EMPTY: Draft = { title: '', summary: '', lessons: [], quiz: [], passMark: 70 };
-const toDraft = (c: Course): Draft => ({ title: c.title, summary: c.summary, lessons: c.body?.lessons ?? [], quiz: c.body?.quiz ?? [], passMark: c.body?.passMark ?? 70 });
-const toInput = (d: Draft) => ({ title: d.title, summary: d.summary, body: { lessons: d.lessons, quiz: d.quiz, passMark: d.passMark } });
+interface Draft { title: string; summary: string; lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number; final: FinalAssessment | null }
+const EMPTY: Draft = { title: '', summary: '', lessons: [], quiz: [], passMark: 70, final: null };
+const toDraft = (c: Course): Draft => ({ title: c.title, summary: c.summary, lessons: c.body?.lessons ?? [], quiz: c.body?.quiz ?? [], passMark: c.body?.passMark ?? 70, final: c.body?.final ?? null });
+const toInput = (d: Draft) => ({ title: d.title, summary: d.summary, body: { lessons: d.lessons, quiz: d.quiz, passMark: d.passMark, final: d.final } });
 const backupKey = (slug: string | null) => `cca-builder:${slug ?? 'new'}`;
 let flash: string | null = null; // a message to show after a new course moves to its own address
 
@@ -146,8 +148,15 @@ function CourseEditor({ slug }: { slug: string | null }) {
   const [backup, setBackup] = useState<Draft | null>(null);
   const [ready, setReady] = useState('');  // the backup key whose course has loaded and whose kept draft has been read
   const [open, setOpen] = useState<string | null>(null);
+  // Steps whose section is unfolded. A section counts as unfolded when any of its steps is in here, so renaming
+  // or reordering never loses the state. Sections start folded: a long course is then a short list.
+  const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set());
   const media = useApi('/api/admin/media/status', (j) => ({ enabled: !!j.enabled, missing: (j.missing ?? []) as string[] }));
   const [filesTick, setFilesTick] = useState(0);
+  // Everything that can be reused, and which courses use each shared module (to warn before a shared edit).
+  const mods = useApi(`/api/admin/modules?t=${filesTick}`, (j) => (j.modules ?? []) as ReusableModule[]);
+  const [picking, setPicking] = useState(false);
+  const [pickMsg, setPickMsg] = useState('');
 
   // Load the course once, then offer any unsaved work this browser kept for it.
   useEffect(() => {
@@ -232,21 +241,113 @@ function CourseEditor({ slug }: { slug: string | null }) {
   const editLesson = (id: string, patch: Partial<CourseLesson>) => set({ lessons: d.lessons.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
   const editQ = (id: string, patch: Partial<CourseQuestion>) => set({ quiz: d.quiz.map((q) => (q.id === id ? { ...q, ...patch } : q)) });
   const move = <T,>(list: T[], i: number, by: number): T[] => { const j = i + by; if (j < 0 || j >= list.length) return list; const n = [...list]; [n[i], n[j]] = [n[j]!, n[i]!]; return n; };
-  const addLesson = (kind: LessonKind = 'lesson') => {
-    const l: CourseLesson = kind === 'quiz' ? { id: newId(), title: 'Quiz', body: '', kind, questions: [{ id: newId(), q: '', options: ['', ''], answer: -1 }], passMark: 70 }
+  // Adds a step at a position (0 = first). It joins the section of the step next to it and opens for writing.
+  const addAt = (at: number, kind: LessonKind = 'lesson', named?: string) => {
+    const near: Pick<CourseLesson, 'section' | 'moduleId' | 'partial'> | undefined = named ? { section: named } : d.lessons[at - 1] ?? d.lessons[at];
+    const base: CourseLesson = kind === 'quiz' ? { id: newId(), title: 'Quiz', body: '', kind, questions: [{ id: newId(), q: '', options: ['', ''], answer: -1 }], passMark: 70 }
       : kind === 'assignment' ? { id: newId(), title: 'Assignment', body: '', kind } : { id: newId(), title: '', body: '' };
-    set({ lessons: [...d.lessons, l] }); setOpen(l.id);
+    const l = near?.section ? { ...base, section: near.section, ...(near.moduleId ? { moduleId: near.moduleId, ...(near.partial ? { partial: true as const } : {}) } : {}) } : base;
+    const list = [...d.lessons]; list.splice(at, 0, l);
+    set({ lessons: list }); setOpen(l.id);
+    setUnfolded((x) => new Set(x).add(l.id));
   };
-  const addQ = () => set({ quiz: [...d.quiz, { id: newId(), q: '', options: ['', ''], answer: -1 }] });
+  const addLesson = (kind: LessonKind = 'lesson') => addAt(d.lessons.length, kind);
+  const renameSection = (ids: string[], section: string) => set({ lessons: d.lessons.map((l) => (ids.includes(l.id) ? { ...l, section } : l)) });
+  // Sections are blocks of steps next to each other. They move and delete as a block; a step moves to another section
+  // by joining the end of it. A section has no existence apart from its steps, so deleting the last step removes it.
+  const moveSection = (gi: number, by: number) => {
+    const j = gi + by; if (j < 0 || j >= groups.length) return;
+    const gs = [...groups]; [gs[gi], gs[j]] = [gs[j]!, gs[gi]!];
+    set({ lessons: gs.flatMap((g) => g.items.map(({ l }) => l)) });
+  };
+  const removeSection = async (g: StepGroup) => {
+    const live = status === 'published' && g.items.some(({ l }) => course?.body?.lessons.some((x) => x.id === l.id));
+    const n = g.items.length;
+    const others = usedElsewhere(g.moduleId);
+    const shared = g.moduleId ? (others.length ? ` It is a shared module, so it is only taken out of this course; ${others.map((c) => c.title).join(', ')} keep${others.length === 1 ? 's' : ''} it.` : ' It is a shared module that no other course uses, so it is deleted.') : '';
+    if (!(await ask({ title: `Delete the section "${g.section || 'without a name'}" and its ${n} step${n === 1 ? '' : 's'}?`, body: `${shared}${live ? ' Learners who finished them will no longer have them counted.' : ''}`.trim() || undefined, confirmLabel: 'Delete', tone: 'danger' }))) return;
+    const gone = new Set(g.items.map(({ l }) => l.id));
+    set({ lessons: d.lessons.filter((l) => !gone.has(l.id)) });
+  };
+  // A step joins another section by moving to the end of it (and, if that section is a shared module, into the module).
+  const moveToGroup = (id: string, gi: number) => {
+    const g = groups[gi]; const l = d.lessons.find((x) => x.id === id); if (!g || !l) return;
+    const lastId = g.items[g.items.length - 1]!.l.id;
+    const rest = d.lessons.filter((x) => x.id !== id);
+    const at = rest.findIndex((x) => x.id === lastId) + 1;
+    const { moduleId: _m, partial: _p, ...plain } = l;
+    rest.splice(at, 0, { ...plain, section: g.section, ...(g.moduleId ? { moduleId: g.moduleId, ...(g.items[0]!.l.partial ? { partial: true as const } : {}) } : {}) });
+    set({ lessons: rest });
+  };
+  // Stops sharing a module in this course: the steps stay here as this course's own, the module stays for the others.
+  const unlinkModule = (g: StepGroup) => {
+    const ids = new Set(g.items.map(({ l }) => l.id));
+    set({ lessons: d.lessons.map((l) => { if (!ids.has(l.id)) return l; const { moduleId: _m, partial: _p, ...rest } = l; return rest; }) });
+  };
+  const usedElsewhere = (moduleId: string | null | undefined) => (moduleId ? (mods.state === 'ok' ? mods.data.find((m) => m.moduleId === moduleId)?.courses.filter((c) => c.id !== course?.id) ?? [] : []) : []);
+  // Puts a module from the library at the end of this course. Its steps are the same ones other courses use.
+  const addModule = (m: TakenModule) => {
+    if (d.lessons.some((l) => l.moduleId === m.id)) { setPickMsg('This course already has that module.'); return; }
+    if (d.lessons.length + m.lessons.length > LIMITS.lessons) { setPickMsg(`That would make more than ${LIMITS.lessons} steps.`); return; }
+    set({ lessons: [...d.lessons, ...m.lessons] });
+    setUnfolded((x) => new Set(x).add(m.lessons[0]!.id));
+    setPickMsg(`Added "${m.title}" with ${m.lessons.length} step${m.lessons.length === 1 ? '' : 's'}. Save the course to keep it.`);
+    mods.reload();
+  };
+  const addQ = () => set({ quiz: [...d.quiz, blankQ()] });
+  const addQAt = (at: number) => { const list = [...d.quiz]; list.splice(at, 0, blankQ()); set({ quiz: list }); };
   const removeLesson = async (l: CourseLesson) => {
     const live = status === 'published' && course?.body?.lessons.some((x) => x.id === l.id);
-    if (!(await ask({ title: `Delete "${l.title || 'this lesson'}"?`, body: live ? 'Learners who finished it will no longer have it counted.' : undefined, confirmLabel: 'Delete', tone: 'danger' }))) return;
+    const others = usedElsewhere(l.moduleId);
+    const name = l.title || 'this lesson';
+    if (l.moduleId && (l.partial || others.length)) {
+      const where = others.map((c) => c.title).join(', ') || 'the other courses';
+      const plural = others.length === 1 ? 's' : '';
+      const ok = l.partial
+        ? await ask({ title: `Take "${name}" out of this course?`, body: `It stays in the shared module, so ${where} keep${plural} it.`, confirmLabel: 'Take out', tone: 'danger' })
+        : await ask({ title: `Delete "${name}" from a shared module?`, body: `It is part of a shared module that ${where} also use${plural}. Deleting it removes it from the module, so from all of them. To remove it only here, use "Make this course's own copy" on the section first.`, confirmLabel: 'Delete', tone: 'danger' });
+      if (!ok) return;
+      set({ lessons: d.lessons.filter((x) => x.id !== l.id) });
+      return;
+    }
+    if (!(await ask({ title: `Delete "${name}"?`, body: live ? 'Learners who finished it will no longer have it counted.' : undefined, confirmLabel: 'Delete', tone: 'danger' }))) return;
     set({ lessons: d.lessons.filter((x) => x.id !== l.id) });
   };
   const removeQ = async (q: CourseQuestion, i: number) => { if (await ask({ title: `Delete question ${i + 1}?`, confirmLabel: 'Delete', tone: 'danger' })) set({ quiz: d.quiz.filter((x) => x.id !== q.id) }); };
 
   const noAnswer = d.quiz.filter((q) => rightOf(q).length === 0).length;
   const kinds = { quiz: d.lessons.filter((l) => kindOf(l) === 'quiz').length, assignment: d.lessons.filter((l) => kindOf(l) === 'assignment').length };
+  const kindsText = [kinds.quiz && `${kinds.quiz} quiz${kinds.quiz === 1 ? '' : 'zes'}`, kinds.assignment && `${kinds.assignment} assignment${kinds.assignment === 1 ? '' : 's'}`].filter(Boolean).join(', ');
+  // Steps in a row with the same section make one group, the same way learners see them.
+  const groups: StepGroup[] = [];
+  d.lessons.forEach((l, i) => {
+    const section = l.section ?? '', moduleId = l.moduleId ?? null, last = groups[groups.length - 1];
+    if (last && last.section === section && last.moduleId === moduleId) last.items.push({ l, i }); else groups.push({ section, moduleId, items: [{ l, i }] });
+  });
+  const grouped = groups.some((g) => g.section);
+  const sectionOptions = groups.map((g, gi) => ({ value: String(gi), label: `${g.section || 'No section'}${g.moduleId ? ' (shared)' : ''}` }));
+  const isUnfolded = (g: StepGroup) => !grouped || g.items.some(({ l }) => unfolded.has(l.id) || open === l.id);
+  const fold = (g: StepGroup) => {
+    if (isUnfolded(g)) {
+      setUnfolded((x) => { const n = new Set(x); g.items.forEach(({ l }) => n.delete(l.id)); return n; });
+      if (g.items.some(({ l }) => l.id === open)) setOpen(null);
+    } else setUnfolded((x) => new Set(x).add(g.items[0]!.l.id));
+  };
+  const full = d.lessons.length >= LIMITS.lessons;
+  const stepRows = (g: StepGroup) => (
+    <>
+      {g.items.map(({ l, i }) => (
+        <Fragment key={l.id}>
+          <InsertGap disabled={full} onAdd={(k) => addAt(i, k)} />
+          <LessonEditor l={l} i={i} n={d.lessons.length} open={open === l.id} onOpen={() => setOpen(open === l.id ? null : l.id)}
+            courseId={course?.id ?? null} storage={media.state === 'ok' ? media.data.enabled : null} onUploaded={() => setFilesTick((t) => t + 1)}
+            sections={grouped ? sectionOptions : null} sectionValue={String(groups.indexOf(g))} onMoveToSection={(v) => moveToGroup(l.id, Number(v))}
+            onChange={(patch) => editLesson(l.id, patch)} onMove={(by) => set({ lessons: move(d.lessons, i, by) })} onRemove={() => removeLesson(l)} />
+        </Fragment>
+      ))}
+      <InsertGap disabled={full} always={grouped} onAdd={(k) => addAt(g.items[g.items.length - 1]!.i + 1, k)} />
+    </>
+  );
   return (
     <div className="stack bld-edit">
       <PageHead kicker={course ? STATUS_LABEL[status] : 'New course'} title={d.title.trim() || 'Untitled course'} trail={[{ label: 'Course builder', href: href('build') }]} />
@@ -279,59 +380,108 @@ function CourseEditor({ slug }: { slug: string | null }) {
 
       <section className="card stack bld-sec" aria-labelledby="bld-details">
         <h2 id="bld-details">Details</h2>
-        <label className="bld-field"><span>Title <Count n={d.title.trim().length} max={LIMITS.title} /></span>
-          <input type="text" value={d.title} maxLength={LIMITS.title} onChange={(e) => set({ title: e.target.value })} placeholder="For example: Security basics" />
-        </label>
-        <label className="bld-field"><span>Summary <Count n={d.summary.trim().length} max={LIMITS.summary} /></span>
-          <textarea value={d.summary} maxLength={LIMITS.summary} rows={2} onChange={(e) => set({ summary: e.target.value })} placeholder="One or two sentences shown on the course card" />
-        </label>
-        {course && <p className="muted small">Link: <a href={href('courses', course.slug)}>#/courses/{course.slug}</a>. It stays the same when you rename the course.</p>}
+        <div className={`bld-detailgrid${!course || media.state === 'ok' ? ' with-cover' : ''}`}>
+          {course && media.state === 'ok'
+            ? <CoverPicker course={course} enabled={media.data.enabled} onChange={(cover) => { setCourse({ ...course, cover }); setFilesTick((t) => t + 1); }} />
+            : !course && <div className="bld-cover-slot"><span className="muted small">Save the draft first. Then you can add a cover picture for the course card.</span></div>}
+          <div className="stack">
+            <label className="bld-field"><span>Title <Count n={d.title.trim().length} max={LIMITS.title} /></span>
+              <input type="text" value={d.title} maxLength={LIMITS.title} onChange={(e) => set({ title: e.target.value })} placeholder="For example: Security basics" />
+            </label>
+            <label className="bld-field"><span>Summary <Count n={d.summary.trim().length} max={LIMITS.summary} /></span>
+              <textarea value={d.summary} maxLength={LIMITS.summary} rows={3} onChange={(e) => set({ summary: e.target.value })} placeholder="One or two sentences shown on the course card" />
+            </label>
+            {course && <p className="muted small">Link: <a href={href('courses', course.slug)}>#/courses/{course.slug}</a>. It stays the same when you rename the course.</p>}
+          </div>
+        </div>
       </section>
 
-      {course && media.state === 'ok' && <CoverPicker course={course} enabled={media.data.enabled} onChange={(cover) => { setCourse({ ...course, cover }); setFilesTick((t) => t + 1); }} />}
+      <section className="card stack bld-sec" aria-labelledby="bld-lessons">
+        <div className="row"><h2 id="bld-lessons" className="grow">Lessons <span className="count">{d.lessons.length}</span></h2>{kindsText && <span className="muted small">{kindsText} among them</span>}</div>
+        {d.lessons.length === 0 ? <p className="muted">No lessons yet. A course needs at least one lesson before it can be published.</p>
+          : <p className="muted small">Put a quiz after the lessons it checks, and an assignment where learners should hand in work. Learners go through the steps in this order.</p>}
+        {groups.length > 1 && (
+          <div className="row">
+            <Button size="sm" variant="ghost" onClick={() => setUnfolded(new Set(d.lessons.map((l) => l.id)))}>Expand all</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setUnfolded(new Set()); setOpen(null); }}>Collapse all</Button>
+            <span className="muted small">{groups.length} sections</span>
+          </div>
+        )}
+        {!grouped
+          ? <ol className="bld-items steps">{stepRows(groups[0] ?? { section: '', moduleId: null, items: [] })}</ol>
+          : (
+            <ol className="bld-groups">
+              {groups.map((g, gi) => {
+                const on = isUnfolded(g);
+                const quizzes = g.items.filter(({ l }) => kindOf(l) === 'quiz').length, tasks = g.items.filter(({ l }) => kindOf(l) === 'assignment').length;
+                const ids = g.items.map(({ l }) => l.id);
+                const others = usedElsewhere(g.moduleId);
+                return (
+                  <li key={g.items[0]!.l.id} className={`bld-group${on ? ' on' : ''}${g.moduleId ? ' shared' : ''}`}>
+                    <div className="bld-grouphead">
+                      <button type="button" className="iconbtn plain bld-fold" onClick={() => fold(g)} aria-expanded={on} aria-label={`${on ? 'Collapse' : 'Expand'} section ${g.section || 'without a name'}`} title={on ? 'Collapse' : 'Expand'}><Icon name="chevronDown" size={18} /></button>
+                      <input type="text" value={g.section} maxLength={LIMITS.section} onChange={(e) => renameSection(ids, e.target.value)} placeholder="Steps without a section" aria-label="Section name" />
+                      <button type="button" className="bld-groupsum muted small" onClick={() => fold(g)} tabIndex={-1}>
+                        {g.items.length} step{g.items.length === 1 ? '' : 's'}
+                        {quizzes > 0 && `, ${quizzes} quiz${quizzes === 1 ? '' : 'zes'}`}
+                        {tasks > 0 && `, ${tasks} assignment${tasks === 1 ? '' : 's'}`}
+                      </button>
+                      <MoveButtons i={gi} n={groups.length} what="section" onMove={(by) => moveSection(gi, by)} onRemove={() => removeSection(g)} />
+                    </div>
+                    {g.moduleId && (
+                      <p className="bld-sharednote small">
+                        <Badge tone="info">Shared module</Badge>
+                        <span className="muted">{g.items[0]!.l.partial ? <>This course uses {g.items.length} of {mods.state === 'ok' ? mods.data.find((m) => m.moduleId === g.moduleId)?.lessons.length ?? '?' : '?'} lessons of it. </> : null}{others.length ? <>Also used in {others.map((c) => c.title).join(', ')}. Changes here change it there too.</> : 'Not used by any other course yet.'}</span>
+                        <button type="button" className="admlink" onClick={() => unlinkModule(g)} title="Keep these steps in this course only. The shared module stays for the other courses.">Make this course's own copy</button>
+                      </p>
+                    )}
+                    {on && <ol className="bld-items steps">{stepRows(g)}</ol>}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        <div className="row">
+          <Button size="sm" disabled={d.lessons.length >= LIMITS.lessons} onClick={() => addLesson()}><Icon name="plus" size={15} />Add lesson</Button>
+          <Button size="sm" variant="ghost" disabled={d.lessons.length >= LIMITS.lessons} onClick={() => addLesson('quiz')}><Icon name="help" size={15} />Add quiz</Button>
+          <Button size="sm" variant="ghost" disabled={d.lessons.length >= LIMITS.lessons} onClick={() => addLesson('assignment')}><Icon name="pencil" size={15} />Add assignment</Button>
+          <Button size="sm" variant="ghost" disabled={d.lessons.length >= LIMITS.lessons} onClick={() => addAt(d.lessons.length, 'lesson', `Section ${groups.filter((g) => g.section).length + 1}`)}><Icon name="layers" size={15} />Add section</Button>
+          <Button size="sm" variant={picking ? undefined : 'ghost'} aria-expanded={picking} onClick={() => { setPicking(!picking); setPickMsg(''); }}><Icon name="route" size={15} />Reuse a module</Button>
+        </div>
+        {picking && <ModulePicker items={mods.state === 'ok' ? mods.data : null} error={mods.state === 'error' ? mods.error : ''} inCourse={new Set(d.lessons.flatMap((l) => (l.moduleId ? [l.moduleId] : [])))} thisCourse={course?.id ?? null} message={pickMsg} onTake={addModule} onClose={() => setPicking(false)} />}
+      </section>
 
       {course
         ? <CourseMembers courseId={course.id} title={course.title} status={status} access={accessOf(course)} onAccess={(a) => setCourse({ ...course, access: a })} />
         : <section className="card stack bld-sec"><h2>Who can take it</h2><p className="muted small">Save the draft first. Then you can keep the course to the people you assign it to, and assign it.</p></section>}
 
-      <section className="card stack bld-sec" aria-labelledby="bld-lessons">
-        <div className="row"><h2 id="bld-lessons" className="grow">Lessons <span className="count">{d.lessons.length}</span></h2>
-          {(kinds.quiz > 0 || kinds.assignment > 0) && <span className="muted small">{[kinds.quiz && `${kinds.quiz} quiz${kinds.quiz === 1 ? '' : 'zes'}`, kinds.assignment && `${kinds.assignment} assignment${kinds.assignment === 1 ? '' : 's'}`].filter(Boolean).join(', ')} among them</span>}</div>
-        {d.lessons.length === 0 ? <p className="muted">No lessons yet. A course needs at least one lesson before it can be published.</p>
-          : <p className="muted small">Put a quiz after the lessons it checks, and an assignment where learners should hand in work. Learners go through the steps in this order.</p>}
-        <ol className="bld-items">
-          {d.lessons.map((l, i) => (
-            <LessonEditor key={l.id} l={l} i={i} n={d.lessons.length} open={open === l.id} onOpen={() => setOpen(open === l.id ? null : l.id)}
-              courseId={course?.id ?? null} storage={media.state === 'ok' ? media.data.enabled : null} onUploaded={() => setFilesTick((t) => t + 1)}
-              onChange={(patch) => editLesson(l.id, patch)} onMove={(by) => set({ lessons: move(d.lessons, i, by) })} onRemove={() => removeLesson(l)} />
-          ))}
-        </ol>
-        <div className="row">
-          <Button size="sm" disabled={d.lessons.length >= LIMITS.lessons} onClick={() => addLesson()}><Icon name="plus" size={15} />Add lesson</Button>
-          <Button size="sm" variant="ghost" disabled={d.lessons.length >= LIMITS.lessons} onClick={() => addLesson('quiz')}><Icon name="help" size={15} />Add quiz</Button>
-          <Button size="sm" variant="ghost" disabled={d.lessons.length >= LIMITS.lessons} onClick={() => addLesson('assignment')}><Icon name="pencil" size={15} />Add assignment</Button>
-        </div>
-      </section>
+      {course && <ReviewerPicker course={course} onChange={(reviewerId, reviewerName) => setCourse({ ...course, reviewerId, reviewerName })} />}
+      {!course && <section className="card stack bld-sec"><h2>Reviewer</h2><p className="muted small">Save the draft first. Then you can pick who reviews hand-ins and approves the final assessment.</p></section>}
 
-      {course && kinds.assignment > 0 && <HandIns courseId={course.id} />}
+      {course && (kinds.assignment > 0 || d.final || course.body?.final) && <HandIns courseId={course.id} />}
 
       {course && media.state === 'ok' && <CourseFiles courseId={course.id} enabled={media.data.enabled} missing={media.data.missing} tick={filesTick} />}
 
-      <section className="card stack bld-sec" aria-labelledby="bld-quiz">
-        <div className="row">
-          <h2 id="bld-quiz" className="grow">Quiz <span className="count">{d.quiz.length}</span></h2>
+      <Fold id="bld-quiz" title="Final quiz" count={d.quiz.length} summary={d.quiz.length ? `Pass with ${d.passMark}%${noAnswer ? `, ${noAnswer} without a right answer` : ''}` : 'No questions'}
+        right={
           <label className="row bld-pass">Pass mark
             <input className="input" type="number" min={0} max={100} step={5} value={d.passMark} onChange={(e) => set({ passMark: e.target.value === '' ? 0 : Number(e.target.value) })} aria-label="Pass mark in percent" />%
           </label>
-        </div>
+        }>
         <p className="muted small">{d.quiz.length === 0 ? 'Optional. Without questions the course is done when every lesson is read.' : `Learners pass with ${d.passMark}% or more. Answers are marked on the server and never sent to learners.`}{noAnswer > 0 && <> <span className="warnText">{noAnswer} question{noAnswer === 1 ? '' : 's'} still need{noAnswer === 1 ? 's' : ''} a right answer.</span></>}</p>
-        <ol className="bld-items">
+        <ol className="bld-items steps">
           {d.quiz.map((q, i) => (
-            <QuestionEditor key={q.id} q={q} i={i} n={d.quiz.length} onChange={(patch) => editQ(q.id, patch)} onMove={(by) => set({ quiz: move(d.quiz, i, by) })} onRemove={() => removeQ(q, i)} />
+            <Fragment key={q.id}>
+              <InsertGap disabled={d.quiz.length >= LIMITS.questions} onAddHere={() => addQAt(i)} />
+              <QuestionEditor q={q} i={i} n={d.quiz.length} onChange={(patch) => editQ(q.id, patch)} onMove={(by) => set({ quiz: move(d.quiz, i, by) })} onRemove={() => removeQ(q, i)} />
+            </Fragment>
           ))}
+          <InsertGap disabled={d.quiz.length >= LIMITS.questions} onAddHere={() => addQAt(d.quiz.length)} />
         </ol>
         <div><Button size="sm" disabled={d.quiz.length >= LIMITS.questions} onClick={addQ}><Icon name="plus" size={15} />Add question</Button></div>
-      </section>
+      </Fold>
+
+      <FinalEditor value={d.final} onChange={(final) => set({ final })} reviewerSet={!!course?.reviewerId} />
 
       {!check.ok && dirty && <p className="muted small" role="note">Before saving: <span className="warnText">{check.error}</span></p>}
 
@@ -386,6 +536,132 @@ function Count({ n, max }: { n: number; max: number }) {
   return <small className={`muted bld-count${n > max * 0.9 ? ' warnText' : ''}`}>{n}/{max}</small>;
 }
 
+type StepGroup = { section: string; moduleId: string | null; items: { l: CourseLesson; i: number }[] };
+/** One thing in the reuse list: a shared module (moduleId), or a section of a course that is not shared yet (courseId and firstId). */
+interface ReusableModule { key: string; moduleId: string | null; courseId: string | null; firstId: string; title: string; steps: number; quizzes: number; assignments: number; lessons: { id: string; title: string; kind: LessonKind }[]; courses: { id: string; title: string; slug: string }[] }
+interface TakenModule { id: string; title: string; lessons: CourseLesson[] }
+
+const ADD_CHOICES: { kind: LessonKind; label: string; hint: string; icon: IconName }[] = [
+  { kind: 'lesson', label: 'Lesson', hint: 'Text, pictures, video or files', icon: 'book' },
+  { kind: 'quiz', label: 'Quiz', hint: 'Questions that are marked for you', icon: 'help' },
+  { kind: 'assignment', label: 'Assignment', hint: 'Learners hand in work to be reviewed', icon: 'pencil' },
+];
+
+/**
+ * The thin gap between two items. A plus shows on hover or focus. Between steps it opens a small menu (lesson, quiz or
+ * assignment); between quiz questions there is only one thing to add, so it adds a question at once (onAddHere).
+ */
+function InsertGap({ onAdd, onAddHere, disabled, always }: { onAdd?: (kind: LessonKind) => void; onAddHere?: () => void; disabled: boolean; always?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); ref.current?.querySelector<HTMLButtonElement>('.bld-gap-btn')?.focus(); } };
+    document.addEventListener('mousedown', away); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  if (disabled) return null;
+  return (
+    <li ref={ref} className={`bld-gap${open ? ' open' : ''}${always ? ' always' : ''}`}>
+      {onAddHere
+        ? <button type="button" className="bld-gap-btn" onClick={onAddHere} aria-label="Add a question here" title="Add a question here"><span><Icon name="plus" size={14} /></span></button>
+        : <button type="button" className="bld-gap-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" aria-label="Add a step here" title="Add a step here"><span><Icon name="plus" size={14} /></span></button>}
+      {open && onAdd && (
+        <div className="bld-pop" role="menu" aria-label="Add a step here">
+          <p className="small muted bld-pop-t">Add here</p>
+          {ADD_CHOICES.map((c, k) => (
+            <button key={c.kind} type="button" role="menuitem" className="bld-pop-i" autoFocus={k === 0} onClick={() => { setOpen(false); onAdd?.(c.kind); }}>
+              <Icon name={c.icon} size={16} /><span><b>{c.label}</b><small className="muted">{c.hint}</small></span>
+            </button>
+          ))}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Lists every module and named section of the other courses. Adding one links it: the steps are not copied, so a change
+ * made later in any course shows in all of them. A section that is not shared yet becomes a shared module when taken.
+ */
+function ModulePicker({ items, error, inCourse, thisCourse, message, onTake, onClose }: {
+  items: ReusableModule[] | null; error: string; inCourse: Set<string>; thisCourse: string | null; message: string;
+  onTake: (m: TakenModule) => void; onClose: () => void;
+}) {
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [choosing, setChoosing] = useState<string | null>(null); // key of the module whose lessons are being picked
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const list = (items ?? []).filter((m) => !(m.courseId && m.courseId === thisCourse) && (!q.trim() || `${m.title} ${m.courses.map((c) => c.title).join(' ')} ${m.lessons.map((l) => l.title).join(' ')}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const take = async (m: ReusableModule, only?: string[]) => {
+    setBusy(m.key); setErr('');
+    try {
+      const target = m.moduleId ? { moduleId: m.moduleId } : { courseId: m.courseId, firstId: m.firstId };
+      const r = await fetch('/api/admin/modules/take', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...target, ...(only ? { only } : {}) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setErr(j.error || `Could not add it (${r.status})`); return; }
+      onTake(j.module as TakenModule);
+      setChoosing(null); setPicked(new Set());
+    } catch { setErr('The server is not reachable. Try again.'); } finally { setBusy(''); }
+  };
+  const choose = (m: ReusableModule) => { setChoosing(choosing === m.key ? null : m.key); setPicked(new Set()); };
+  const toggle = (id: string) => setPicked((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  return (
+    <div className="card stack bld-picker" role="region" aria-label="Reuse a module">
+      <div className="row">
+        <b className="grow">Reuse a module or some of its lessons</b>
+        <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>
+      </div>
+      <p className="muted small">The steps are linked, not copied: change them once and every course that uses them shows the change. Add the whole module, or choose only the lessons you need. Learners who finished a lesson in one course do not repeat it in another.</p>
+      <input type="search" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by module, lesson or course name" aria-label="Search modules" />
+      {items === null && !error && <p className="muted small">Loading...</p>}
+      {error && <p className="small warnText" role="alert">{error}</p>}
+      {items && list.length === 0 && <p className="muted small">{items.length === 0 ? 'No other course has a named section yet. Give a section a name in any course and it shows up here.' : 'Nothing matches.'}</p>}
+      <ul className="bld-picklist">
+        {list.map((m) => {
+          const has = !!m.moduleId && inCourse.has(m.moduleId);
+          const open = choosing === m.key && !has;
+          return (
+            <li key={m.key} className="stack">
+              <div className="row">
+                <div className="grow">
+                  <b>{m.title}</b> {m.moduleId && <Badge tone="info">Shared</Badge>}
+                  <div className="muted small">{m.steps} step{m.steps === 1 ? '' : 's'}{m.quizzes ? `, ${m.quizzes} quiz${m.quizzes === 1 ? '' : 'zes'}` : ''}{m.assignments ? `, ${m.assignments} assignment${m.assignments === 1 ? '' : 's'}` : ''}. In {m.courses.map((c) => c.title).join(', ')}</div>
+                </div>
+                {has ? <Badge>Already in this course</Badge> : (
+                  <>
+                    <Button size="sm" variant="ghost" aria-expanded={open} disabled={!!busy} onClick={() => choose(m)}>{open ? 'Hide lessons' : 'Choose lessons'}</Button>
+                    <Button size="sm" variant="primary" disabled={!!busy} onClick={() => void take(m)}>{busy === m.key && !open ? 'Adding...' : 'Add all'}</Button>
+                  </>
+                )}
+              </div>
+              {open && (
+                <div className="stack bld-picklessons">
+                  {m.lessons.map((l) => (
+                    <label key={l.id} className="row small bld-picklesson">
+                      <input type="checkbox" checked={picked.has(l.id)} onChange={() => toggle(l.id)} />
+                      <span className="grow">{l.title || 'Untitled'}</span>
+                      {l.kind !== 'lesson' && <Badge>{l.kind === 'quiz' ? 'Quiz' : 'Assignment'}</Badge>}
+                    </label>
+                  ))}
+                  <div className="row">
+                    <Button size="sm" variant="primary" disabled={picked.size === 0 || !!busy} onClick={() => void take(m, m.lessons.filter((l) => picked.has(l.id)).map((l) => l.id))}>{busy === m.key ? 'Adding...' : `Add ${picked.size || ''} selected`.replace('  ', ' ')}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setPicked(new Set(m.lessons.map((l) => l.id)))}>Select all</Button>
+                    <Button size="sm" variant="ghost" disabled={picked.size === 0} onClick={() => setPicked(new Set())}>Clear</Button>
+                  </div>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {(err || message) && <p className={`small${err ? ' warnText' : ''}`} role={err ? 'alert' : 'status'}>{err || message}</p>}
+    </div>
+  );
+}
+
 function MoveButtons({ i, n, what, onMove, onRemove }: { i: number; n: number; what: string; onMove: (by: number) => void; onRemove: () => void }) {
   return (
     <span className="bld-move">
@@ -396,9 +672,11 @@ function MoveButtons({ i, n, what, onMove, onRemove }: { i: number; n: number; w
   );
 }
 
-function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, courseId, storage, onUploaded }: {
+function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, courseId, storage, onUploaded, sections, sectionValue, onMoveToSection }: {
   l: CourseLesson; i: number; n: number; open: boolean; onOpen: () => void;
   onChange: (p: Partial<CourseLesson>) => void; onMove: (by: number) => void; onRemove: () => void;
+  /** The sections of the course to move this step to (value is the position of the section); null while the course has none. */
+  sections: { value: string; label: string }[] | null; sectionValue: string; onMoveToSection: (value: string) => void;
   courseId: string | null; storage: boolean | null; onUploaded: () => void;
 }) {
   const [preview, setPreview] = useState(false);
@@ -439,6 +717,7 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
   const qs = l.questions ?? [];
   const editQ = (id: string, patch: Partial<CourseQuestion>) => onChange({ questions: qs.map((q) => (q.id === id ? { ...q, ...patch } : q)) });
   const moveQ = (j: number, by: number) => { const t = j + by; if (t < 0 || t >= qs.length) return; const list = [...qs]; [list[j], list[t]] = [list[t]!, list[j]!]; onChange({ questions: list }); };
+  const addQAt = (at: number) => { const list = [...qs]; list.splice(at, 0, blankQ()); onChange({ questions: list }); };
   const qMissing = qs.filter((q) => rightOf(q).length === 0).length;
   const what = k === 'quiz' ? 'Quiz' : k === 'assignment' ? 'Assignment' : 'Lesson';
   const addTitle = !courseId ? 'Save the draft first, then add files' : storage === false ? 'File storage is not set up yet' : 'Add a picture, video, audio or document';
@@ -450,6 +729,15 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
         <button type="button" className="btn sm ghost" onClick={onOpen} aria-expanded={open}>{open ? 'Close' : k === 'quiz' ? 'Edit questions' : k === 'assignment' ? 'Edit task' : l.body.trim() ? 'Edit text' : 'Write'}</button>
         <MoveButtons i={i} n={n} what={what.toLowerCase()} onMove={onMove} onRemove={onRemove} />
       </div>
+      {open && sections && sections.length > 1 && (
+        <div className="bld-field bld-section">
+          <label htmlFor={`sec-${l.id}`}>Section</label>
+          <select id={`sec-${l.id}`} className="input" value={sectionValue} onChange={(e) => onMoveToSection(e.target.value)}>
+            {sections.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <small className="muted">Choosing another section moves this step to the end of it.</small>
+        </div>
+      )}
       {!open && k === 'quiz' && <p className="muted small bld-snip">Quiz, {qs.length} question{qs.length === 1 ? '' : 's'}, pass with {l.passMark ?? 70}%.{qMissing > 0 && <> <span className="warnText">{qMissing} without a right answer.</span></>}</p>}
       {!open && k !== 'quiz' && (l.body.trim() || l.video) && <p className="muted small bld-snip">{k === 'assignment' ? 'Assignment. ' : ''}{l.video ? 'Has a video. ' : ''}{l.body.trim().slice(0, 140)}{l.body.trim().length > 140 ? '...' : ''}</p>}
       {open && k === 'quiz' && (
@@ -460,13 +748,17 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
             <input className="input" type="number" min={1} max={100} step={5} value={l.passMark ?? 70} onChange={(e) => onChange({ passMark: Math.max(1, Math.min(100, Math.round(Number(e.target.value) || 0))) })} aria-label={`Quiz ${i + 1} pass mark in percent`} />%
           </label><span className="muted small">The step counts as done once the learner passes.</span></div>
           {qMissing > 0 && <p className="small warnText">{qMissing} question{qMissing === 1 ? '' : 's'} still need{qMissing === 1 ? 's' : ''} a right answer.</p>}
-          <ol className="bld-items">
+          <ol className="bld-items steps">
             {qs.map((q, j) => (
-              <QuestionEditor key={q.id} q={q} i={j} n={qs.length} onChange={(patch) => editQ(q.id, patch)} onMove={(by) => moveQ(j, by)}
-                onRemove={async () => { if (await ask({ title: `Delete question ${j + 1}?`, confirmLabel: 'Delete', tone: 'danger' })) onChange({ questions: qs.filter((x) => x.id !== q.id) }); }} />
+              <Fragment key={q.id}>
+                <InsertGap disabled={qs.length >= LIMITS.questions} onAddHere={() => addQAt(j)} />
+                <QuestionEditor q={q} i={j} n={qs.length} onChange={(patch) => editQ(q.id, patch)} onMove={(by) => moveQ(j, by)}
+                  onRemove={async () => { if (await ask({ title: `Delete question ${j + 1}?`, confirmLabel: 'Delete', tone: 'danger' })) onChange({ questions: qs.filter((x) => x.id !== q.id) }); }} />
+              </Fragment>
             ))}
+            <InsertGap disabled={qs.length >= LIMITS.questions} onAddHere={() => addQAt(qs.length)} />
           </ol>
-          <div><Button size="sm" disabled={qs.length >= LIMITS.questions} onClick={() => onChange({ questions: [...qs, { id: newId(), q: '', options: ['', ''], answer: -1 }] })}><Icon name="plus" size={15} />Add question</Button></div>
+          <div><Button size="sm" disabled={qs.length >= LIMITS.questions} onClick={() => onChange({ questions: [...qs, blankQ()] })}><Icon name="plus" size={15} />Add question</Button></div>
         </div>
       )}
       {open && k !== 'quiz' && (
@@ -519,14 +811,18 @@ function QuestionEditor({ q, i, n, onChange, onMove, onRemove }: {
   const dropOpt = (k: number) => onChange({ options: q.options.filter((_, j) => j !== k), answer: shift(q.answer, k), ...(q.multi ? { answers: right.map((x) => shift(x, k)).filter((x) => x >= 0) } : {}) });
   const toggleRight = (k: number) => { const next = right.includes(k) ? right.filter((x) => x !== k) : [...right, k].sort((a, b) => a - b); onChange({ answers: next, answer: next[0] ?? -1 }); };
   const setMulti = (on: boolean) => onChange(on ? { multi: true, answers: right, answer: right[0] ?? -1 } : { multi: undefined, answers: undefined, answer: right[0] ?? -1 });
+  // A question you already wrote starts folded to one line; a new blank one starts open.
+  const [open, setOpen] = useState(() => !q.q.trim());
   return (
-    <li className="bld-item-ed open">
+    <li className={`bld-item-ed${open ? ' open' : ''}`}>
       <div className="bld-ihead">
         <span className="bld-n" aria-hidden="true">{i + 1}</span>
-        <input type="text" value={q.q} maxLength={LIMITS.question} onChange={(e) => onChange({ q: e.target.value })} placeholder="The question" aria-label={`Question ${i + 1}`} />
+        <input type="text" value={q.q} maxLength={LIMITS.question} onChange={(e) => onChange({ q: e.target.value })} placeholder="The question" aria-label={`Question ${i + 1}`} autoFocus={!q.q.trim() && open} />
+        <button type="button" className="btn sm ghost" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Close' : 'Edit options'}</button>
         <MoveButtons i={i} n={n} what="question" onMove={onMove} onRemove={onRemove} />
       </div>
-      <fieldset className="bld-opts">
+      {!open && <p className="muted small bld-snip">{q.options.length} options{q.multi ? ', several right' : ''}.{missing && <> <span className="warnText">No right answer yet.</span></>}</p>}
+      {open && <fieldset className="bld-opts">
         <legend className="muted small">Options: {q.multi ? 'tick every right one' : 'pick the right one'}{missing && <> <Badge tone="warn">No right answer yet</Badge></>}</legend>
         <label className="row small bld-multi"><input type="checkbox" checked={!!q.multi} onChange={(e) => setMulti(e.target.checked)} />Several right answers (learners select all that apply)</label>
         {q.options.map((o, k) => (
@@ -539,14 +835,12 @@ function QuestionEditor({ q, i, n, onChange, onMove, onRemove }: {
           </div>
         ))}
         {q.options.length < LIMITS.options && <div><Button size="sm" variant="ghost" onClick={() => onChange({ options: [...q.options, ''] })}><Icon name="plus" size={15} />Add option</Button></div>}
-      </fieldset>
+      </fieldset>}
     </li>
   );
 }
 
-type HandIn = SubmissionRecord & { lessonTitle: string; name: string; email: string; reviewer: string | null };
-
-/** Assignment hand-ins of this course: waiting ones first, each with accept or ask for changes. */
+/** Hand-ins of this course (assignment steps and the final assessment): waiting ones first, each with its decision. */
 function HandIns({ courseId }: { courseId: string }) {
   const list = useApi(`/api/admin/courses/${courseId}/submissions`, (j) => (j.submissions ?? []) as HandIn[]);
   const [show, setShow] = useState<'waiting' | 'all'>('waiting');
@@ -554,65 +848,85 @@ function HandIns({ courseId }: { courseId: string }) {
   const waiting = all.filter((x) => x.status === 'submitted');
   const rows = (show === 'waiting' ? waiting : all).slice().sort((a, b) => (a.status === 'submitted' ? 0 : 1) - (b.status === 'submitted' ? 0 : 1) || b.submittedAt - a.submittedAt);
   return (
-    <section className="card stack bld-sec" aria-labelledby="bld-handins">
-      <div className="row">
-        <h2 id="bld-handins" className="grow">Assignment hand-ins <span className="count">{all.length}</span></h2>
+    <Fold id="bld-handins" title="Hand-ins and reviews" count={all.length} summary={list.state === 'ok' ? `${waiting.length} waiting for review` : undefined}
+      right={
         <div className="bld-filter sm" role="tablist" aria-label="Which hand-ins">
           <button role="tab" aria-selected={show === 'waiting'} className={show === 'waiting' ? 'on' : ''} onClick={() => setShow('waiting')}>Waiting ({waiting.length})</button>
           <button role="tab" aria-selected={show === 'all'} className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All</button>
         </div>
-      </div>
+      }>
       {list.state === 'loading' && <Skeleton lines={3} />}
       {list.state === 'error' && <p className="small warnText">{list.error}</p>}
-      {list.state === 'ok' && rows.length === 0 && <EmptyState title={show === 'waiting' ? 'Nothing waiting for review.' : 'No hand-ins yet. Learners hand in from the assignment step of the course.'} />}
-      <ul className="handins">{rows.map((x) => <HandInRow key={`${x.userId}:${x.lessonId}`} x={x} courseId={courseId} onDone={list.reload} />)}</ul>
+      {list.state === 'ok' && rows.length === 0 && <EmptyState title={show === 'waiting' ? 'Nothing waiting for review.' : 'No hand-ins yet. Learners hand in from an assignment step, or the final assessment, of the course.'} />}
+      <ul className="handins">{rows.map((x) => <HandInRow key={`${x.userId}:${x.lessonId}`} x={x} courseId={courseId} onDone={list.reload} startOpen />)}</ul>
+    </Fold>
+  );
+}
+
+/** Who reviews this course. Saved at once (it is not part of the lessons), so the choice survives an unsaved draft. */
+function ReviewerPicker({ course, onChange }: { course: Course; onChange: (reviewerId: string | null, name: string | null) => void }) {
+  const people = useApi('/api/admin/users', (j) => ((j.users ?? []) as { id: string; name: string; email: string; role: string; disabled: boolean }[]).filter((u) => !u.disabled));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const pick = async (id: string) => {
+    setBusy(true); setErr('');
+    try {
+      const r = await fetch(`/api/admin/courses/${course.id}/reviewer`, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reviewerId: id || null }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setErr(j.error || `Could not save (${r.status})`); return; }
+      onChange(j.course?.reviewerId ?? null, j.reviewerName ?? null);
+    } catch { setErr('The server is not reachable. Try again.'); }
+    finally { setBusy(false); }
+  };
+  const list = people.state === 'ok' ? people.data.slice().sort((a, b) => a.name.localeCompare(b.name)) : [];
+  return (
+    <section className="card stack bld-sec" aria-labelledby="bld-reviewer">
+      <h2 id="bld-reviewer">Reviewer</h2>
+      <p className="muted small">The reviewer sees every hand-in of this course under Reviews, and decides on the final assessment. Approving the final assessment is what completes the course for a learner. Admins can always review too, and nobody reviews their own work.</p>
+      <div className="row">
+        <select className="input" value={course.reviewerId ?? ''} disabled={busy || people.state !== 'ok'} onChange={(e) => void pick(e.target.value)} aria-label="Reviewer of this course">
+          <option value="">No reviewer: admins review</option>
+          {list.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
+        </select>
+        {course.reviewerName && <Badge tone="ok">{course.reviewerName}</Badge>}
+        {err && <span className="small warnText" role="alert">{err}</span>}
+      </div>
     </section>
   );
 }
 
-function HandInRow({ x, courseId, onDone }: { x: HandIn; courseId: string; onDone: () => void }) {
-  const [open, setOpen] = useState(x.status === 'submitted');
-  const [feedback, setFeedback] = useState(x.feedback ?? '');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const review = async (status: Exclude<SubmissionStatus, 'submitted'>) => {
-    setBusy(true); setErr('');
-    try {
-      const r = await fetch(`/api/admin/courses/${courseId}/submissions/${encodeURIComponent(x.userId)}/${encodeURIComponent(x.lessonId)}`, {
-        method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, feedback }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { setErr(j.error || `Could not save (${r.status})`); return; }
-      onDone();
-    } catch { setErr('The server is not reachable. Try again.'); }
-    finally { setBusy(false); }
-  };
+/** The final assessment: work handed in after every step, approved by the reviewer before the course counts as complete. */
+function FinalEditor({ value, onChange, reviewerSet }: { value: FinalAssessment | null; onChange: (f: FinalAssessment | null) => void; reviewerSet: boolean }) {
+  const f = value;
+  const patch = (p: Partial<FinalAssessment>) => onChange({ title: f?.title ?? 'Final assessment', brief: f?.brief ?? '', criteria: f?.criteria ?? [], ...p });
+  const crit = f?.criteria ?? [];
   return (
-    <li className={`handin ${x.status}`}>
-      <button type="button" className="handin-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="grow"><b>{x.name}</b> <span className="muted small">{x.lessonTitle}</span></span>
-        <span className="muted small">{new Date(x.submittedAt).toLocaleDateString()}{x.attempts > 1 ? `, attempt ${x.attempts}` : ''}</span>
-        <Badge tone={x.status === 'reviewed' ? 'ok' : x.status === 'redo' ? 'warn' : undefined}>{SUBMISSION_LABEL[x.status]}</Badge>
-      </button>
-      {open && (
-        <div className="stack handin-body">
-          {x.text && <p className="asg-text">{x.text}</p>}
-          {x.link && <a href={x.link} target="_blank" rel="noreferrer">{x.link}</a>}
-          {x.reviewer && x.status !== 'submitted' && <span className="muted small">Reviewed by {x.reviewer}{x.reviewedAt ? ` on ${new Date(x.reviewedAt).toLocaleDateString()}` : ''}.</span>}
-          <label className="stack"><span className="small"><b>Feedback</b> <span className="muted">(needed when asking for changes)</span></span>
-            <textarea className="bld-text" rows={3} value={feedback} maxLength={SUBMISSION_LIMITS.feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="What was good, what to change" /></label>
-          <div className="row">
-            <Button size="sm" variant="primary" disabled={busy} onClick={() => void review('reviewed')}><Icon name="check" size={15} />Accept</Button>
-            <Button size="sm" disabled={busy || !feedback.trim()} title={!feedback.trim() ? 'Write what to change first' : undefined} onClick={() => void review('redo')}>Ask for changes</Button>
-            {err && <span className="small warnText" role="alert">{err}</span>}
+    <Fold id="bld-final" title="Final assessment" summary={f ? (f.title.trim() || 'Untitled') : 'None'}
+      right={f ? <Button size="sm" variant="ghost" onClick={async () => { if (await ask({ title: 'Remove the final assessment?', body: 'Hand-ins already made are kept but no longer needed to complete the course.', confirmLabel: 'Remove', tone: 'danger' })) onChange(null); }}>Remove</Button>
+        : <Button size="sm" onClick={() => onChange({ title: 'Final assessment', brief: '', criteria: [] })}><Icon name="plus" size={15} />Add a final assessment</Button>}>
+      {!f && <p className="muted small">Optional. Learners hand in a piece of work after finishing every step, and the reviewer approves it. Only then is the course complete and the certificate unlocked. You can also put assignments among the lessons.</p>}
+      {f && (
+        <div className="stack">
+          <p className="muted small">Learners see this once every step is done and the quiz (if any) is passed.{!reviewerSet && <> <span className="warnText">Pick a reviewer below before publishing.</span></>}</p>
+          <label className="bld-field"><span>Title <Count n={f.title.trim().length} max={LIMITS.finalTitle} /></span>
+            <input type="text" value={f.title} maxLength={LIMITS.finalTitle} onChange={(e) => patch({ title: e.target.value })} placeholder="For example: Capstone project" /></label>
+          <label className="bld-field"><span>What to hand in <Count n={f.brief.trim().length} max={LIMITS.finalBrief} /></span>
+            <textarea className="bld-text" rows={8} value={f.brief} maxLength={LIMITS.finalBrief} onChange={(e) => patch({ brief: e.target.value })} placeholder="The task, what the work must show, and what to send (a written answer, a link to a repository or recording)" /></label>
+          <div className="stack"><span className="small"><b>What the reviewer looks for</b> <span className="muted">(optional, shown to the reviewer and the learner)</span></span>
+            {crit.map((c, i) => (
+              <div className="row" key={i}>
+                <input type="text" className="grow" value={c} maxLength={LIMITS.criterion} onChange={(e) => patch({ criteria: crit.map((x, j) => (j === i ? e.target.value : x)) })} aria-label={`Criterion ${i + 1}`} />
+                <button type="button" className="iconbtn" onClick={() => patch({ criteria: crit.filter((_, j) => j !== i) })} aria-label={`Remove criterion ${i + 1}`}><Icon name="x" size={15} /></button>
+              </div>
+            ))}
+            <div><Button size="sm" variant="ghost" disabled={crit.length >= LIMITS.criteria} onClick={() => patch({ criteria: [...crit, ''] })}><Icon name="plus" size={15} />Add a criterion</Button></div>
           </div>
         </div>
       )}
-    </li>
+    </Fold>
   );
 }
 
-/** Every file uploaded for this course, which lessons use them, and delete for the unused ones. */
 function CourseFiles({ courseId, enabled, missing, tick }: { courseId: string; enabled: boolean; missing: string[]; tick: number }) {
   const files = useApi(`/api/admin/courses/${courseId}/media?t=${tick}`, (j) => (j.media ?? []) as StoredMedia[]);
   const [err, setErr] = useState<string | null>(null);
@@ -628,8 +942,7 @@ function CourseFiles({ courseId, enabled, missing, tick }: { courseId: string; e
   };
   const copy = async (m: StoredMedia) => { try { await navigator.clipboard.writeText(mediaMarkup(m)); setCopied(m.id); setTimeout(() => setCopied(null), 1500); } catch { setErr('Could not copy. Select the line in a lesson instead.'); } };
   return (
-    <section className="card stack bld-sec" aria-labelledby="bld-files">
-      <div className="row"><h2 id="bld-files" className="grow">Files in this course <span className="count">{list.length}</span></h2>{total > 0 && <span className="muted small">{sizeLabel(total)} in storage</span>}</div>
+    <Fold id="bld-files" title="Files in this course" count={list.length} summary={total > 0 ? `${sizeLabel(total)} in storage` : 'No files'} right={total > 0 ? <span className="muted small">{sizeLabel(total)} in storage</span> : undefined}>
       {!enabled ? <p className="muted small">File storage is not set up yet{missing.length ? ` (missing: ${missing.join(', ')})` : ''}. Pictures, videos and documents can be added once it is.</p>
         : list.length === 0 ? <p className="muted small">No files yet. Open a lesson and use Picture, video or file.</p>
         : (
@@ -647,7 +960,7 @@ function CourseFiles({ courseId, enabled, missing, tick }: { courseId: string; e
         )}
       {err && <p className="small warnText" role="alert">{err}</p>}
       <p className="muted small">"In a lesson" counts saved lessons; save the course after adding or removing a file.</p>
-    </section>
+    </Fold>
   );
 }
 
@@ -675,9 +988,7 @@ function CoverPicker({ course, enabled, onChange }: { course: Course; enabled: b
   };
   const remove = async () => { setErr(null); try { await set(null); } catch (e) { setErr((e as Error).message); } };
   return (
-    <section className="card stack bld-sec" aria-labelledby="bld-cover">
-      <h2 id="bld-cover">Cover picture</h2>
-      <div className="bld-cover-edit">
+    <div className="bld-cover-edit">
         <div className="bld-cover bld-cover-prev">
           {course.cover ? <img src={`/api/media/${course.cover}`} alt="The current cover" /> : <span className={`bld-cover-plain t${coverTone(course.id)}`} aria-hidden="true">{course.title.trim().charAt(0).toUpperCase()}</span>}
           {pct !== null && <span className="bld-cover-up" role="status">Uploading {pct}%</span>}
@@ -694,6 +1005,6 @@ function CoverPicker({ course, enabled, onChange }: { course: Course; enabled: b
           {err && <p className="small warnText" role="alert">{err}</p>}
         </div>
       </div>
-    </section>
+
   );
 }

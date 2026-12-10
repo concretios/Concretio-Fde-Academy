@@ -80,7 +80,6 @@ const STAFF_PAGES: [string, string, string, Role[]][] = [
   ['build', 'Course builder', 'Create, edit, publish and archive courses', ['admin']],
   ['certificates', 'Certificates', 'Every certificate issued, with revoke', ['admin']],
   ['activity', 'Activity log', 'Who changed what', ['admin']],
-  ['admin', 'FDE detail', 'FDE Program progress, module by module', ['admin', 'manager']],
 ];
 
 /** The Jump to list: Home, then the pages of this role, then everyone's own learning pages. */

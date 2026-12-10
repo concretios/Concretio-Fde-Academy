@@ -8,7 +8,6 @@ import './styles/learner-core.css';
 import './styles/learning.css';
 import './styles/admin.css';
 import './styles/admin-members.css';
-import './styles/admin-fde.css';
 import './styles/admin-insights.css';
 
 createRoot(document.getElementById('root')!).render(

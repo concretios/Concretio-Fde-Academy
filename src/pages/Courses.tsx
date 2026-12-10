@@ -263,6 +263,7 @@ export function CoursePage({ slug, part, sub }: { slug: string; part?: string; s
   if (!c.body) return null; // FDE: redirected above
   if (part === 'lesson' && sub) return <LessonView c={c} lessonId={sub} />;
   if (part === 'quiz') return <QuizView c={c} />;
+  if (part === 'final') return <FinalView c={c} />;
   if (part === 'certificate') return <CourseCertificate c={c} />;
   return <CourseHome c={c} />;
 }
@@ -279,12 +280,13 @@ function CourseHome({ c }: { c: Course }) {
   const cp = p.courses[c.id];
   const body = c.body!;
   const ids = body.lessons.map((l) => l.id);
-  const pct = coursePct({ lessons: ids.length, questions: body.quiz.length }, cp, ids);
+  const pct = coursePct({ lessons: ids.length, questions: body.quiz.length, final: !!body.final }, cp, ids);
   const stepDone = (l: CourseLesson) => (kindOf(l) === 'quiz' ? !!cp?.quizzes?.[l.id]?.passed : !!cp?.lessons[l.id]);
   const next = body.lessons.find((l) => !stepDone(l));
   const comp = completion(c, cp);
   // With every lesson done, the final quiz is the next step (the same case as the "Take the quiz" action).
   const quizNext = !next && body.quiz.length > 0 && !cp?.quiz?.passed && c.status === 'published';
+  const finalNext = !next && !quizNext && !!body.final && !cp?.finalApproved && c.status === 'published';
   return (
     <div className="stack page-gap">
       <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title} trail={courseTrail(c, false)}
@@ -301,10 +303,13 @@ function CourseHome({ c }: { c: Course }) {
             <div className="lc-sum-head"><b className="lc-sum-pct">{pct}%</b> <span className="lc-sum-lbl">complete</span></div>
             <Progress value={pct} tone={pct === 100 ? 'ok' : undefined} />
             {comp.lessonsTotal > 0 && <span className="t-meta">{comp.lessonsDone} of {comp.lessonsTotal} lessons done</span>}
+            {body.final && !comp.complete && <p className="t-meta">{c.reviewerName ? `${c.reviewerName} reviews` : 'A reviewer checks'} the final assessment. The course is complete once it is approved.</p>}
+            {comp.complete && body.final && <p className="t-meta">Final assessment approved. This course is complete.</p>}
           </div>
           <div className="lc-sum-act">
             {next ? <LinkButton variant="primary" href={href('courses', c.slug, 'lesson', next.id)}>{cp && Object.keys(cp.lessons).length ? 'Continue' : 'Start'}: {next.title}</LinkButton>
               : body.quiz.length && !cp?.quiz?.passed && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'quiz')}>Take the quiz</LinkButton>
+              : body.final && !cp?.finalApproved && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'final')}>{FinalStatus.label(c)}</LinkButton>
               : comp.complete && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'certificate')}><Icon name="award" size={16} />Get your certificate</LinkButton>
               : <Badge tone="ok">All lessons done</Badge>}
           </div>
@@ -319,6 +324,7 @@ function CourseHome({ c }: { c: Course }) {
             const now = next?.id === l.id;
             return (
               <li key={l.id} className={`lc-ll${k !== 'lesson' ? ` ll-${k}` : ''}${done ? ' done' : ''}${now ? ' now' : ''}`}>
+                {l.section && l.section !== body.lessons[i - 1]?.section && <div className="lc-ll-sec">{l.section}</div>}
                 <a href={href('courses', c.slug, 'lesson', l.id)} aria-current={now ? 'step' : undefined}>
                   <span className="lc-ll-n" aria-hidden="true">{done ? <Icon name="check" size={16} /> : k === 'quiz' ? <Icon name="help" size={16} /> : k === 'assignment' ? <Icon name="pencil" size={15} /> : i + 1}</span>
                   <span className="lc-ll-t">{l.title}</span>
@@ -334,6 +340,16 @@ function CourseHome({ c }: { c: Course }) {
                 <span className="lc-ll-n" aria-hidden="true">{cp?.quiz?.passed ? <Icon name="check" size={16} /> : <Icon name="help" size={16} />}</span>
                 <span className="lc-ll-t">Quiz: {body.quiz.length} question{body.quiz.length === 1 ? '' : 's'}, pass mark {body.passMark}%</span>
                 <span className="lc-ll-s">{cp?.quiz && (cp.quiz.passed ? <Badge tone="ok">{`Best ${cp.quiz.best} of ${cp.quiz.total}, passed`}</Badge> : <span className="t-meta">{`Best ${cp.quiz.best} of ${cp.quiz.total}`}</span>)}</span>
+                <span className="lc-ll-go" aria-hidden="true"><Icon name="arrow" size={16} /></span>
+              </a>
+            </li>
+          )}
+          {body.final && (
+            <li className={`lc-ll ll-assignment lc-final${cp?.finalApproved ? ' done' : ''}${finalNext ? ' now' : ''}`}>
+              <a href={href('courses', c.slug, 'final')} aria-current={finalNext ? 'step' : undefined}>
+                <span className="lc-ll-n" aria-hidden="true">{cp?.finalApproved ? <Icon name="check" size={16} /> : <Icon name="award" size={15} />}</span>
+                <span className="lc-ll-t">Final assessment: {body.final.title}</span>
+                <span className="lc-ll-s">{cp?.finalApproved ? <Badge tone="ok">Approved</Badge> : <span className="t-meta">{'Reviewed by ' + (c.reviewerName ?? 'a reviewer')}</span>}</span>
                 <span className="lc-ll-go" aria-hidden="true"><Icon name="arrow" size={16} /></span>
               </a>
             </li>
@@ -436,8 +452,8 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
         </div>
       )}
       {questions.map((q, qi) => (
-        <fieldset key={q.id} className="card quizq">
-          <legend><b>{qi + 1}. {q.q}</b>{result && <span className={result.results[qi] ? 'qok' : 'qbad'}>{result.results[qi] ? 'Right' : 'Wrong'}</span>}</legend>
+        <div key={q.id} role="group" aria-labelledby={`q-${q.id}`} className="card quizq">
+          <p id={`q-${q.id}`} className="quizqh"><b>{qi + 1}. {q.q}</b>{result && <span className={result.results[qi] ? 'qok' : 'qbad'}>{result.results[qi] ? 'Right' : 'Wrong'}</span>}</p>
           {q.multi && <span className="muted small quizmulti">Select all that apply</span>}
           {q.options.map((o, oi) => {
             const on = isPicked(answers[qi]!, oi);
@@ -449,7 +465,7 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
                 onClick={() => pick(qi, oi)}>{q.multi && <span className="optbox" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>}{o}{missed && <span className="opt-tag">Right answer</span>}</button>
             );
           })}
-        </fieldset>
+        </div>
       ))}
       {!result && open && (
         <div className="row">
@@ -487,10 +503,36 @@ function QuizView({ c }: { c: Course }) {
 
 type MySubmission = SubmissionRecord & { reviewer: string | null };
 
-/** Where the learner hands in an assignment step (a written answer, a link, or both) and sees the review. */
-function AssignmentBox({ c, l }: { c: Course; l: CourseLesson }) {
+const FinalStatus = {
+  label: (c: Course) => (c.body?.final ? `Final assessment: ${c.body.final.title}` : 'Final assessment'),
+};
+
+/** The final assessment of a course: the brief, what the reviewer looks for, and the hand-in. Opens once the steps are done. */
+function FinalView({ c }: { c: Course }) {
+  const p = useProgress();
+  const f = c.body!.final;
+  if (!f) return <Problem error="This course has no final assessment." what="final assessment" />;
+  const done = completion(c, p.courses[c.id]);
+  const left = [done.lessonsDone < done.lessonsTotal && `${done.lessonsTotal - done.lessonsDone} step${done.lessonsTotal - done.lessonsDone === 1 ? '' : 's'} to finish`, done.quizNeeded && !done.quizPassed && 'the final quiz to pass'].filter(Boolean).join(' and ');
+  return (
+    <div className="stack">
+      <PageHead kicker="Final assessment" title={f.title} trail={courseTrail(c, true)}>{c.reviewerName ? `Reviewed by ${c.reviewerName}. ` : ''}The course is complete once your hand-in is approved.</PageHead>
+      <article className="card stack"><Rich md={f.brief} />
+        {f.criteria.length > 0 && <div><b>What the reviewer looks for</b><ul>{f.criteria.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+      </article>
+      <AssignmentBox c={c} l={{ id: 'final', title: f.title }} final locked={left ? `Finish the course first: ${left}.` : null} />
+      <div className="row">
+        <LinkButton href={href('courses', c.slug)}>Course home</LinkButton>
+        {done.complete && c.status === 'published' && <LinkButton variant="primary" href={href('courses', c.slug, 'certificate')}><Icon name="award" size={16} />Get your certificate</LinkButton>}
+      </div>
+    </div>
+  );
+}
+
+/** Where the learner hands in an assignment step or the final assessment (a written answer, a link, or both) and sees the review. */
+function AssignmentBox({ c, l, final = false, locked = null }: { c: Course; l: { id: string; title: string }; final?: boolean; locked?: string | null }) {
   const auth = useAuth();
-  const url = `/api/courses/${encodeURIComponent(c.slug)}/lessons/${encodeURIComponent(l.id)}/submission`;
+  const url = final ? `/api/courses/${encodeURIComponent(c.slug)}/final/submission` : `/api/courses/${encodeURIComponent(c.slug)}/lessons/${encodeURIComponent(l.id)}/submission`;
   const mine = useApi(url, (j) => (j.submission ?? null) as MySubmission | null);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
@@ -502,8 +544,9 @@ function AssignmentBox({ c, l }: { c: Course; l: CourseLesson }) {
   if (auth.status !== 'user') return <div className="card notice">Sign in to hand in this assignment.</div>;
   if (mine.state === 'loading') return <div className="card" role="status" aria-label="Loading your hand-in"><Skeleton lines={3} /></div>;
   if (mine.state === 'error') return <div className="card notice">{mine.error}</div>;
-  const open = c.status === 'published';
+  const open = c.status === 'published' && !locked;
   const showForm = open && (!sub || editing) && sub?.status !== 'reviewed';
+  const who = c.reviewerName ? c.reviewerName : 'A reviewer';
 
   const send = async () => {
     setBusy(true); setErr('');
@@ -519,7 +562,9 @@ function AssignmentBox({ c, l }: { c: Course; l: CourseLesson }) {
 
   return (
     <section className="card stack asg" aria-labelledby={`asg-${l.id}`}>
-      <div className="row"><h2 id={`asg-${l.id}`} className="grow">Your hand-in</h2>{sub && <Badge tone={sub.status === 'reviewed' ? 'ok' : sub.status === 'redo' ? 'warn' : undefined}>{SUBMISSION_LABEL[sub.status]}</Badge>}</div>
+      <div className="row"><h2 id={`asg-${l.id}`} className="grow">Your hand-in</h2>{sub && <Badge tone={sub.status === 'reviewed' ? 'ok' : sub.status === 'redo' ? 'warn' : undefined}>{final && sub.status === 'reviewed' ? 'Approved' : SUBMISSION_LABEL[sub.status]}</Badge>}</div>
+      {final && sub?.status === 'reviewed' && <p className="asg-feedback reviewed"><b>Approved.</b> This course is complete.</p>}
+      {locked && !sub && <p className="muted">{locked}</p>}
       {sub?.feedback && (
         <div className={`asg-feedback ${sub.status}`}>
           <b>{sub.status === 'redo' ? 'What to change' : 'Feedback'}{sub.reviewer ? ` from ${sub.reviewer}` : ''}</b>
@@ -534,7 +579,7 @@ function AssignmentBox({ c, l }: { c: Course; l: CourseLesson }) {
           {open && sub.status !== 'reviewed' && <div><Button variant={sub.status === 'redo' ? 'primary' : undefined} onClick={() => setEditing(true)}>{sub.status === 'redo' ? 'Hand in again' : 'Change my answer'}</Button></div>}
         </div>
       )}
-      {!open && !sub && <p className="muted">This course is {c.status}, so hand-ins are closed.</p>}
+      {c.status !== 'published' && !sub && <p className="muted">This course is {c.status}, so hand-ins are closed.</p>}
       {showForm && (
         <div className="stack">
           <label className="stack"><span className="small"><b>Your answer</b></span>
@@ -544,7 +589,7 @@ function AssignmentBox({ c, l }: { c: Course; l: CourseLesson }) {
           <div className="row">
             <Button variant="primary" disabled={busy || (!text.trim() && !link.trim())} onClick={() => void send()}>{busy ? 'Handing in...' : sub ? 'Hand in again' : 'Hand in'}</Button>
             {editing && <Button variant="ghost" onClick={() => { setEditing(false); setErr(''); }}>Cancel</Button>}
-            <span className="muted small">An admin reviews it and you get a notification.</span>
+            <span className="muted small">{who} reviews it and you get a notification.{final ? ' The course is complete once it is approved.' : ''}</span>
             {err && <span className="warnText" role="alert">{err}</span>}
           </div>
         </div>

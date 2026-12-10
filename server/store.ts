@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { sanitize, type ProgressData } from '../shared/progress.js';
-import type { Course, EnrollmentRecord } from '../shared/courses.js';
+import { compressCourse, expandCourse, type Course, type EnrollmentRecord, type ModuleRecord } from '../shared/courses.js';
 import type { CertificateRecord } from '../shared/certificates.js';
 import type { DueRecord } from '../shared/due.js';
 import type { MediaRecord } from '../shared/media.js';
@@ -79,6 +79,14 @@ export interface Store {
   getCourseBySlug(slug: string): Promise<Course | null>;
   /** Inserts or replaces the course with this id. */
   putCourse(c: Course): Promise<void>;
+  /**
+   * Shared modules: blocks of steps that several courses use. getStore() hands out a store that fills them into every
+   * course it returns and turns them back into links when a course is saved, so the rest of the app sees plain courses.
+   */
+  listModules(): Promise<ModuleRecord[]>;
+  getModule(id: string): Promise<ModuleRecord | null>;
+  putModule(m: ModuleRecord): Promise<void>;
+  deleteModule(id: string): Promise<void>;
   /**
    * Removes a course with its assignments, due dates and media rows, in one step. Files in storage are removed by
    * the caller first. Certificates, learning events and progress stay: certificates keep their own copy of the title.
@@ -190,6 +198,14 @@ async function createPgStore(url: string): Promise<Store> {
       updated_at BIGINT NOT NULL,
       published_at BIGINT
     );
+    CREATE TABLE IF NOT EXISTS academy_modules (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      lessons JSONB NOT NULL,
+      created_by TEXT,
+      created_at BIGINT NOT NULL,
+      updated_at BIGINT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS academy_certificates (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES academy_users(id) ON DELETE CASCADE,
@@ -232,6 +248,7 @@ async function createPgStore(url: string): Promise<Store> {
     );
     ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS access TEXT NOT NULL DEFAULT 'everyone';
     ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS cover TEXT;
+    ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS reviewer_id TEXT REFERENCES academy_users(id) ON DELETE SET NULL;
     CREATE TABLE IF NOT EXISTS academy_enrollments (
       user_id TEXT NOT NULL REFERENCES academy_users(id) ON DELETE CASCADE,
       course_id TEXT NOT NULL,
@@ -288,9 +305,10 @@ async function createPgStore(url: string): Promise<Store> {
     revokedAt: r.revoked_at == null ? null : Number(r.revoked_at), revokedBy: r.revoked_by ?? null,
   });
   const course = (r: any): Course => ({
-    id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', cover: r.cover ?? null, body: r.body,
+    id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', cover: r.cover ?? null, reviewerId: r.reviewer_id ?? null, body: r.body,
     createdBy: r.created_by ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), publishedAt: r.published_at == null ? null : Number(r.published_at),
   });
+  const moduleRow = (r: any): ModuleRecord => ({ id: r.id, title: r.title, lessons: r.lessons, createdBy: r.created_by ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) });
   const media = (r: any): MediaRecord => ({
     id: r.id, courseId: r.course_id, key: r.key, name: r.name, type: r.type, size: Number(r.size), kind: r.kind,
     status: r.status === 'ready' ? 'ready' : 'pending', by: r.created_by ?? null, at: Number(r.at),
@@ -396,11 +414,20 @@ async function createPgStore(url: string): Promise<Store> {
     },
     async putCourse(c) {
       await pool.query(
-        `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at, access, cover) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+        `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at, access, cover, reviewer_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
          ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, title = EXCLUDED.title, summary = EXCLUDED.summary, status = EXCLUDED.status, body = EXCLUDED.body,
-           updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access, cover = EXCLUDED.cover`,
-        [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone', c.cover ?? null]);
+           updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access, cover = EXCLUDED.cover, reviewer_id = EXCLUDED.reviewer_id`,
+        [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone', c.cover ?? null, c.reviewerId ?? null]);
     },
+    async listModules() { return (await pool.query('SELECT * FROM academy_modules ORDER BY created_at')).rows.map(moduleRow); },
+    async getModule(id) { const r = await pool.query('SELECT * FROM academy_modules WHERE id = $1', [id]); return r.rows[0] ? moduleRow(r.rows[0]) : null; },
+    async putModule(m) {
+      await pool.query(
+        `INSERT INTO academy_modules (id, title, lessons, created_by, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, lessons = EXCLUDED.lessons, updated_at = EXCLUDED.updated_at`,
+        [m.id, m.title, JSON.stringify(m.lessons), m.createdBy, m.createdAt, m.updatedAt]);
+    },
+    async deleteModule(id) { await pool.query('DELETE FROM academy_modules WHERE id = $1', [id]); },
     async putMedia(m) {
       await pool.query(
         `INSERT INTO academy_media (id, course_id, key, name, type, size, kind, status, created_by, at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
@@ -524,10 +551,11 @@ async function createPgStore(url: string): Promise<Store> {
 
 /* ---------------- JSON file (local development only; disks on Render free and Vercel are ephemeral) ---------------- */
 async function createFileStore(file: string): Promise<Store> {
-  interface Db { submissions: SubmissionRecord[]; media: MediaRecord[]; groups: GroupRecord[]; groupMembers: GroupMemberRecord[]; enrollments: EnrollmentRecord[]; due: DueRecord[]; resetTokens: ResetTokenRecord[]; users: UserRecord[]; progress: Record<string, ProgressRecord>; notifications: NotificationRecord[]; invites: InviteRecord[]; activity: ActivityRecord[]; courses: Course[]; certificates: CertificateRecord[]; events: LearnEvent[] }
-  let db: Db = { submissions: [], media: [], groups: [], groupMembers: [], enrollments: [], due: [], resetTokens: [], users: [], progress: {}, notifications: [], invites: [], activity: [], courses: [], certificates: [], events: [] };
+  interface Db { submissions: SubmissionRecord[]; media: MediaRecord[]; groups: GroupRecord[]; groupMembers: GroupMemberRecord[]; enrollments: EnrollmentRecord[]; due: DueRecord[]; resetTokens: ResetTokenRecord[]; users: UserRecord[]; progress: Record<string, ProgressRecord>; notifications: NotificationRecord[]; invites: InviteRecord[]; activity: ActivityRecord[]; courses: Course[]; modules: ModuleRecord[]; certificates: CertificateRecord[]; events: LearnEvent[] }
+  let db: Db = { submissions: [], media: [], groups: [], groupMembers: [], enrollments: [], due: [], resetTokens: [], users: [], progress: {}, notifications: [], invites: [], activity: [], courses: [], modules: [], certificates: [], events: [] };
   try { db = JSON.parse(await fs.readFile(file, 'utf8')); } catch { /* new file */ }
   if (!Array.isArray(db.courses)) db.courses = [];
+  if (!Array.isArray(db.modules)) db.modules = [];
   if (!Array.isArray(db.certificates)) db.certificates = [];
   if (!Array.isArray(db.events)) db.events = [];
   if (!Array.isArray(db.resetTokens)) db.resetTokens = [];
@@ -612,6 +640,10 @@ async function createFileStore(file: string): Promise<Store> {
     async getCourse(id) { const c = db.courses.find((x) => x.id === id); return c ? structuredClone(c) : null; },
     async getCourseBySlug(slug) { const c = db.courses.find((x) => x.slug === slug); return c ? structuredClone(c) : null; },
     async putCourse(c) { db.courses = [...db.courses.filter((x) => x.id !== c.id), structuredClone(c)]; await persist(); },
+    async listModules() { return [...db.modules].sort((a, b) => a.createdAt - b.createdAt).map((m) => structuredClone(m)); },
+    async getModule(id) { const m = db.modules.find((x) => x.id === id); return m ? structuredClone(m) : null; },
+    async putModule(m) { db.modules = [...db.modules.filter((x) => x.id !== m.id), structuredClone(m)]; await persist(); },
+    async deleteModule(id) { db.modules = db.modules.filter((x) => x.id !== id); await persist(); },
     async deleteCourse(id) {
       db.courses = db.courses.filter((x) => x.id !== id);
       db.enrollments = db.enrollments.filter((e) => e.courseId !== id);
@@ -685,13 +717,32 @@ async function createFileStore(file: string): Promise<Store> {
   };
 }
 
+/**
+ * Courses are stored with links to their shared modules. This wrapper fills the modules in whenever a course is read and
+ * turns them back into links when one is saved, so every other part of the app works with ordinary, complete courses.
+ */
+function withModules(base: Store): Store {
+  const fill = async (list: Course[]) => {
+    if (!list.some((c) => c.body?.lessons.some((l) => l.link))) return list;
+    const mods = new Map((await base.listModules()).map((m) => [m.id, m]));
+    return list.map((c) => expandCourse(c, mods));
+  };
+  return {
+    ...base,
+    async listCourses() { return fill(await base.listCourses()); },
+    async getCourse(id) { const c = await base.getCourse(id); return c ? (await fill([c]))[0]! : null; },
+    async getCourseBySlug(slug) { const c = await base.getCourseBySlug(slug); return c ? (await fill([c]))[0]! : null; },
+    async putCourse(c) { await base.putCourse(compressCourse(c)); },
+  };
+}
+
 let cached: Promise<Store> | null = null;
 export function getStore(): Promise<Store> {
   if (!cached) {
     const url = process.env.DATABASE_URL;
     const made = url ? createPgStore(url) : createFileStore(process.env.DATA_FILE || path.join(process.cwd(), '.data', 'db.json'));
     // Adds the sample Onboarding course once, if no course with that link exists yet.
-    cached = made.then(async (s) => { await seedCourses(s); return s; });
+    cached = made.then(withModules).then(async (s) => { await seedCourses(s); return s; });
     cached.catch(() => { cached = null; }); // retry on next request after a failed connect
   }
   return cached;

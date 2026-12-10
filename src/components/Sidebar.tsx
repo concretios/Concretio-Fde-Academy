@@ -29,6 +29,18 @@ interface Props {
   asideRef?: Ref<HTMLElement>;
 }
 
+/** Does this person review any course, and how many hand-ins wait for them. Looked up again when the page changes. */
+function useReviewSummary(enabled: boolean, page: string): { reviewer: boolean; pending: number } {
+  const [s, set] = useState({ reviewer: false, pending: 0 });
+  useEffect(() => {
+    if (!enabled) { set({ reviewer: false, pending: 0 }); return; }
+    let live = true;
+    fetch('/api/reviews/summary', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (live && j) set({ reviewer: !!j.reviewer, pending: Number(j.pending) || 0 }); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [enabled, page]);
+  return s;
+}
+
 type Link = { to: string; label: string; icon: IconName; title: string; on: boolean };
 
 /** How many courses the menu lists before "View all": the rest are one click away in My courses, which has search. */
@@ -76,7 +88,6 @@ function linksFor(role: Role, active: string, sub?: string): { home: Link[]; man
   if (role === 'admin') manage.push({ to: '#/team', label: 'Teams', icon: 'users', title: 'Every team: attention list and progress by course', on: active === 'team' });
   if (role === 'admin') manage.push({ to: '#/groups', label: 'Groups', icon: 'grid', title: 'People grouped across managers, to assign courses and due dates at once', on: active === 'groups' });
   if (role !== 'learner') manage.push({ to: '#/due', label: 'Due dates', icon: 'calendar', title: role === 'admin' ? 'Set when a course should be finished, with reminders' : 'Set when your team should finish a course, with reminders', on: active === 'due' });
-  if (role !== 'learner') manage.push({ to: '#/admin', label: 'FDE detail', icon: 'chart', title: role === 'admin' ? 'FDE Program progress of every learner' : 'FDE Program progress of your direct reports', on: active === 'admin' });
   if (role === 'admin') {
     manage.push({ to: '#/build', label: 'Course builder', icon: 'layers', title: 'Create, edit, publish and archive courses', on: active === 'build' });
     manage.push({ to: '#/certificates', label: 'Certificates', icon: 'award', title: 'Every certificate issued, with revoke', on: active === 'certificates' });
@@ -96,6 +107,8 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
   const listed = useMenuCourses(signedIn);
   const courses = listed.length ? listed : [{ id: 'fde', slug: 'fde', title: 'FDE Program', builtin: true, status: 'published' } as (typeof listed)[number]];
   const { home, manage } = linksFor(role, active, activeSub);
+  const reviews = useReviewSummary(signedIn, active);
+  if (reviews.reviewer) home.push({ to: '#/reviews', label: reviews.pending ? `Reviews (${reviews.pending})` : 'Reviews', icon: 'check', title: 'Hand-ins and final assessments waiting for your review', on: active === 'reviews' });
   const rail = collapsed && !peeking && !open;
   // In progress first, then not started, then finished; the course you are on always shows, even past the limit.
   const fdePct = overall(p).pct;

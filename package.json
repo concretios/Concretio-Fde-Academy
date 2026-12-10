@@ -18,6 +18,7 @@
     "check:links": "node scripts/check-links.mjs",
     "test:api": "tsx scripts/api-smoke.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
+    "seed:fde-courses": "tsx scripts/seed-fde-courses.ts",
     "test:sf-path": "tsx scripts/check-sf-path.ts",
     "test:ui-helpers": "tsx scripts/check-hash-query.ts",
     "test:contrast": "tsx scripts/check-contrast.ts",

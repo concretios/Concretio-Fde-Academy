@@ -244,3 +244,7 @@ a.lc-jstep:hover { background: var(--hover); border-color: var(--border-strong);
   .lc-ll-s:empty { display: none; }
   .lc-ll-go { grid-column: 3; grid-row: 1; }
 }
+
+/* Section label between lessons (a course may group its lessons into sections). */
+.lc-ll-sec { padding: 10px 16px 6px; font-size: var(--fs-meta); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--surface2); border-top: 1px solid var(--border); }
+.lc-lessons > .lc-ll:first-child > .lc-ll-sec { border-top: 0; }
