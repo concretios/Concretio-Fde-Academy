@@ -42,8 +42,8 @@ const fakeGoogle = {
 
 const { createApp, clearRateLimits } = await import('../server/app.js');
 // Emails are caught here instead of being sent.
-const mails: { to: string; subject: string; text: string }[] = [];
-const fakeMailer = { async send(m: { to: string; subject: string; text: string }) { mails.push(m); } };
+const mails: { to: string; subject: string; text: string; html: string }[] = [];
+const fakeMailer = { async send(m: { to: string; subject: string; text: string; html: string }) { mails.push(m); } };
 const mailTo = (to: string, about: RegExp) => [...mails].reverse().find((m) => m.to === to && about.test(m.subject));
 const tokenIn = (text = '') => /#\/reset\/([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? '';
 const settle = () => new Promise((r) => setTimeout(r, 50)); // emails leave in the background
@@ -98,6 +98,9 @@ try {
   check('signup rejects short password', (await a.call('POST', '/api/auth/signup', { email: 'a@concret.io', password: 'short' })).s === 400);
   const pw = new Client();
   check('password signup works', (await pw.call('POST', '/api/auth/signup', { email: 'pat@concret.io', password: 'longenough1', name: 'Pat Password' })).s === 201);
+  await settle();
+  { const w = mailTo('pat@concret.io', /^Welcome to Concretio Academy$/);
+    check('welcome: a new member gets a welcome email with the logo and an open button', !!w && /brand\/concretio-logo-white\.png/.test(w.html) && /Open the academy/.test(w.html), w?.text); }
   check('duplicate signup is refused', (await new Client().call('POST', '/api/auth/signup', { email: 'pat@concret.io', password: 'longenough1' })).s === 409);
   check('wrong password is refused', (await new Client().call('POST', '/api/auth/login', { email: 'pat@concret.io', password: 'wrongwrong1' })).s === 401);
   const oldPw = new Client();
@@ -236,10 +239,14 @@ try {
   check('admin cannot disable themselves', (await boss.call('PATCH', `/api/admin/users/${bossId}/status`, { disabled: true })).s === 409);
   check('a manager cannot disable anyone', (await lea.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: true })).s === 403);
   check('admin disables pat', (await boss.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: true })).s === 200);
+  await settle();
+  check('disabled: the person is emailed that the account is disabled', !!mailTo('pat@concret.io', /has been disabled/));
   check('a disabled person is shut out at once', (await pw.call('GET', '/api/auth/me')).s === 403 && (await pw.call('GET', '/api/progress')).s === 403);
   check('a disabled person cannot sign in', (await new Client().call('POST', '/api/auth/login', { email: 'pat@concret.io', password: 'longenough1' })).s === 403);
   check('the member list shows the disabled status', (await boss.call('GET', '/api/admin/users')).j?.users?.find((x: { id: string }) => x.id === patId)?.disabled === true);
   check('admin enables pat again', (await boss.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: false })).s === 200 && (await pw.call('GET', '/api/auth/me')).s === 200);
+  await settle();
+  check('disabled: and is emailed when active again', !!mailTo('pat@concret.io', /is active again/));
 
   // ---- activity log ----
   check('a manager cannot read the activity log', (await lea.call('GET', '/api/admin/activity')).s === 403);
@@ -426,6 +433,8 @@ try {
   check('review: an admin picks the reviewer', (await boss.call('PATCH', `/api/admin/courses/${rc?.id}/reviewer`, { reviewerId: revId })).j?.reviewerName === 'Riya Reviewer');
   check('review: the course publishes with a reviewer', (await boss.call('PATCH', `/api/admin/courses/${rc?.id}/status`, { status: 'published' })).j?.course?.status === 'published');
   check('review: the reviewer hears they were picked', ((await riya.call('GET', '/api/notifications')).j?.notifications ?? []).some((n: { text: string }) => /made you the reviewer of Reviewed course/.test(n.text)));
+  await settle();
+  check('review: the new reviewer is emailed', !!mailTo('riya@concret.io', /^You are now the reviewer of Reviewed course$/));
   const seenRc = (await pw.call('GET', '/api/courses/reviewed-course')).j?.course;
   check('review: a learner sees the reviewer name and the final assessment', seenRc?.reviewerName === 'Riya Reviewer' && seenRc?.body?.final?.title === 'Capstone');
   const fUrl = '/api/courses/reviewed-course/final/submission';
@@ -440,6 +449,8 @@ try {
   check('review: the learner hands in the final assessment', sent.s === 200 && sent.j?.submission?.status === 'submitted', JSON.stringify(sent.j));
   check('review: no certificate while the final assessment waits', /final assessment to be approved/.test((await claim2(pw)).j?.error ?? ''));
   await settle();
+  { const m = mailTo('riya@concret.io', /^Hand-in waiting for your review: Reviewed course$/);
+    check('review: the reviewer is emailed about the hand-in, with a link to the queue', !!m && /#\/reviews/.test(m.html), m?.subject); }
   const queue = (await riya.call('GET', '/api/reviews')).j;
   const qf = (queue?.items ?? []).find((x: { isFinal: boolean }) => x.isFinal);
   check('review: the reviewer queue holds the final assessment with its task', queue?.reviewer === true && queue?.pending === 2 && qf?.lessonTitle === 'Capstone' && qf?.task?.startsWith('Build the thing') && qf?.criteria?.length === 2, JSON.stringify(queue));
@@ -507,6 +518,11 @@ try {
   check('templates: saving a course without template fields keeps its template', (await boss.call('PUT', `/api/admin/courses/${made?.id}`, await asSaved())).s === 200 && (await readMade())?.certTemplateId === 'modern');
   const first = await claim(pw);
   const cid: string = first.j?.certificate?.id ?? '';
+  await settle();
+  { const m = mailTo('pat@concret.io', /^Congratulations: you completed Expense policy$/);
+    check('certificate: the learner is emailed the credential id and links', !!m && m.text.includes(cid) && /\/verify\//.test(m.text) && /View your certificate/.test(m.html), m?.text); }
+  await claim(pw); await settle();
+  check('certificate: claiming again does not email twice', mails.filter((m) => m.to === 'pat@concret.io' && /^Congratulations: you completed Expense policy$/.test(m.subject)).length === 1);
   check('templates: the certificate is issued with the course template', first.j?.certificate?.template?.id === 'modern' && first.j?.certificate?.template?.shape === 'certificate' && first.j?.certificate?.template?.tweaks?.accent === 'teal' && first.j?.certificate?.template?.tweaks?.heading === 'Well done', JSON.stringify(first.j));
   check('templates: the learner response also carries the badge, default when the course has none', first.j?.certificate?.badge?.id === 'shield' && first.j?.certificate?.badge?.tweaks?.heading === 'Course complete', JSON.stringify(first.j?.certificate?.badge));
   check('templates: the stored certificate carries templateId', (await boss.call('GET', '/api/admin/certificates')).j?.certificates?.some((c: { id: string }) => c.id === cid) === true && JSON.parse(readFileSync(DATA_FILE, 'utf8')).certificates.find((c: { id: string }) => c.id === cid)?.templateId === 'modern');
@@ -943,6 +959,17 @@ try {
     check('assign: on publish the assigned person hears it was assigned', has(await bell(nia), /^Boss assigned you Client NDA basics\.$/));
     await settle();
     check('assign: and gets an email', !!mailTo('nia@concret.io', /^New course for you: Client NDA basics$/));
+    { const cb = made.j?.course?.body;
+      const edit = (title: string) => boss.call('PUT', `/api/admin/courses/${cid}`, { title: 'Client NDA basics', summary: 'What you may share.', body: { ...cb, lessons: [...cb.lessons, { title, body: 'Ask first.' }] } });
+      check('update: saving a published course with new content works', (await edit('Extra rules')).s === 200);
+      await settle();
+      const u = mailTo('nia@concret.io', /^Updated: Client NDA basics$/);
+      check('update: an assigned person is emailed what changed', !!u && /Extra rules/.test(u.text), u?.text);
+      check('update: and gets a notification', has(await bell(nia), /Client NDA basics was updated/));
+      check('update: people not assigned and the editor are not emailed', !mailTo('pat@concret.io', /^Updated: Client NDA basics$/) && !mailTo('boss@concret.io', /^Updated: Client NDA basics$/));
+      const before = mails.length;
+      await edit('Another rule'); await settle();
+      check('update: a second save within the hour sends nothing more', mails.length === before); }
     check('assign: people not on the list hear nothing', !has(await bell(pw), /Client NDA basics/));
 
     // Who sees it.

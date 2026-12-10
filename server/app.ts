@@ -126,7 +126,7 @@ async function requireUser(req: AuthedRequest, res: Response, next: NextFunction
   }
 }
 
-/* ---- notifications: short in-app messages, never emailed ---- */
+/* ---- notifications: short in-app messages; the events that matter are also emailed, see mail() in createApp ---- */
 type Note = { userId: string; text: string; link?: string | null };
 async function notify(list: Note[]) {
   if (!list.length) return;
@@ -140,6 +140,23 @@ async function notifyAdmins(text: string, link: string, exceptId?: string) {
 /* ---- activity log: what admins did, and who joined. Shown to admins only ---- */
 async function logActivity(actorId: string | null, text: string) {
   await (await getStore()).addActivity({ id: randomUUID(), actorId, text: text.slice(0, 300), at: Date.now() });
+}
+
+/** A short list of what an admin changed between two saved versions of a course, for the update email. Empty when nothing a learner would notice. */
+function courseChanges(a: Course['body'], b: Course['body']): string[] {
+  const out: string[] = [];
+  const old = new Map((a?.lessons ?? []).map((l) => [l.id, l]));
+  const now = new Map((b?.lessons ?? []).map((l) => [l.id, l]));
+  const added = [...now.values()].filter((l) => !old.has(l.id));
+  const removed = [...old.values()].filter((l) => !now.has(l.id));
+  const edited = [...now.values()].filter((l) => old.has(l.id) && JSON.stringify(old.get(l.id)) !== JSON.stringify(l));
+  const names = (list: CourseLesson[]) => list.slice(0, 4).map((l) => `"${l.title}"`).join(', ') + (list.length > 4 ? ` and ${list.length - 4} more` : '');
+  if (added.length) out.push(`New: ${names(added)}`);
+  if (edited.length) out.push(`Updated: ${names(edited)}`);
+  if (removed.length) out.push(`Removed: ${names(removed)}`);
+  if (JSON.stringify([a?.quiz, a?.passMark]) !== JSON.stringify([b?.quiz, b?.passMark])) out.push('The quiz changed');
+  if (JSON.stringify(a?.final ?? null) !== JSON.stringify(b?.final ?? null)) out.push('The final assessment changed');
+  return out;
 }
 
 /* ---- a new member: everyone from an allowed domain joins as a learner; an admin sets their role and manager ---- */
@@ -202,14 +219,32 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   const google = opts.google ?? realGoogle;
   const mailer = opts.mailer ?? defaultMailer();
   const storage = opts.storage !== undefined ? opts.storage : s3Storage();
-  // Sent in the background: a slow or failing mail service never changes or delays an answer.
-  const mail = (to: string, subject: string, body: Parameters<typeof layout>[0]) => {
+  // A failing mail service never changes an answer: errors are logged, not thrown. Older callers let it run in the
+  // background; the ones that must not lose a message (serverless hosts can freeze after the response) await it.
+  const mail = (to: string, subject: string, body: Parameters<typeof layout>[0]): Promise<void> => {
     const { text, html } = layout(body);
-    void mailer.send({ to, subject, text, html }).catch((e) => console.error('[email] not sent:', e instanceof Error ? e.message : e));
+    return mailer.send({ to, subject, text, html }).catch((e) => console.error('[email] not sent:', e instanceof Error ? e.message : e));
   };
   // Links in emails use APP_URL. In production it must be set: building them from request headers would let a
   // forged Host header send someone a link to another site.
   const linkBase = (req: Request) => (process.env.APP_URL ? process.env.APP_URL.replace(/\/$/, '') : isProd() ? null : baseUrl(req));
+  const WELCOME_MAIL: Record<Role, string> = {
+    learner: 'Your account is ready. Start with the Onboarding course; your courses, progress and certificates are all on your Home page.',
+    manager: 'Your account is ready. Your Home shows the progress of the people who report to you, and you can set due dates for your team.',
+    admin: 'Your account is ready. Members and roles is where you set roles and managers, and the Course builder is where you create and publish courses.',
+  };
+  /** The email a new member gets once, when their account is created. */
+  const welcomeMail = (req: Request, u: UserRecord) => {
+    const role = roleOf(u);
+    const base = linkBase(req);
+    return mail(u.email, 'Welcome to Concretio Academy', {
+      heading: `Welcome, ${u.name.split(' ')[0] || 'there'}`,
+      preheader: 'Your Concretio Academy account is ready.',
+      lines: [WELCOME_MAIL[role]],
+      facts: [['Signed in as', u.email], ['Role', ROLE_NAME[role]]],
+      ...(base ? { base, button: { label: 'Open the academy', url: `${base}/${WELCOME_LINK[role]}` } } : {}),
+    });
+  };
   /** Emails a one-time reset link. by is the admin who sent it, or null when the person asked for it. */
   async function sendReset(req: Request, u: UserRecord, by: UserRecord | null): Promise<boolean> {
     const base = linkBase(req);
@@ -265,6 +300,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const user: UserRecord = { id: randomUUID(), email, name, passwordHash: await bcrypt.hash(password, 10), googleSub: null, createdAt: Date.now() };
     try { await store.createUser(user); } catch { return res.status(409).json({ error: exists }); }
     await afterJoin(user);
+    await welcomeMail(req, user);
     setSession(res, user);
     res.status(201).json({ user: publicUser(user) });
   }));
@@ -377,6 +413,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       user = { id: randomUUID(), email: id.email, name: id.name.slice(0, 80), passwordHash: null, googleSub: id.sub, createdAt: Date.now() };
       await store.createUser(user);
       await afterJoin(user);
+      await welcomeMail(req, user);
     } else {
       if (user.disabled) return fail(DISABLED);
       // Same email, same account: someone who signed up with a password can also use Google, and keeps their progress.
@@ -539,6 +576,10 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       await store.setDisabled(target.id, disabled);
       await logActivity(req.me!.id, `${req.me!.name} ${disabled ? 'disabled' : 'enabled'} the account of ${target.name} (${target.email})`);
       if (!disabled) await notify([{ userId: target.id, text: `${req.me!.name} enabled your account again. Welcome back.`, link: '#/' }]);
+      const base = linkBase(req);
+      await mail(target.email, disabled ? 'Your Concretio Academy account has been disabled' : 'Your Concretio Academy account is active again', disabled
+        ? { heading: 'Your account has been disabled', preheader: 'You cannot sign in to Concretio Academy for now.', lines: [`${req.me!.name}, an admin of Concretio Academy, disabled your account, so you cannot sign in for now. Your progress and certificates are kept.`, 'If you think this is a mistake, please contact your admin.'], facts: [['Account', target.email]], ...(base ? { base } : {}) }
+        : { heading: 'Your account is active again', preheader: 'You can sign in to Concretio Academy again.', lines: [`${req.me!.name}, an admin of Concretio Academy, enabled your account again. Welcome back: your progress and certificates are all there.`], facts: [['Account', target.email]], ...(base ? { base, button: { label: 'Sign in', url: `${base}/#/` } } : {}) });
       if (roleOf(target) === 'admin') {
         const others = (await store.listAll()).filter((r) => roleOf(r.user) === 'admin' && r.user.id !== req.me!.id && r.user.id !== target.id && !r.user.disabled);
         await notify(others.map((r) => ({ userId: r.user.id, text: `${req.me!.name} ${disabled ? 'disabled' : 'enabled'} the admin account of ${target.name}.`, link: '#/users' })));
@@ -757,9 +798,22 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // own hand-in. Approving the final assessment is what completes the course for the learner.
   const canReview = (c: Course, req: AuthedRequest, admin: boolean) => admin || (!!c.reviewerId && c.reviewerId === req.userId);
   /** Tell the course's reviewer about a hand-in; with no reviewer set, tell the admins. */
-  const tellReviewer = async (c: Course, text: string, exceptId: string) => {
+  const tellReviewer = async (c: Course, text: string, exceptId: string, mailing?: { learner: string; step: string; again: boolean; base: string | null }) => {
     if (c.reviewerId && c.reviewerId !== exceptId) await notify([{ userId: c.reviewerId, text, link: '#/reviews' }]);
     else if (!c.reviewerId) await notifyAdmins(text, '#/reviews', exceptId);
+    if (!mailing) return;
+    const store = await getStore();
+    const to = c.reviewerId
+      ? (c.reviewerId !== exceptId ? [await store.findById(c.reviewerId)] : [])
+      : (await store.listAll()).filter((r) => roleOf(r.user) === 'admin' && r.user.id !== exceptId).map((r) => r.user);
+    const { base } = mailing;
+    await Promise.all(to.filter((u): u is UserRecord => !!u && !u.disabled).map((u) => mail(u.email, `Hand-in waiting for your review: ${c.title}`, {
+      heading: 'A hand-in is waiting for your review',
+      preheader: `${mailing.learner} handed in ${mailing.step} of ${c.title}.`,
+      lines: [text],
+      facts: [['Learner', mailing.learner], ['Course', c.title], [mailing.again ? 'Handed in again' : 'Handed in', mailing.step]],
+      ...(base ? { base, button: { label: 'Review the hand-in', url: `${base}/#/reviews` } } : {}),
+    })));
   };
   // The step being handed in: an assignment step, or (final) the course's final assessment.
   const handInTarget = async (req: AuthedRequest, final: boolean) => {
@@ -806,7 +860,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     // Handing in an assignment step counts the step as done; a review that asks for changes does not undo it.
     if (!at.isFinal && !prev.lessons[at.id]) { data.courses[c.id] = { ...prev, lessons: { ...prev.lessons, [at.id]: now } }; await store.saveProgress(req.userId!, data); }
     const me = await store.findById(req.userId!);
-    await tellReviewer(c, `${me?.name ?? 'A learner'} handed in ${at.isFinal ? 'the final assessment' : `"${at.title}"`} of ${c.title}${old ? ' again' : ''}. It is waiting for your review.`, req.userId!);
+    await tellReviewer(c, `${me?.name ?? 'A learner'} handed in ${at.isFinal ? 'the final assessment' : `"${at.title}"`} of ${c.title}${old ? ' again' : ''}. It is waiting for your review.`, req.userId!,
+      { learner: me?.name ?? 'A learner', step: at.isFinal ? 'the final assessment' : `"${at.title}"`, again: !!old, base: linkBase(req) });
     res.json({ submission: { ...sub, reviewer: null }, progress: data.courses[c.id] ?? prev });
   });
   app.get('/api/courses/:slug/lessons/:lessonId/submission', requireUser, getHandIn(false));
@@ -909,6 +964,16 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     await store.putCourse(next);
     await logActivity(req.me!.id, who ? `${req.me!.name} made ${who.name} the reviewer of ${c.title}` : `${req.me!.name} removed the reviewer of ${c.title}`);
     if (who && who.id !== req.me!.id && who.id !== c.reviewerId) await notify([{ userId: who.id, text: `${req.me!.name} made you the reviewer of ${c.title}. Hand-ins and final assessments of this course reach you under Reviews.`, link: '#/reviews' }]);
+    if (who && who.id !== req.me!.id && who.id !== c.reviewerId) {
+      const base = linkBase(req);
+      await mail(who.email, `You are now the reviewer of ${c.title}`, {
+        heading: 'You are now a reviewer',
+        preheader: `Hand-ins of ${c.title} will reach you under Reviews.`,
+        lines: [`${req.me!.name} made you the reviewer of ${c.title}. Hand-ins and final assessments of this course reach you under Reviews, and you will get an email when one is waiting.`],
+        facts: [['Course', c.title]],
+        ...(base ? { base, button: { label: 'Open Reviews', url: `${base}/#/reviews` } } : {}),
+      });
+    }
     res.json({ course: next, reviewerName: who?.name ?? null });
   }));
 
@@ -1114,6 +1179,23 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
         ...(base ? { button: { label: 'Open the course', url: `${base}/${courseLink(c)}` } } : {}),
       });
     }
+  };
+
+  /** Everyone on a course (assigned, with a due date, or started) hears that its content changed. Not the admin who saved it, not disabled accounts. */
+  const tellCourseUpdated = async (c: Course, changes: string[], req: AuthedRequest) => {
+    const store = await getStore();
+    const ids = new Set<string>([...(await store.listEnrollments({ courseId: c.id })).map((e) => e.userId), ...(await store.listDue({ courseId: c.id })).map((d) => d.userId)]);
+    const rows = await store.listAll();
+    const people = rows.filter((r) => r.user.id !== req.me!.id && !r.user.disabled && (ids.has(r.user.id) || (roleOf(r.user) !== 'admin' && r.progress?.data.courses[c.id])));
+    if (!people.length) return;
+    await notify(people.map((r) => ({ userId: r.user.id, text: `${c.title} was updated.`, link: courseLink(c) })));
+    const base = linkBase(req);
+    await Promise.all(people.map((r) => mail(r.user.email, `Updated: ${c.title}`, {
+      heading: `${c.title} was updated`,
+      preheader: changes[0],
+      lines: [`${req.me!.name} updated this course. Your progress is kept; have a look at what changed.`, ...changes],
+      ...(base ? { base, button: { label: 'Open the course', url: `${base}/${courseLink(c)}` } } : {}),
+    })));
   };
 
   app.get('/api/admin/courses/:id/members', requireUser, requireRole('admin'), wrap(async (req, res) => {
@@ -1511,6 +1593,9 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     await store.putCourse(next);
     await dropUnusedModules(store);
     await logActivity(req.me!.id, `${req.me!.name} edited the course ${next.title}`);
+    // People on a published course hear about real content changes, at most once an hour per course (several saves in a row make one email).
+    const changes = c.status === 'published' && next.status === 'published' ? courseChanges(c.body, next.body) : [];
+    if (changes.length && !limited(`courseupd:${c.id}`, 1, 60 * 60_000)) await tellCourseUpdated(next, changes, req);
     res.json({ course: next });
   }));
 
@@ -1640,6 +1725,15 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       await logActivity(me.id, `${me.name} earned the certificate for ${c.title} (${cert.id})`);
       if (me.managerId) await notify([{ userId: me.managerId, text: `${me.name} completed ${c.title} and earned a certificate.`, link: '#/' }]);
       await notify([{ userId: me.id, text: `Your certificate for ${c.title} is ready. Credential ID ${cert.id}: anyone can check it on the verify page.`, link: `#/courses/${c.slug}/certificate` }]);
+      const base = linkBase(req);
+      await mail(me.email, `Congratulations: you completed ${c.title}`, {
+        heading: `You completed ${c.title}`,
+        preheader: `Your certificate is ready. Credential ID ${cert.id}.`,
+        lines: [`Well done, ${me.name.split(' ')[0] || 'there'}. You finished every step of ${c.title}, and your certificate is ready.`, 'Open it to print it or save it as a PDF. Anyone can check that it is genuine with the verify link, so you can share it with a client or add it to your profile.'],
+        facts: [['Course', c.title], ['Credential ID', cert.id], ['Issued', longDay(new Date(cert.issuedAt).toISOString().slice(0, 10))]],
+        ...(base ? { base, button: { label: 'View your certificate', url: `${base}/#/courses/${c.slug}/certificate` } } : {}),
+        footer: base ? `Verify it at ${base}/verify/${cert.id}` : undefined,
+      });
     }
     res.status(created ? 201 : 200).json({ certificate: learnerView(cert, c.slug, settings, c), created });
   }));
