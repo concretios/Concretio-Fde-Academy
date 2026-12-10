@@ -6,7 +6,7 @@ import { hours } from '../lib/stats';
 import { ScopeToggle } from '../components/Scope';
 import { actions, useProgress, type Goal, type SfLevel, type TimeBudget, type Track } from '../lib/store';
 import { GOALS, SF_CHOICES, TIMES, TRACKS } from '../lib/tracks';
-import { Button, Card, LinkButton, PageHead } from '../ui';
+import { Button, LinkButton, PageHead } from '../ui';
 
 function Choice({ on, title, sub, onClick }: { on: boolean; title: string; sub?: string; onClick: () => void }) {
   return (
@@ -30,13 +30,15 @@ export function SetupPage() {
 
   if (auth.status !== 'user') {
     return (
-      <>
+      <div className="stack page-gap">
         <PageHead kicker="Your plan" title="Sign in to set up your plan">
           Three quick questions give you a plan that fits your level, goal and time. Signing in also keeps your progress on every device and lets your lead see how you are doing.
         </PageHead>
-        <LinkButton variant="primary" href={href('login')}>Sign in or create an account</LinkButton>
-        <p className="small muted" style={{ marginTop: 10 }}>You can use the whole academy without signing in. A plan is the only thing that needs an account.</p>
-      </>
+        <div className="stack lc-signin">
+          <div><LinkButton variant="primary" href={href('login')}>Sign in or create an account</LinkButton></div>
+          <p className="t-meta lc-p0">You can use the whole academy without signing in. A plan is the only thing that needs an account.</p>
+        </div>
+      </div>
     );
   }
 
@@ -54,54 +56,64 @@ export function SetupPage() {
   };
 
   return (
-    <>
+    <div className="stack page-gap lc-setup">
       <PageHead kicker={first ? 'Welcome' : 'Your plan'} title={first ? (sf ? 'Two quick questions' : 'Four quick questions') : 'Change your answers'}>
         We use your answers to suggest where to start and how much to do. Nothing is hidden or locked: you can see every module and page whenever you like, and change these answers any time.
       </PageHead>
 
-      <h2 className="q">1. Are you on the Concretio Salesforce FDE program?</h2>
-      <div className="levelpick">
-        {SF_CHOICES.map((c) => <Choice key={c.id} on={sfAns === c.id} title={c.title} sub={c.sub} onClick={() => setSfAns(c.id)} />)}
-      </div>
+      <section className="dsec lc-sec">
+        <h2 className="t-section">1. Are you on the Concretio Salesforce FDE program?</h2>
+        <div className="levelpick">
+          {SF_CHOICES.map((c) => <Choice key={c.id} on={sfAns === c.id} title={c.title} sub={c.sub} onClick={() => setSfAns(c.id)} />)}
+        </div>
+      </section>
 
       {!sf && (
         <>
-          <h2 className="q">2. Where are you starting from?</h2>
-          <div className="levelpick">
-            {TRACKS.map((t) => <Choice key={t.id} on={track === t.id} title={t.title} sub={t.who} onClick={() => setTrack(t.id)} />)}
-          </div>
+          <section className="dsec lc-sec">
+            <h2 className="t-section">2. Where are you starting from?</h2>
+            <div className="levelpick">
+              {TRACKS.map((t) => <Choice key={t.id} on={track === t.id} title={t.title} sub={t.who} onClick={() => setTrack(t.id)} />)}
+            </div>
+          </section>
 
-          <h2 className="q">3. What do you want from the academy?</h2>
-          <div className="levelpick">
-            {GOALS.map((g) => <Choice key={g.id} on={goal === g.id} title={g.title} sub={g.sub} onClick={() => setGoal(g.id)} />)}
-          </div>
+          <section className="dsec lc-sec">
+            <h2 className="t-section">3. What do you want from the academy?</h2>
+            <div className="levelpick">
+              {GOALS.map((g) => <Choice key={g.id} on={goal === g.id} title={g.title} sub={g.sub} onClick={() => setGoal(g.id)} />)}
+            </div>
+          </section>
         </>
       )}
 
-      <h2 className="q">{sf ? '2' : '4'}. How much time can you give it each week?</h2>
-      <div className="levelpick">
-        {TIMES.map((t) => <Choice key={t.id} on={time === t.id} title={t.title} onClick={() => setTime(t.id)} />)}
-      </div>
+      <section className="dsec lc-sec">
+        <h2 className="t-section">{sf ? '2' : '4'}. How much time can you give it each week?</h2>
+        <div className="levelpick">
+          {TIMES.map((t) => <Choice key={t.id} on={time === t.id} title={t.title} onClick={() => setTime(t.id)} />)}
+        </div>
+      </section>
 
-      <Card className="planprev">
+      <div className="stack lc-setupfoot">
+      <div className="card planprev lc-planprev">
         {preview && ready ? (
           <>
-            <b>Your plan</b>
-            <p style={{ margin: '4px 0 0' }}>
+            <h2 className="t-card">Your plan</h2>
+            <p className="t-body lc-p0">
               {preview.modules.length} module{preview.modules.length === 1 ? '' : 's'}, {hours(preview.minutesLeft)} of lessons, assignments{sf ? ' and Salesforce courses' : ''}{preview.weeks ? `, about ${preview.weeks} week${preview.weeks === 1 ? '' : 's'} at your pace` : ''}.
               {preview.rest.length > 0 && <>The other {preview.rest.length} {sf ? 'are hidden, not locked.' : 'stay open whenever you want them.'}</>}
             </p>
           </>
         ) : (
-          <span className="muted">{missing.length ? `Answer question ${missing.join(' and ')} to see your plan and save.` : 'Answer every question to see your plan.'}</span>
+          <span className="t-meta">{missing.length ? `Answer question ${missing.join(' and ')} to see your plan and save.` : 'Answer every question to see your plan.'}</span>
         )}
-      </Card>
+      </div>
 
       {!first && <ScopeToggle />}
-      <div className="row" style={{ marginTop: 14 }}>
+      <div className="row">
         <Button variant="primary" disabled={!ready} onClick={save}>{first ? 'Save and show my plan' : 'Save my answers'}</Button>
         <Button onClick={skip}>{first ? 'Skip for now' : 'Cancel'}</Button>
       </div>
-    </>
+      </div>
+    </div>
   );
 }

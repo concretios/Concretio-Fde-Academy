@@ -4,7 +4,7 @@ import { href } from '../lib/router';
 import { hours, totalMinutes } from '../lib/stats';
 import { actions, useProgress } from '../lib/store';
 import { LEVELS, TRACKS, type TrackInfo } from '../lib/tracks';
-import { Badge, Card, LinkButton, PageHead, Rich, showConcept } from '../ui';
+import { Badge, EmptyState, LinkButton, PageHead, Rich, showConcept } from '../ui';
 
 /** Three buttons. One click saves the level and opens the first lesson, so a new learner starts in a single step. */
 export function LevelPicker() {
@@ -32,23 +32,25 @@ export function StartPage() {
   const startMod = chosen ? moduleById(chosen.startModule) : undefined;
   const firstLesson = startMod ? lessonById(startMod.lessons[0].id) : undefined;
   return (
-    <>
+    <div className="stack page-gap">
       <PageHead kicker="Start here" title="Welcome. Let us find your starting point.">
         Pick the description that fits you best. You can change it any time, and nothing is locked.
       </PageHead>
 
-      <div className="grid c3" style={{ marginBottom: 16 }}>
+      <ul className="tcards">
         {TRACKS.map((x) => (
-          <button key={x.id} className={`card click ${p.track === x.id ? 'chosen' : ''}`} onClick={() => actions.setTrack(x.id)} aria-pressed={p.track === x.id}>
-            <h3>{x.title}</h3>
-            <div className="small muted">{x.who}</div>
-            {p.track === x.id && <div style={{ marginTop: 8 }}><Badge tone="ok">Your starting point</Badge></div>}
-          </button>
+          <li key={x.id}>
+            <button type="button" className={`tcard lc-pick ${p.track === x.id ? 'chosen' : ''}`} onClick={() => actions.setTrack(x.id)} aria-pressed={p.track === x.id}>
+              <h3 className="tcard-title">{x.title}</h3>
+              <p className="tcard-desc lc-noclamp">{x.who}</p>
+              {p.track === x.id && <div className="tcard-foot"><Badge tone="ok">Your starting point</Badge></div>}
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
 
       {chosen && firstLesson && (
-        <div className="callout tip" style={{ marginBottom: 24 }}>
+        <div className="callout lc-callout">
           <div className="ct">Your first step</div>
           <p>{chosen.advice}</p>
           <div className="row">
@@ -58,40 +60,48 @@ export function StartPage() {
         </div>
       )}
 
-      <h2>How it works</h2>
-      <div className="grid c4" style={{ marginBottom: 24 }}>
+      <section className="dsec lc-sec">
+      <h2 className="t-section">How it works</h2>
+      <ul className="tcards lc-four">
         {[
           ['1. Read a lesson', 'Each one takes 20 to 55 minutes. Click any highlighted term to see a plain explanation.'],
           ['2. Try the exercises', 'Short practice inside the lesson. You cannot break anything.'],
           ['3. Pass the quiz', 'Real situations, not trivia. 70% completes the lesson, and you can retry.'],
           ['4. Do the assignment', 'Real work at the end of each module. This is where the learning sticks.'],
         ].map(([title, body]) => (
-          <Card key={title}><b>{title}</b><div className="small muted">{body}</div></Card>
+          <li key={title} className="tcard"><h3 className="tcard-title">{title}</h3><p className="tcard-desc lc-noclamp">{body}</p></li>
         ))}
-      </div>
+      </ul>
+      </section>
 
-      <h2>How long does it take?</h2>
-      <p>
+      <section className="dsec lc-sec">
+      <h2 className="t-section">How long does it take?</h2>
+      <p className="t-body lc-prose">
         Lessons take {hours(t.lessons)} and assignments {hours(t.assignments)}, so plan on {hours(t.lessons + t.assignments)} in total.
         Go at your own pace. Two or three short sessions a week works well.
       </p>
+      </section>
 
-      <h2>What you need</h2>
-      <ul>
+      <section className="dsec lc-sec">
+      <h2 className="t-section">What you need</h2>
+      <ul className="t-body lc-prose lc-list">
         <li>A computer with a terminal and a code editor.</li>
         <li>A Claude account that can use Claude Code. Module 2 shows the options.</li>
         <li>A small project to practice on. We provide two in the <code>starters</code> folder of the academy repository, and each assignment links to the one it needs.</li>
       </ul>
+      </section>
 
-      <h2>What the levels mean</h2>
-      <div className="grid c4" style={{ marginBottom: 24 }}>
+      <section className="dsec lc-sec">
+      <h2 className="t-section">What the levels mean</h2>
+      <ul className="tcards lc-four">
         {LEVELS.map(([name, desc]) => (
-          <Card key={name}><Badge tone="accent">{name}</Badge><div className="small muted" style={{ marginTop: 6 }}>{desc}</div></Card>
+          <li key={name} className="tcard"><div className="tcard-top"><Badge tone="accent">{name}</Badge></div><p className="tcard-desc lc-noclamp">{desc}</p></li>
         ))}
-      </div>
+      </ul>
+      </section>
 
-      <p className="muted">Stuck on a word? Open the <a href={href('glossary')}>Glossary</a>, it lists every term in plain language.</p>
-    </>
+      <p className="t-meta lc-p0">Stuck on a word? Open the <a className="lc-inline" href={href('glossary')}>Glossary</a>, it lists every term in plain language.</p>
+    </div>
   );
 }
 
@@ -108,34 +118,40 @@ export function GlossaryPage() {
     });
   }, [q, kind]);
   return (
-    <>
+    <div className="stack page-gap">
       <PageHead kicker="Glossary" title="Every term, in plain language">
         {conceptList.length} terms used in the lessons. Click one for a full explanation with an example.
       </PageHead>
-      <div className="row" style={{ marginBottom: 14 }}>
-        <input
-          className="search"
-          type="search"
-          placeholder="Search terms, for example context or hook"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          aria-label="Search glossary"
-        />
-      </div>
-      <div className="row" style={{ marginBottom: 14 }}>
-        {Object.entries(KINDS).map(([k, v]) => (
-          <button key={k} className={`step ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{v}</button>
-        ))}
-      </div>
-      {list.length === 0 && <p className="muted">No terms match. Try a shorter word.</p>}
-      <div className="grid c2">
-        {list.map((c) => (
-          <Card key={c.id} onClick={() => showConcept(c.id)}>
-            <div className="row spread"><b>{c.name}</b><span className="badge">{c.kind ?? 'concept'}</span></div>
-            <div className="small muted" style={{ marginTop: 4 }}><Rich md={c.what} /></div>
-          </Card>
-        ))}
-      </div>
-    </>
+      <section className="lc-catalog" aria-label="Terms">
+        <div className="lc-toolbar">
+          <input
+            className="search catq"
+            type="search"
+            placeholder="Search terms, for example context or hook"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            aria-label="Search glossary"
+          />
+          <div className="lc-chips" role="group" aria-label="Kind">
+            {Object.entries(KINDS).map(([k, v]) => (
+              <button key={k} type="button" className="lc-chip" aria-pressed={kind === k} onClick={() => setKind(k)}>{v}</button>
+            ))}
+          </div>
+        </div>
+        {list.length === 0 && <EmptyState title="No terms match. Try a shorter word." />}
+        {list.length > 0 && (
+          <ul className="tcards">
+            {list.map((c) => (
+              <li key={c.id}>
+                <button type="button" className="tcard lc-term" onClick={() => showConcept(c.id)}>
+                  <div className="tcard-top"><h3 className="tcard-title" title={c.name}>{c.name}</h3><span className="badge">{c.kind ?? 'concept'}</span></div>
+                  <div className="tcard-desc lc-rich"><Rich md={c.what} /></div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }

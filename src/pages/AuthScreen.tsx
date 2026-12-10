@@ -69,7 +69,7 @@ export function AuthScreen() {
                   <Button variant="primary" type="submit" disabled={busy || !email}>{busy ? 'Please wait...' : 'Email me a link'}</Button>
                 </form>
               )}
-              <button type="button" className="linkbtn" style={{ marginTop: 14 }} onClick={() => { setMode('login'); setError(''); setSent(''); }}>Back to sign in</button>
+              <button type="button" className="linkbtn lc-authlink" onClick={() => { setMode('login'); setError(''); setSent(''); }}>Back to sign in</button>
             </>
           ) : (<>
           <div className="seg" role="tablist" aria-label="Account">
@@ -80,8 +80,8 @@ export function AuthScreen() {
           <p className="muted small">{mode === 'signup' ? 'Use your Concretio work email. Your progress is saved to your account and follows you to any device.' : 'Sign in to pick up where you left off.'}</p>
           {googleOn && (
             <>
-              <a className="btn" href="/api/auth/google" style={{ display: 'block', textAlign: 'center', marginBottom: 4 }}>Continue with Google</a>
-              <p className="small muted" style={{ textAlign: 'center', margin: '10px 0' }}>or use your email and password</p>
+              <a className="btn lc-google" href="/api/auth/google">Continue with Google</a>
+              <p className="small muted lc-or">or use your email and password</p>
             </>
           )}
           <form onSubmit={submit} className="stack" aria-label={mode === 'login' ? 'Sign in' : 'Create account'}>
@@ -90,9 +90,9 @@ export function AuthScreen() {
             )}
             <label>Work email<input type="text" inputMode="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required /></label>
             <label>Password
-              <input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'} required style={{ width: '100%', background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 9, padding: '8px 10px', font: 'inherit' }} />
+              <input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'} required />
             </label>
-            {mode === 'login' && <button type="button" className="linkbtn small" style={{ alignSelf: 'flex-start', justifySelf: 'start', marginTop: -4 }} onClick={() => { setMode('forgot'); setError(''); setSent(''); }}>Forgot password?</button>}
+            {mode === 'login' && <button type="button" className="linkbtn small lc-forgot" onClick={() => { setMode('forgot'); setError(''); setSent(''); }}>Forgot password?</button>}
             {error && <div className="feedback bad" role="alert">{error}</div>}
             <Button variant="primary" type="submit" disabled={busy || !email || !password}>{busy ? 'Please wait...' : mode === 'login' ? 'Sign in' : 'Create account and continue'}</Button>
           </form>
@@ -123,7 +123,7 @@ export function ResetPage({ token }: { token?: string }) {
     <div className="authwrap single">
       <main className="authmain" id="main">
         <div className="authcard">
-          <img src={LOGO_FULL} alt="Concretio" height={28} style={{ marginBottom: 14 }} />
+          <img className="lc-authlogo" src={LOGO_FULL} alt="Concretio" height={28} />
           <h2>Set a new password</h2>
           <p className="muted small">At least 8 characters. Your other sessions are signed out, and a locked account is unlocked.</p>
           <form onSubmit={submit} className="stack" aria-label="Set a new password">
@@ -133,7 +133,7 @@ export function ResetPage({ token }: { token?: string }) {
             {error && <div className="feedback bad" role="alert">{error}</div>}
             <Button variant="primary" type="submit" disabled={busy || password.length < 8 || password !== again}>{busy ? 'Saving...' : 'Save and sign in'}</Button>
           </form>
-          <a className="small" href="#/" style={{ display: 'inline-block', marginTop: 14 }}>Back to sign in</a>
+          <a className="small lc-authlink" href="#/">Back to sign in</a>
         </div>
       </main>
     </div>

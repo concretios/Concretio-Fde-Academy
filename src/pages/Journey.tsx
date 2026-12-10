@@ -88,20 +88,21 @@ export function JourneyPage() {
   };
 
   return (
-    <>
+    <div className="stack page-gap lc-jpage">
       <PageHead kicker="Journey" title="Your path from here to done">
         Everything you need to complete, in order. A tick means done, the arrow is where to go next.
       </PageHead>
 
-      <ScopeToggle />
-
-      <div className="card row spread" style={{ marginBottom: 16 }}>
-        <div style={{ flex: 1, minWidth: 220 }}>
-          <b>{o.pct}% of {level ? 'your path' : 'the academy'} complete</b>
-          <Progress value={o.pct} />
-          <div className="small muted" style={{ marginTop: 6 }}>{o.lessons} of {allLessonsCount} lessons, {o.exercises} of {allExercises.length} exercises, {o.assigns} of {allAssignmentsCount} assignments{finalPassed ? ', final passed' : ''}</div>
+      <div className="stack lc-jtop">
+        <ScopeToggle />
+        <div className="card lc-jsum">
+          <div className="lc-jsum-body">
+            <h2 className="t-card">{o.pct}% of {level ? 'your path' : 'the academy'} complete</h2>
+            <Progress value={o.pct} />
+            <span className="t-meta">{o.lessons} of {allLessonsCount} lessons, {o.exercises} of {allExercises.length} exercises, {o.assigns} of {allAssignmentsCount} assignments{finalPassed ? ', final passed' : ''}</span>
+          </div>
+          <a className="btn primary" href={nx.href}>{nx.verb}: {nx.target}</a>
         </div>
-        <a className="btn primary" href={nx.href}>{nx.verb}: {nx.target}</a>
       </div>
 
       <div className="jtree">
@@ -122,7 +123,7 @@ export function JourneyPage() {
               }
               if (st.t === 'm') { const m = modules.find((x) => x.number === st.n); return m ? moduleBlock(m) : null; }
               return (
-                <div key={i} className="jkids" style={{ marginLeft: 0 }}>
+                <div key={i} className="jkids lc-jflat">
                   {st.ids.map((id) => { const it = items!.get(id); if (!it) return null; return (
                     <Node key={id} state={stateOf(!!p.sf[id]?.done, nx.href.startsWith('#/salesforce') && nextSf?.id === id)} to={href('salesforce')} title={it.title}
                       meta={`Salesforce path, ${it.kind.toLowerCase()}, ${it.provider}${it.minutes ? `, about ${Math.round((it.minutes / 60) * 10) / 10} h` : ''}${it.partner ? ', needs a Partner Learning Camp account, ask Harting' : ''}`} />
@@ -144,6 +145,6 @@ export function JourneyPage() {
         <Node state={stateOf(finalPassed, here('#/final'))} to={href('final')} title="Final assessment"
           meta={p.final ? `Theory ${Math.round((p.final.score / p.final.total) * 100)}%, then the practical tasks` : 'Theory exam, then practical tasks'} />
       </div>
-    </>
+    </div>
   );
 }
