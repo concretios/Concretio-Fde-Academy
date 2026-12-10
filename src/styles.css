@@ -1562,6 +1562,15 @@ a.tcard:hover, button.tcard:hover { border-color: var(--border-strong); backgrou
 :is(.admtable, .matrix) td:first-child { white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
 :is(.admtable, .matrix) td:first-child > :is(div, .small) { overflow: hidden; text-overflow: ellipsis; }
 :is(.admtable, .matrix) td:first-child b { font-weight: 600; }
+.admtable td.admwho { display: table-cell; } /* a flex cell breaks the row: the name, email and tags stack as blocks instead */
+.admtable td.admwho > :is(b, .small, .admtags) { display: block; overflow: hidden; text-overflow: ellipsis; }
+.admtable td.admwho > .admtags { display: flex; gap: 4px; margin-top: 4px; }
+/* A wide matrix (a column per course) lets its column titles wrap, so the course names do not push it sideways. */
+.matrix th { vertical-align: bottom; }
+.matrix th:not(:first-child) { white-space: normal; min-width: 88px; }
+.matrix:has(th:nth-child(8)) :is(th, td) { padding-inline: var(--space-3); }
+.matrix:has(th:nth-child(8)) td:first-child > * { max-width: 220px; }
+.matrix td:first-child :is(.ins-who, .pwho) > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* eight or more columns: 12 px sides so they fit the page at 1440 */
 .matrix th:first-child, .matrix td:first-child { position: sticky; left: 0; z-index: 1; }
 .matrix th:first-child { z-index: 2; }
 /* Alignment: numbers right with tabular numerals, status and actions right at the end, header matching its column. */
@@ -1584,11 +1593,15 @@ a.tcard:hover, button.tcard:hover { border-color: var(--border-strong); backgrou
 .admtable:not(.mbrtable):not(.duetable) :is(th, td):last-child,
 .admtable.mbrtable:not(.teamtable):not(.roletable) :is(th, td):is(:nth-child(4), :nth-child(5)),
 .admtable.teamtable :is(th, td):nth-child(4),
-.admtable.duetable:has(td.dueday) :is(th, td):nth-child(3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.admtable.duetable:has(td.dueday) :is(th, td):nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
 .admtable.roletable :is(th, td):not(:first-child) { text-align: center; }
 .admtable.duetable :is(th, td):is(:nth-child(4), :nth-child(5)) { text-align: right; white-space: nowrap; width: 1%; }
 .admtable.mbrtable .mbrrole { min-width: 140px; }
-.admtable.mbrtable td[data-label='Status'] { min-width: 180px; }
+/* Members: the row actions sit on the status line (one line, so the row keeps 52 px and the status centres like its neighbours). */
+@media (min-width: 640px) {
+  .admtable.mbrtable td[data-label='Status'] { white-space: nowrap; }
+  .admtable.mbrtable td[data-label='Status'] .mbracts { display: inline-flex; flex-wrap: nowrap; margin: 0 0 0 var(--space-3); vertical-align: middle; }
+}
 
 /* Phone: every row becomes a labelled card. Applies to every .admtable (except the small roles grid) and to any
    .matrix whose cells carry data-label; an unlabelled .matrix keeps scrolling inside its wrapper, first column pinned. */
@@ -1611,6 +1624,6 @@ a.tcard:hover, button.tcard:hover { border-color: var(--border-strong); backgrou
   .admtable :is(.admpct, .mcell) .progress { width: 96px; }
   /* Unlabelled matrix: scrolls inside its wrapper; a narrower pinned first column leaves room for the data. */
   .matrix th:first-child { min-width: 150px; }
-  .matrix td:first-child { max-width: 180px; }
+  .matrix td:first-child { max-width: 180px; white-space: normal; } /* course titles wrap; person names keep their own ellipsis (.pwho) */
   :is(.admtable, .matrix) :is(th, td) { padding: var(--space-2) var(--space-3); }
 }
