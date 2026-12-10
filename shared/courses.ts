@@ -16,8 +16,75 @@ export interface CourseLesson {
   id: string; title: string; body: string /* Markdown style text: paragraphs, lists, code, links. For a quiz, its intro; for an assignment, the task */
   video?: string /* optional YouTube link, kept as https://youtu.be/<id>[?t=<seconds>] */
   kind?: LessonKind;
+  /** Optional chapter heading. Steps next to each other with the same section are listed under one heading. */
+  section?: string
   questions?: CourseQuestion[] /* quiz only */
   passMark?: number /* quiz only: percent needed to pass */
+  /**
+   * The shared module this step belongs to. Steps next to each other with the same moduleId are one module: it is
+   * stored once and every course that uses it shows the same steps (see ModuleRecord). Missing: the step is this course's own.
+   */
+  moduleId?: string
+  /**
+   * Set while a course is read or edited, never stored: this course uses only some of the lessons of the module. Saving
+   * such a block changes only the lessons it shows and never removes the module's other lessons.
+   */
+  partial?: true
+  /** Only in a stored course: this entry stands for a module (moduleId) and holds no content itself. */
+  link?: true
+  /** Only in a stored link: the ids of the module's lessons this course uses, in its order. Missing: all of them. */
+  only?: string[]
+}
+
+/**
+ * A reusable block of steps (a "module" or "section"): written once, used by any number of courses. A course stores
+ * only a link to it, so nothing is copied. Step ids stay the same in every course, which is what lets a learner's
+ * finished work count again where the module comes back.
+ */
+export interface ModuleRecord { id: string; title: string; lessons: CourseLesson[]; createdBy: string | null; createdAt: number; updatedAt: number }
+
+/** Replaces each stored link with the steps of its module (titled by the module). Links to a missing module are dropped. */
+export function expandCourse<T extends { body: CourseBody | null }>(c: T, mods: Map<string, ModuleRecord>): T {
+  if (!c.body || !c.body.lessons.some((l) => l.link)) return c;
+  const lessons: CourseLesson[] = [];
+  for (const l of c.body.lessons) {
+    if (!l.link) { lessons.push(l); continue; }
+    const m = l.moduleId ? mods.get(l.moduleId) : undefined;
+    if (!m) continue;
+    if (!l.only) { for (const x of m.lessons) lessons.push({ ...x, section: m.title, moduleId: m.id }); continue; }
+    // A link to some of the lessons: the ones that still exist, in the order this course keeps them.
+    for (const id of l.only) { const x = m.lessons.find((y) => y.id === id); if (x) lessons.push({ ...x, section: m.title, moduleId: m.id, partial: true }); }
+  }
+  return { ...c, body: { ...c.body, lessons } };
+}
+
+/** The reverse: each run of steps of one module becomes a single stored link. */
+export function compressCourse<T extends { body: CourseBody | null }>(c: T): T {
+  if (!c.body || !c.body.lessons.some((l) => l.moduleId)) return c;
+  // First the runs of steps of one module, then one link per run. A run is partial when any of its steps is.
+  const runs: (CourseLesson | { moduleId: string; ids: string[]; partial: boolean })[] = [];
+  for (const l of c.body.lessons) {
+    const last = runs[runs.length - 1];
+    if (!l.moduleId) runs.push(l);
+    else if (last && 'ids' in last && last.moduleId === l.moduleId) { last.ids.push(l.id); last.partial = last.partial || !!l.partial; }
+    else runs.push({ moduleId: l.moduleId, ids: [l.id], partial: !!l.partial });
+  }
+  const lessons = runs.map((r): CourseLesson => ('ids' in r
+    ? { id: `link-${r.moduleId}`, title: '', body: '', moduleId: r.moduleId, link: true, ...(r.partial ? { only: r.ids } : {}) }
+    : r));
+  return { ...c, body: { ...c.body, lessons } };
+}
+
+/** The steps of each module in a course, in order: moduleId, the module's title and its steps. */
+export function modulesIn(lessons: CourseLesson[]): { id: string; title: string; lessons: CourseLesson[] }[] {
+  const out: { id: string; title: string; lessons: CourseLesson[] }[] = [];
+  for (const l of lessons) {
+    if (!l.moduleId) continue;
+    const last = out[out.length - 1];
+    if (last && last.id === l.moduleId) last.lessons.push(l);
+    else out.push({ id: l.moduleId, title: l.section ?? '', lessons: [l] });
+  }
+  return out;
 }
 /**
  * A question with options. One right option: answer is its index. Several right options ("select all that apply"):
@@ -49,7 +116,12 @@ export function answersProblem(questions: CourseQuestion[], answers: unknown): s
   }
   return null;
 }
-export interface CourseBody { lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number /* percent needed to pass */ }
+/**
+ * The final assessment of a course: a piece of work the learner hands in once every step is done and the final quiz is
+ * passed. The course's reviewer approves it, and only then is the course complete. Optional.
+ */
+export interface FinalAssessment { title: string; brief: string /* what to do, Markdown style */; criteria: string[] /* what the reviewer looks for */ }
+export interface CourseBody { lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number /* percent needed to pass */; final?: FinalAssessment | null }
 
 /**
  * Who can take a course. everyone: it is in every catalog. assigned: only the people an admin assigned it to (and
@@ -62,6 +134,10 @@ export interface Course {
   id: string; slug: string; title: string; summary: string; status: CourseStatus;
   builtin?: boolean; // FDE Program: content in code, cannot be edited here
   access?: CourseAccess;
+  /** The person who reviews hand-ins and approves the final assessment. Set by an admin; needs to be set before a course with a final assessment is published. */
+  reviewerId?: string | null;
+  /** The reviewer's name, added by the server when a course is opened. */
+  reviewerName?: string | null;
   /** The id of an image uploaded to this course, shown on its card. */
   cover?: string | null;
   body: CourseBody | null;
@@ -81,12 +157,36 @@ export const FDE_COURSE: Course = {
   body: null, createdBy: null, createdAt: 0, updatedAt: 0, publishedAt: 0,
 };
 
-export const LIMITS = { title: 120, summary: 400, lessons: 120, lessonTitle: 120, lessonBody: 20_000, questions: 50, question: 400, options: 6, option: 200 };
+/**
+ * The two FDE programs, built as ordinary courses (see server/programCourses.ts). Once the Claude AI FDE course exists
+ * the catalog shows these courses in place of the old built-in FDE Program card.
+ */
+export const PROGRAM_SLUGS = { claude: 'claude-ai-fde', salesforce: 'salesforce-fde' } as const;
+/** The Salesforce FDE program is one course per level, so a person is assigned and certified at the level they work at. */
+export const SALESFORCE_SLUGS = { associate: 'salesforce-fde-associate', fde: 'salesforce-fde-fde', senior: 'salesforce-fde-senior' } as const;
+
+export const LIMITS = { title: 120, summary: 400, section: 120, finalTitle: 120, finalBrief: 10_000, criteria: 20, criterion: 300, lessons: 160, lessonTitle: 120, lessonBody: 20_000, questions: 50, question: 400, options: 6, option: 200 };
 
 export const slugify = (s: string) =>
   s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-').slice(0, 60).replace(/^-|-$/g, '');
 
 type Result = { ok: true; value: { title: string; summary: string; body: CourseBody } } | { ok: false; error: string };
+
+/** Reads the final assessment an admin sends. Null when there is none (empty title and brief). */
+function readFinal(raw: unknown): { ok: true; value: FinalAssessment | null } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) return { ok: true, value: null };
+  if (typeof raw !== 'object') return { ok: false, error: 'The final assessment must be an object' };
+  const o = raw as Record<string, unknown>;
+  const title = typeof o.title === 'string' ? o.title.trim() : '';
+  const brief = typeof o.brief === 'string' ? o.brief.trim() : '';
+  const criteria = (Array.isArray(o.criteria) ? o.criteria : []).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean);
+  if (!title && !brief && criteria.length === 0) return { ok: true, value: null };
+  if (!title || title.length > LIMITS.finalTitle) return { ok: false, error: `The final assessment needs a title of at most ${LIMITS.finalTitle} characters` };
+  if (!brief) return { ok: false, error: 'The final assessment needs a brief: say what the learner must hand in' };
+  if (brief.length > LIMITS.finalBrief) return { ok: false, error: `The final assessment brief is too long (at most ${LIMITS.finalBrief} characters)` };
+  if (criteria.length > LIMITS.criteria || criteria.some((c) => c.length > LIMITS.criterion)) return { ok: false, error: `The final assessment can list at most ${LIMITS.criteria} criteria of ${LIMITS.criterion} characters` };
+  return { ok: true, value: { title, brief, criteria } };
+}
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
 /**
@@ -152,25 +252,42 @@ export function validateCourseInput(input: unknown, makeId: () => string): Resul
       video = youTubeLink(v);
     }
     const kind = o.kind === 'quiz' || o.kind === 'assignment' ? o.kind : 'lesson';
+    const section = str(o.section);
+    if (section.length > LIMITS.section) return { ok: false, error: `Lesson ${i + 1}: the section name must be at most ${LIMITS.section} characters` };
+    const rawModule = str(o.moduleId);
+    if (rawModule && !/^[\w-]{1,40}$/.test(rawModule)) return { ok: false, error: `Lesson ${i + 1}: the shared module id is not valid` };
+    const extra = { ...(section ? { section } : {}), ...(video ? { video } : {}), ...(rawModule ? { moduleId: rawModule, ...(o.partial === true ? { partial: true as const } : {}) } : {}) };
     if (kind === 'quiz') {
       const qs = readQuestions(Array.isArray(o.questions) ? o.questions : [], `Quiz "${t}"`, false);
       if (!qs.ok) return qs;
       const pm = readPassMark(o.passMark);
       if (pm === null) return { ok: false, error: `Quiz "${t}": the pass mark must be a percentage from 0 to 100` };
-      lessons.push({ id: idOf(o.id), title: t, body, kind, questions: qs.list, passMark: pm, ...(video ? { video } : {}) });
-    } else lessons.push({ id: idOf(o.id), title: t, body, ...(kind === 'assignment' ? { kind } : {}), ...(video ? { video } : {}) });
+      lessons.push({ id: idOf(o.id), title: t, body, kind, questions: qs.list, passMark: pm, ...extra });
+    } else lessons.push({ id: idOf(o.id), title: t, body, ...(kind === 'assignment' ? { kind } : {}), ...extra });
+  }
+  // A shared module is one piece: its steps stay together, under one section name, and appear once in a course.
+  const modSeen = new Map<string, string | undefined>();
+  let prevMod: string | undefined;
+  for (const [i, l] of lessons.entries()) {
+    if (l.moduleId && l.moduleId !== prevMod && modSeen.has(l.moduleId)) return { ok: false, error: `Lesson ${i + 1}: a shared module cannot be split or used twice in one course. Keep its steps together.` };
+    if (l.moduleId && modSeen.has(l.moduleId) && modSeen.get(l.moduleId) !== (l.section ?? '')) return { ok: false, error: `Lesson ${i + 1}: the steps of one shared module must have the same section name` };
+    if (l.moduleId && !modSeen.has(l.moduleId)) modSeen.set(l.moduleId, l.section ?? '');
+    prevMod = l.moduleId;
   }
   const final = readQuestions(rawQuiz, 'The quiz');
   if (!final.ok) return final;
   const quiz = final.list;
   const pm = b.passMark === undefined ? 70 : b.passMark;
   if (typeof pm !== 'number' || !Number.isFinite(pm) || pm < 0 || pm > 100) return { ok: false, error: 'Pass mark must be a percentage from 0 to 100' };
-  return { ok: true, value: { title, summary, body: { lessons, quiz, passMark: Math.round(pm) } } };
+  const fin = readFinal(b.final);
+  if (!fin.ok) return fin;
+  return { ok: true, value: { title, summary, body: { lessons, quiz, passMark: Math.round(pm), ...(fin.value ? { final: fin.value } : {}) } } };
 }
 
 /** Rules a course must meet before it can be published (a draft may be incomplete). */
 export function publishProblem(c: Course): string | null {
   if (!c.body || c.body.lessons.length === 0) return 'Add at least one lesson before publishing';
+  if (c.body.final && !c.reviewerId) return 'This course has a final assessment, so pick a reviewer for it before publishing';
   for (const l of c.body.lessons) {
     if (kindOf(l) !== 'quiz') continue;
     if (!l.questions?.length) return `The quiz "${l.title}" has no questions yet`;

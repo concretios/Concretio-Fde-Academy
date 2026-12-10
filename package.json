@@ -18,6 +18,7 @@
     "check:links": "node scripts/check-links.mjs",
     "test:api": "tsx scripts/api-smoke.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
+    "seed:fde-courses": "tsx scripts/seed-fde-courses.ts",
     "test:sf-path": "tsx scripts/check-sf-path.ts",
     "dev:staging": "concurrently -n web,api -c cyan,magenta \"vite\" \"tsx watch --env-file=.env.staging server/index.ts\"",
     "admin:recover": "tsx scripts/admin-recover.ts",

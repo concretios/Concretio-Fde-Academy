@@ -12,6 +12,8 @@ export interface CohortRow {
 export interface CourseCard {
   id: string; slug: string; title: string; summary: string; status: 'draft' | 'published' | 'archived'; builtin: boolean;
   lessons: number | null; questions: number | null; updatedAt: number; publishedAt: number | null;
+  /** The course has a final assessment that its reviewer approves. */
+  final?: boolean;
   /** Link to the course's cover picture, or null for the plain card. */
   cover?: string | null;
   /** Who made the course (admins' and learners' lists). */
@@ -45,11 +47,11 @@ export const STALL_DAYS = 7;
 export const shortTitle = (t: string) => t.split(':')[0]!.trim();
 
 /** Percent done of an admin-made course: each lesson counts once, the quiz (if any) counts as one more step. */
-export function coursePct(c: Pick<CourseCard, 'lessons' | 'questions'>, p: CourseProgress | undefined, lessonIds?: string[]) {
+export function coursePct(c: Pick<CourseCard, 'lessons' | 'questions' | 'final'>, p: CourseProgress | undefined, lessonIds?: string[]) {
   const lessons = c.lessons ?? 0;
-  const steps = lessons + (c.questions ? 1 : 0);
+  const steps = lessons + (c.questions ? 1 : 0) + (c.final ? 1 : 0);
   if (!steps || !p) return 0;
-  const done = (lessonIds ? lessonIds.filter((id) => p.lessons[id]).length : Math.min(Object.keys(p.lessons).length, lessons)) + (c.questions && p.quiz?.passed ? 1 : 0);
+  const done = (lessonIds ? lessonIds.filter((id) => p.lessons[id]).length : Math.min(Object.keys(p.lessons).length, lessons)) + (c.questions && p.quiz?.passed ? 1 : 0) + (c.final && p.finalApproved ? 1 : 0);
   return Math.round((done / steps) * 100);
 }
 

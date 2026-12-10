@@ -10,6 +10,7 @@ import { Badge, Button } from '../ui';
 import { Icon } from '../ui/icons';
 import { refreshMenuCourses } from './Courses';
 import { PeoplePicker, type PickPerson } from '../components/PeoplePicker';
+import { Fold } from '../components/Fold';
 import type { Group } from './Groups';
 
 interface Member { userId: string; name: string; email: string; role: string; disabled: boolean; manager: string | null; by: string | null; at: number; due: string | null; started: boolean; done: boolean }
@@ -81,10 +82,7 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
 
 
   return (
-    <section className="card stack bld-sec" aria-labelledby="bld-who">
-      <div className="row">
-        <h2 id="bld-who" className="grow">Who can take it <span className="count">{members.length}</span></h2>
-      </div>
+    <Fold id="bld-who" title="Who can take it" count={members.length} summary={access === 'everyone' ? 'Open to everyone' : 'Only people assigned'}>
       <div className="bld-filter" role="radiogroup" aria-label="Who can see this course">
         <button role="radio" aria-checked={access === 'everyone'} className={access === 'everyone' ? 'on' : ''} disabled={busy} onClick={() => void setAccess('everyone')}>Everyone</button>
         <button role="radio" aria-checked={access === 'assigned'} className={access === 'assigned' ? 'on' : ''} disabled={busy} onClick={() => void setAccess('assigned')}>Only people assigned</button>
@@ -160,6 +158,6 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
             </table>
           </div>
         )}
-    </section>
+    </Fold>
   );
 }

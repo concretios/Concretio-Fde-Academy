@@ -28,6 +28,7 @@ writeFileSync(DATA_FILE, JSON.stringify({
 const people: Record<string, { sub: string; email: string; emailVerified: boolean; name: string }> = {
   lea: { sub: 'g-lea', email: 'lea@concret.io', emailVerified: true, name: 'Lea Learner' },
   boss: { sub: 'g-boss', email: 'boss@concret.io', emailVerified: true, name: 'Boss' },
+  riya: { sub: 'g-riya', email: 'riya@concret.io', emailVerified: true, name: 'Riya Reviewer' },
   old: { sub: 'g-old', email: 'old@concret.io', emailVerified: true, name: 'Old Timer' },
   oldImpostor: { sub: 'g-impostor', email: 'old@concret.io', emailVerified: true, name: 'Someone Else' },
   outsider: { sub: 'g-out', email: 'x@gmail.com', emailVerified: true, name: 'Outsider' },
@@ -400,6 +401,67 @@ try {
   check('accepting is saved', (await boss.call('PUT', revUrl, { status: 'reviewed', feedback: 'Good.' })).j?.submission?.status === 'reviewed');
   check('an accepted hand-in cannot be changed', (await pw.call('POST', subUrl(), { text: 'changed' })).s === 409);
 
+  // ---- A course reviewer and a final assessment: approval is what completes the course ----
+  const riya = new Client(); await riya.google('riya');
+  const revId: string = (await riya.call('GET', '/api/auth/me')).j?.user?.id;
+  const fin = {
+    title: 'Reviewed course', summary: 'Needs a reviewer.',
+    body: { lessons: [{ id: 'one', title: 'The only lesson', body: 'Read it.' }, { id: 'hw', title: 'Homework', body: 'Hand in.', kind: 'assignment' }], quiz: [], passMark: 70,
+      final: { title: 'Capstone', brief: 'Build the thing and hand in a link.', criteria: ['It runs', 'It is explained'] } },
+  };
+  const rc = (await boss.call('POST', '/api/admin/courses', fin)).j?.course;
+  check('review: a course keeps its final assessment', rc?.body?.final?.title === 'Capstone' && rc?.body?.final?.criteria?.length === 2, JSON.stringify(rc?.body?.final));
+  const noRev = await boss.call('PATCH', `/api/admin/courses/${rc?.id}/status`, { status: 'published' });
+  check('review: a final assessment needs a reviewer before publishing', noRev.s === 400 && /pick a reviewer/.test(noRev.j?.error ?? ''), JSON.stringify(noRev.j));
+  check('review: only an admin picks the reviewer', (await riya.call('PATCH', `/api/admin/courses/${rc?.id}/reviewer`, { reviewerId: revId })).s === 403);
+  check('review: the reviewer must be a real member', (await boss.call('PATCH', `/api/admin/courses/${rc?.id}/reviewer`, { reviewerId: 'nobody' })).s === 400);
+  check('review: an admin picks the reviewer', (await boss.call('PATCH', `/api/admin/courses/${rc?.id}/reviewer`, { reviewerId: revId })).j?.reviewerName === 'Riya Reviewer');
+  check('review: the course publishes with a reviewer', (await boss.call('PATCH', `/api/admin/courses/${rc?.id}/status`, { status: 'published' })).j?.course?.status === 'published');
+  check('review: the reviewer hears they were picked', ((await riya.call('GET', '/api/notifications')).j?.notifications ?? []).some((n: { text: string }) => /made you the reviewer of Reviewed course/.test(n.text)));
+  const seenRc = (await pw.call('GET', '/api/courses/reviewed-course')).j?.course;
+  check('review: a learner sees the reviewer name and the final assessment', seenRc?.reviewerName === 'Riya Reviewer' && seenRc?.body?.final?.title === 'Capstone');
+  const fUrl = '/api/courses/reviewed-course/final/submission';
+  const early2 = await pw.call('POST', fUrl, { text: 'too early' });
+  check('review: the final assessment waits until every step is done', early2.s === 400 && /Finish the course first: 2 steps to finish/.test(early2.j?.error ?? ''), JSON.stringify(early2.j));
+  const rd = (await pw.call('GET', '/api/progress')).j?.data;
+  await pw.call('PUT', '/api/progress', { data: { ...rd, courses: { ...rd.courses, [rc?.id]: { lessons: { one: Date.now() }, quiz: null, finalApproved: Date.now() } } } });
+  const hw = await pw.call('POST', '/api/courses/reviewed-course/lessons/hw/submission', { text: 'Homework done.' });
+  check('review: a browser cannot approve its own final assessment', !hw.j?.progress?.finalApproved && (await claim2(pw)).s === 400, JSON.stringify(hw.j?.progress));
+  async function claim2(c: Client) { return c.call('POST', '/api/courses/reviewed-course/certificate', {}); }
+  const sent = await pw.call('POST', fUrl, { text: 'Here is my capstone.', link: 'https://example.com/capstone' });
+  check('review: the learner hands in the final assessment', sent.s === 200 && sent.j?.submission?.status === 'submitted', JSON.stringify(sent.j));
+  check('review: no certificate while the final assessment waits', /final assessment to be approved/.test((await claim2(pw)).j?.error ?? ''));
+  await settle();
+  const queue = (await riya.call('GET', '/api/reviews')).j;
+  const qf = (queue?.items ?? []).find((x: { isFinal: boolean }) => x.isFinal);
+  check('review: the reviewer queue holds the final assessment with its task', queue?.reviewer === true && queue?.pending === 2 && qf?.lessonTitle === 'Capstone' && qf?.task?.startsWith('Build the thing') && qf?.criteria?.length === 2, JSON.stringify(queue));
+  check('review: the menu summary counts what waits', (await riya.call('GET', '/api/reviews/summary')).j?.pending === 2);
+  check('review: someone who reviews nothing has an empty queue', (await lea.call('GET', '/api/reviews')).j?.reviewer === false && (await lea.call('GET', '/api/reviews/summary')).j?.reviewer === false);
+  const rUrl = `/api/courses/${rc?.id}/submissions/${pwId}/final`;
+  check('review: a learner cannot review', (await lea.call('PUT', rUrl, { status: 'reviewed' })).s === 403);
+  check('review: asking for changes needs feedback', (await riya.call('PUT', rUrl, { status: 'redo', feedback: '' })).s === 400);
+  check('review: the reviewer sends it back', (await riya.call('PUT', rUrl, { status: 'redo', feedback: 'Explain how it runs.' })).j?.submission?.status === 'redo');
+  check('review: sent back, the course is still not complete', (await claim2(pw)).s === 400);
+  const resent = await pw.call('POST', fUrl, { text: 'Now with an explanation.' });
+  check('review: the learner hands in again', resent.j?.submission?.status === 'submitted' && resent.j?.submission?.attempts === 2);
+  const approved = await riya.call('PUT', rUrl, { status: 'reviewed', feedback: 'Well done.' });
+  check('review: the reviewer approves', approved.j?.submission?.status === 'reviewed' && approved.j?.submission?.reviewer === 'Riya Reviewer');
+  check('review: the learner is told the course is complete', ((await pw.call('GET', '/api/notifications')).j?.notifications ?? []).some((n: { text: string; link: string }) => /approved your final assessment/.test(n.text) && /certificate/.test(n.link)));
+  check('review: approval is saved in the learner progress', typeof (await pw.call('GET', '/api/progress')).j?.data?.courses?.[rc?.id]?.finalApproved === 'number');
+  const got = await claim2(pw);
+  check('review: only after approval does the course issue a certificate', got.s === 201 && got.j?.certificate?.course === 'Reviewed course', JSON.stringify(got.j));
+  check('review: an approved final cannot be handed in again', (await pw.call('POST', fUrl, { text: 'again' })).s === 409);
+  // Nobody reviews their own hand-in.
+  await riya.call('PUT', '/api/progress', { data: { ...emptyProgress('light'), courses: { [rc?.id]: { lessons: { one: Date.now() }, quiz: null } } } });
+  await riya.call('POST', '/api/courses/reviewed-course/lessons/hw/submission', { text: 'My own homework.' });
+  await riya.call('POST', fUrl, { text: 'My own capstone.' });
+  check('review: the reviewer cannot review their own hand-in', (await riya.call('PUT', `/api/courses/${rc?.id}/submissions/${revId}/final`, { status: 'reviewed' })).s === 403);
+  check('review: an admin can review it instead', (await boss.call('PUT', `/api/courses/${rc?.id}/submissions/${revId}/final`, { status: 'reviewed' })).j?.submission?.status === 'reviewed');
+  const hwRow = ((await riya.call('GET', '/api/reviews')).j?.items ?? []).find((x: { lessonId: string; name: string }) => x.lessonId === 'hw' && x.name !== 'Riya Reviewer');
+  check('review: the reviewer also decides on an assignment step', (await riya.call('PUT', `/api/courses/${rc?.id}/submissions/${hwRow?.userId}/hw`, { status: 'reviewed', feedback: 'Good.' })).j?.submission?.status === 'reviewed');
+  const rv = await boss.call('PATCH', `/api/admin/courses/${rc?.id}/reviewer`, { reviewerId: null });
+  check('review: an admin can remove the reviewer', rv.j?.reviewerName === null && rv.j?.course?.reviewerId === null);
+
   // ---- IN3-T557: certificates with a public verify page ----
   const claim = (c: Client, slug = 'expense-policy') => c.call('POST', `/api/courses/${slug}/certificate`, {});
   const early = await claim(pw);
@@ -416,7 +478,7 @@ try {
   check('IN3-T557: completing the course issues a certificate', first.s === 201 && /^CIO-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{10}$/.test(cid) && first.j?.certificate?.status === 'valid' && first.j?.certificate?.name === 'Pat Password', JSON.stringify(first.j));
   const again = await claim(pw);
   check('IN3-T557: claiming twice returns the same certificate', again.s === 200 && again.j?.created === false && again.j?.certificate?.id === cid);
-  check('IN3-T557: the learner lists their certificate', (await pw.call('GET', '/api/certificates/mine')).j?.certificates?.map((c: { id: string }) => c.id).join() === cid);
+  check('IN3-T557: the learner lists their certificate', ((await pw.call('GET', '/api/certificates/mine')).j?.certificates ?? []).some((c: { id: string }) => c.id === cid));
   const pub = await new Client().call('GET', `/api/verify/${cid}`);
   check('IN3-T557: anyone can verify without signing in', pub.s === 200 && pub.j?.certificate?.status === 'valid' && pub.j?.certificate?.course === 'Expense policy' && pub.j?.certificate?.name === 'Pat Password', JSON.stringify(pub.j));
   check('IN3-T557: the verify answer has no email, score or user id', !/@|score|best|userId|email|courseId/i.test(JSON.stringify(pub.j)), JSON.stringify(pub.j));
@@ -1030,6 +1092,77 @@ try {
       check('delete: the learner still lists the certificate', (await pw.call('GET', '/api/certificates/mine')).j?.certificates?.some((c: { id: string; slug: string | null }) => c.id === certId && c.slug === null), JSON.stringify((await pw.call('GET', '/api/certificates/mine')).j));
     }
   }
+
+  // ---- Shared modules: written once, used by any course ----
+  const pubA = { title: 'Mods A', summary: 'Owns the first copy.', body: { lessons: [
+    { id: 'a-own', title: 'Intro to A', body: 'Only in A.' },
+    { id: 'x1', title: 'Shared reading', body: 'Read me.', section: 'Basics' },
+    { id: 'x2', title: 'Shared homework', body: 'Hand in.', kind: 'assignment', section: 'Basics' },
+  ], quiz: [], passMark: 70 } };
+  const ca = (await boss.call('POST', '/api/admin/courses', pubA)).j?.course;
+  const list1 = (await boss.call('GET', '/api/admin/modules')).j?.modules ?? [];
+  const secM = list1.find((m: { title: string; moduleId: string | null }) => m.title === 'Basics' && !m.moduleId);
+  check('modules: a named section of a course can be reused', !!secM && secM.steps === 2 && secM.assignments === 1 && secM.courses[0]?.title === 'Mods A', JSON.stringify(list1));
+  check('modules: a loose step is not offered', !list1.some((m: { title: string }) => m.title === 'Intro to A'));
+  check('modules: only an admin lists them', (await lea.call('GET', '/api/admin/modules')).s === 403 && (await lea.call('POST', '/api/admin/modules/take', {})).s === 403);
+  const took = (await boss.call('POST', '/api/admin/modules/take', { courseId: ca?.id, firstId: secM?.firstId })).j?.module;
+  check('modules: taking a section makes it a shared module with the same step ids', !!took?.id && took.lessons.map((l: { id: string }) => l.id).join() === 'x1,x2' && took.lessons.every((l: { moduleId: string; section: string }) => l.moduleId === took.id && l.section === 'Basics'), JSON.stringify(took));
+  const aNow = (await boss.call('GET', `/api/admin/courses/${ca?.id}`)).j?.course ?? (await boss.call('GET', '/api/courses/mods-a')).j?.course;
+  check('modules: the course it came from is unchanged', aNow?.body?.lessons?.map((l: { id: string }) => l.id).join() === 'a-own,x1,x2' && aNow?.body?.lessons?.[1]?.section === 'Basics', JSON.stringify(aNow?.body?.lessons));
+  const list2 = (await boss.call('GET', '/api/admin/modules')).j?.modules ?? [];
+  check('modules: it is listed once as shared, with the course using it', list2.filter((m: { title: string }) => m.title === 'Basics').length === 1 && list2.find((m: { moduleId: string }) => m.moduleId === took?.id)?.courses?.length === 1);
+  const pubB = { title: 'Mods B', summary: 'Reuses a module.', body: { lessons: [{ id: 'b-own', title: 'Intro to B', body: 'Only in B.' }, ...took.lessons], quiz: [], passMark: 70 } };
+  const cb = (await boss.call('POST', '/api/admin/courses', pubB)).j?.course;
+  const bGot = (await boss.call('GET', '/api/courses/mods-b')).j?.course;
+  check('modules: another course shows the same steps, grouped under the module', bGot?.body?.lessons?.map((l: { id: string }) => l.id).join() === 'b-own,x1,x2' && bGot.body.lessons[2].section === 'Basics', JSON.stringify(bGot?.body?.lessons));
+  check('modules: it now lists both courses', (await boss.call('GET', '/api/admin/modules')).j?.modules?.find((m: { moduleId: string }) => m.moduleId === took?.id)?.courses?.length === 2);
+  const editedB = { ...pubB, body: { ...pubB.body, lessons: pubB.body.lessons.map((l: { id: string; title: string }) => (l.id === 'x1' ? { ...l, title: 'Shared reading, updated' } : l)) } };
+  check('modules: saving a course writes a changed shared step through', (await boss.call('PUT', `/api/admin/courses/${cb?.id}`, editedB)).s === 200);
+  check('modules: the other course shows the change', (await boss.call('GET', '/api/courses/mods-a')).j?.course?.body?.lessons?.find((l: { id: string }) => l.id === 'x1')?.title === 'Shared reading, updated');
+  const split = { ...pubB, body: { ...pubB.body, lessons: [took.lessons[0], pubB.body.lessons[0], took.lessons[1]] } };
+  check('modules: a shared module cannot be split', /cannot be split or used twice/.test((await boss.call('PUT', `/api/admin/courses/${cb?.id}`, split)).j?.error ?? ''));
+  const renamed = { ...pubB, body: { ...pubB.body, lessons: pubB.body.lessons.map((l: { id: string }) => (l.id === 'x1' ? { ...l, section: 'Other name' } : l)) } };
+  check('modules: the steps of one module must share a section name', (await boss.call('PUT', `/api/admin/courses/${cb?.id}`, renamed)).s === 400);
+  // Learner: finished work in one course counts in the other.
+  await boss.call('PATCH', `/api/admin/courses/${ca?.id}/status`, { status: 'published' });
+  await boss.call('PATCH', `/api/admin/courses/${cb?.id}/status`, { status: 'published' });
+  const pd2 = (await pw.call('GET', '/api/progress')).j?.data;
+  await pw.call('PUT', '/api/progress', { data: { ...pd2, courses: { ...pd2.courses, [ca?.id]: { lessons: { 'x1': Date.now() }, quiz: null }, [cb?.id]: { lessons: {}, quiz: null } } } });
+  const hwA = await pw.call('POST', '/api/courses/mods-a/lessons/x2/submission', { text: 'Done in A.' });
+  check('modules: setup, a hand-in in the first course', hwA.s === 200, JSON.stringify(hwA.j));
+  const pwUser = (await pw.call('GET', '/api/auth/me')).j?.user?.id;
+  check('modules: setup, the admin accepts it', (await boss.call('PUT', `/api/admin/courses/${ca?.id}/submissions/${pwUser}/x2`, { status: 'reviewed', feedback: 'Fine.' })).j?.submission?.status === 'reviewed');
+  const carried = (await pw.call('GET', '/api/progress')).j?.data?.courses?.[cb?.id];
+  check('modules: a step finished in one course counts in the other', !!carried?.lessons?.x1 && !!carried?.lessons?.x2 && !carried?.lessons?.['b-own'], JSON.stringify(carried));
+  const handB = (await pw.call('GET', '/api/courses/mods-b/lessons/x2/submission')).j?.submission;
+  check('modules: an accepted hand-in carries over too', handB?.status === 'reviewed' && handB?.text === 'Done in A.', JSON.stringify(handB));
+  check('modules: a course the learner has not started gets nothing', !(await (async () => { const c3 = (await boss.call('POST', '/api/admin/courses', { title: 'Mods C', summary: '', body: { lessons: took.lessons, quiz: [], passMark: 70 } })).j?.course; return (await pw.call('GET', '/api/progress')).j?.data?.courses?.[c3?.id]; })()));
+  // Taking an existing shared module, and leaving a course keeps it for the others.
+  check('modules: a shared module can be taken again by id', (await boss.call('POST', '/api/admin/modules/take', { moduleId: took?.id })).j?.module?.lessons?.length === 2);
+  const oneLess = { ...pubB, body: { ...pubB.body, lessons: [pubB.body.lessons[0]] } };
+  check('modules: dropping the module from a course keeps it for the others', (await boss.call('PUT', `/api/admin/courses/${cb?.id}`, oneLess)).s === 200 && (await boss.call('GET', '/api/courses/mods-a')).j?.course?.body?.lessons?.length === 3);
+
+  // ---- Reusing only some lessons of a module (a partial link) ----
+  const mid: string = took?.id;
+  check('partial: lessons the module does not have are refused', (await boss.call('POST', '/api/admin/modules/take', { moduleId: mid, only: ['x2', 'nope'] })).s === 400);
+  const part = (await boss.call('POST', '/api/admin/modules/take', { moduleId: mid, only: ['x2'] })).j?.module;
+  check('partial: taking one lesson gives just that lesson, marked partial', part?.lessons?.length === 1 && part.lessons[0].id === 'x2' && part.lessons[0].partial === true && part.lessons[0].moduleId === mid, JSON.stringify(part));
+  const modItem = (await boss.call('GET', '/api/admin/modules')).j?.modules?.find((m: { moduleId: string }) => m.moduleId === mid);
+  check('partial: the list shows every lesson of a module so some can be picked', modItem?.lessons?.map((l: { id: string }) => l.id).join() === 'x1,x2', JSON.stringify(modItem?.lessons));
+  const pubD = { title: 'Mods D', summary: 'Uses one lesson.', body: { lessons: [{ id: 'd-own', title: 'Intro to D', body: 'Only in D.' }, ...part.lessons], quiz: [], passMark: 70 } };
+  const cd = (await boss.call('POST', '/api/admin/courses', pubD)).j?.course;
+  const dGot = (await boss.call('GET', '/api/courses/mods-d')).j?.course;
+  check('partial: the course shows only the chosen lesson', dGot?.body?.lessons?.map((l: { id: string }) => l.id).join() === 'd-own,x2' && dGot.body.lessons[1].partial === true, JSON.stringify(dGot?.body?.lessons));
+  check('partial: the module is still whole for the other course', (await boss.call('GET', '/api/courses/mods-a')).j?.course?.body?.lessons?.map((l: { id: string }) => l.id).join() === 'a-own,x1,x2');
+  const dEdit = { ...pubD, body: { ...pubD.body, lessons: dGot.body.lessons.map((l: { id: string; title: string }) => (l.id === 'x2' ? { ...l, title: 'Homework, reworded' } : l)) } };
+  check('partial: saving writes the shown lesson through and keeps the other lessons of the module', (await boss.call('PUT', `/api/admin/courses/${cd?.id}`, dEdit)).s === 200);
+  const aAfter = (await boss.call('GET', '/api/courses/mods-a')).j?.course?.body?.lessons;
+  check('partial: the other course shows the reworded lesson and still has the rest', aAfter?.map((l: { id: string }) => l.id).join() === 'a-own,x1,x2' && aAfter?.find((l: { id: string }) => l.id === 'x2')?.title === 'Homework, reworded', JSON.stringify(aAfter));
+  const dAdd = { ...pubD, body: { ...pubD.body, lessons: [...dEdit.body.lessons, { id: 'x3', title: 'A new shared lesson', body: 'Added from D.', section: 'Basics', moduleId: mid, partial: true }] } };
+  check('partial: a lesson added to a partial block joins the module', (await boss.call('PUT', `/api/admin/courses/${cd?.id}`, dAdd)).s === 200);
+  check('partial: a whole-module course gets it, the partial one keeps only its own', (await boss.call('GET', '/api/courses/mods-a')).j?.course?.body?.lessons?.map((l: { id: string }) => l.id).join() === 'a-own,x1,x2,x3' && (await boss.call('GET', '/api/courses/mods-d')).j?.course?.body?.lessons?.map((l: { id: string }) => l.id).join() === 'd-own,x2,x3');
+  const dDrop = { ...pubD, body: { ...pubD.body, lessons: dAdd.body.lessons.filter((l: { id: string }) => l.id !== 'x2') } };
+  check('partial: taking a lesson out of a partial block removes it only from that course', (await boss.call('PUT', `/api/admin/courses/${cd?.id}`, dDrop)).s === 200 && (await boss.call('GET', '/api/courses/mods-d')).j?.course?.body?.lessons?.map((l: { id: string }) => l.id).join() === 'd-own,x3' && (await boss.call('GET', '/api/courses/mods-a')).j?.course?.body?.lessons?.map((l: { id: string }) => l.id).join() === 'a-own,x1,x2,x3');
 
   // ---- stale progress in a browser must not leak into another account ----
   const done = (): ProgressData => ({ ...emptyProgress('light'), profile: { ...emptyProgress('light').profile, done: true } });
