@@ -248,6 +248,7 @@ async function createPgStore(url: string): Promise<Store> {
     );
     ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS access TEXT NOT NULL DEFAULT 'everyone';
     ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS cover TEXT;
+    ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS reviewer_id TEXT REFERENCES academy_users(id) ON DELETE SET NULL;
     CREATE TABLE IF NOT EXISTS academy_enrollments (
       user_id TEXT NOT NULL REFERENCES academy_users(id) ON DELETE CASCADE,
       course_id TEXT NOT NULL,
@@ -304,7 +305,7 @@ async function createPgStore(url: string): Promise<Store> {
     revokedAt: r.revoked_at == null ? null : Number(r.revoked_at), revokedBy: r.revoked_by ?? null,
   });
   const course = (r: any): Course => ({
-    id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', cover: r.cover ?? null, body: r.body,
+    id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', cover: r.cover ?? null, reviewerId: r.reviewer_id ?? null, body: r.body,
     createdBy: r.created_by ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), publishedAt: r.published_at == null ? null : Number(r.published_at),
   });
   const moduleRow = (r: any): ModuleRecord => ({ id: r.id, title: r.title, lessons: r.lessons, createdBy: r.created_by ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) });
@@ -413,10 +414,10 @@ async function createPgStore(url: string): Promise<Store> {
     },
     async putCourse(c) {
       await pool.query(
-        `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at, access, cover) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+        `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at, access, cover, reviewer_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
          ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, title = EXCLUDED.title, summary = EXCLUDED.summary, status = EXCLUDED.status, body = EXCLUDED.body,
-           updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access, cover = EXCLUDED.cover`,
-        [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone', c.cover ?? null]);
+           updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access, cover = EXCLUDED.cover, reviewer_id = EXCLUDED.reviewer_id`,
+        [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone', c.cover ?? null, c.reviewerId ?? null]);
     },
     async listModules() { return (await pool.query('SELECT * FROM academy_modules ORDER BY created_at')).rows.map(moduleRow); },
     async getModule(id) { const r = await pool.query('SELECT * FROM academy_modules WHERE id = $1', [id]); return r.rows[0] ? moduleRow(r.rows[0]) : null; },
