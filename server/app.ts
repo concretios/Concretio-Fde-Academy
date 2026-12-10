@@ -1792,7 +1792,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const store = await getStore();
     const users = new Map((await store.listAll()).map((r) => [r.user.id, r.user]));
     const slugs = new Map((await store.listCourses()).map((c) => [c.id, c.slug] as [string, string]));
-    res.json({ certificates: (await store.listCertificates()).map((c) => ({ ...mineView(c, slugs.get(c.courseId) ?? null), email: users.get(c.userId)?.email ?? null, revokedBy: c.revokedBy ? users.get(c.revokedBy)?.name ?? null : null })) });
+    res.json({ certificates: (await store.listCertificates()).map((c) => ({ ...mineView(c, slugs.get(c.courseId) ?? null), userId: c.userId, email: users.get(c.userId)?.email ?? null, revokedBy: c.revokedBy ? users.get(c.revokedBy)?.name ?? null : null })) });
   }));
 
   // Revoke (revoked: true) or reinstate (revoked: false). The verify page shows the change at once.
