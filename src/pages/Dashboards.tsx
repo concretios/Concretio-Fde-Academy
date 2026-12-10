@@ -1,13 +1,13 @@
 // Persona dashboards. A manager lands on their team: who needs a nudge, how each person is doing in every course,
 // and the latest quiz results. An admin lands on the health of the academy: what needs action, course health,
 // teams and recent changes. Every number comes from the same person summary (lib/people.ts).
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { ago, DAY, initials, pctOf, shortTitle, STALL_DAYS, STATE_LABEL, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
 import { closeKey, oneOf, orNull, useHashQuery } from '../lib/hashQuery';
-import { Badge, LinkButton, PageHead, Progress } from '../ui';
+import { Badge, EmptyState, LinkButton, PageHead, PagedList, Progress, Skeleton, StatCard } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { CloseButton, Modal } from '../ui/Modal';
 import { greeting } from './Courses';
@@ -37,12 +37,41 @@ export function Avatar({ name }: { name: string }) {
   return <span className="pavatar" aria-hidden="true">{initials(name)}</span>;
 }
 
+/** Pages the rows of a table: the first `size` rows, then "Show N more" adds the next page in place and moves focus to its
+ *  first new row. Once expanded the wrapper caps its height (`tablewrap-scroll`, sticky header), so the page never grows past it. */
+export function useTablePage<T>(items: T[], size = 8) {
+  const [n, setN] = useState(size);
+  const body = useRef<HTMLTableSectionElement>(null);
+  const focusAt = useRef(-1);
+  const count = Math.min(n, items.length);
+  const next = Math.min(size, items.length - count);
+  useEffect(() => {
+    const row = focusAt.current >= 0 ? body.current?.rows[focusAt.current] : undefined;
+    focusAt.current = -1;
+    if (!row) return;
+    if (!row.hasAttribute('tabindex')) row.tabIndex = -1;
+    row.scrollIntoView({ block: 'nearest' });
+    row.focus({ preventScroll: true });
+  }, [count]);
+  const foot = items.length > size ? (
+    <div className="paged-foot tpager">
+      <span className="muted small" aria-live="polite">Showing {count} of {items.length}</span>
+      {next > 0 && <button type="button" className="btn ghost sm" onClick={() => { focusAt.current = count; setN(count + size); }}>Show {next} more</button>}
+    </div>
+  ) : null;
+  return { rows: items.slice(0, count), body, foot, wrap: count > size ? ' tablewrap-scroll' : '' };
+}
+
+/** Loading placeholder in the shape of the page: head, five KPI tiles, then the two stacks. */
 function Loading({ title }: { title: string }) {
   return (
     <div className="stack page-gap">
       <PageHead title={title} />
-      <div className="kpis">{[0, 1, 2, 3].map((i) => <div key={i} className="kpi skel" />)}</div>
-      <div className="card skel tall" />
+      <div className="kpis">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="kpi skel" />)}</div>
+      <div className="adm-home">
+        <div className="adm-col"><Skeleton className="adm-skel" lines={4} /><Skeleton className="adm-skel tall" lines={6} /></div>
+        <div className="adm-col"><Skeleton className="adm-skel" lines={5} /><Skeleton className="adm-skel" lines={4} /></div>
+      </div>
     </div>
   );
 }
@@ -142,49 +171,46 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
     return b.reasons.length - a.reasons.length || a.name.localeCompare(b.name);
   });
   const cur = people.find((p) => p.id === sel) ?? null;
+  const pg = useTablePage(rows, 10);
 
-  if (!live.length) return <div className="admempty">{scopeLabel === 'team' ? 'No one reports to you yet. An admin sets who reports to you on the Teams tab of Members and roles.' : 'No one in this team yet.'}</div>;
+  if (!live.length) return <EmptyState title={scopeLabel === 'team' ? 'No one reports to you yet. An admin sets who reports to you on the Teams tab of Members and roles.' : 'No one in this team yet.'} />;
   return (
     <>
       <div className="kpis">
-        <Kpi i={0} icon="users" label="People" value={live.length} sub={`${started.length} learning`} />
-        <Kpi i={1} icon="chart" label="Active this week" value={week} sub={`${pctOf(week, live.length)}% used the academy in 7 days`} />
-        <Kpi i={2} icon="route" label="Average progress" value={`${avg}%`} sub="over courses started" />
-        <Kpi i={3} icon="help" label="Quiz pass rate" value={recent.length ? `${passRate}%` : '-'} sub={`${recent.length} attempt${recent.length === 1 ? '' : 's'}, last 30 days`} />
-        <Kpi i={4} icon="flag" label="Need attention" value={attention.length} tone={attention.length ? 'warn' : 'ok'} sub={attention.length ? 'see the list below' : 'everyone is on track'} />
+        <StatCard icon="users" label="People" value={live.length} hint={`${started.length} learning`} />
+        <StatCard icon="chart" label="Active this week" value={week} hint={`${pctOf(week, live.length)}% used the academy in 7 days`} />
+        <StatCard icon="route" label="Average progress" value={`${avg}%`} hint="over courses started" />
+        <StatCard icon="help" label="Quiz pass rate" value={recent.length ? `${passRate}%` : '-'} hint={`${recent.length} attempt${recent.length === 1 ? '' : 's'}, last 30 days`} />
+        <StatCard icon="flag" label="Need attention" value={attention.length} tone={attention.length ? 'warn' : 'ok'} hint={attention.length ? 'see the list below' : 'everyone is on track'} />
       </div>
 
       <div className="dgrid">
         <Panel title="Needs attention" action={<span className="muted small">Stalled means no activity for {STALL_DAYS}+ days</span>}>
-          {attention.length === 0 ? <p className="panel-empty">Everyone is on track. Nothing to chase today.</p> : (
-            <ul className="plist">
-              {attention.slice(0, 8).map((p) => (
-                <li key={p.id}>
-                  <button type="button" className="prow" onClick={() => openPerson(p.id)}>
-                    <Avatar name={p.name} />
-                    <span className="pmain"><b>{p.name}</b><span className="reasons">{p.reasons.map((r) => <span key={r} className="reason">{r}</span>)}</span></span>
-                    <span className="pside">{lastActive(p.updatedAt)}</span>
-                  </button>
-                  <a className="iconbtn plain" href={`mailto:${p.email}`} title={`Email ${p.name}`} aria-label={`Email ${p.name}`}><Icon name="mail" size={16} /></a>
-                </li>
-              ))}
-              {attention.length > 8 && <li className="muted small plist-more">And {attention.length - 8} more in the table below.{filter !== 'attention' && <> <button type="button" className="admlink" onClick={() => setFilter('attention')}>Show only these {attention.length}</button></>}</li>}
-            </ul>
-          )}
+          <div className="plist">
+            <PagedList items={attention} getKey={(p) => p.id} label="Needs attention" empty={<EmptyState title="Everyone is on track. Nothing to chase today." />} render={(p) => (
+              <>
+                <button type="button" className="prow" onClick={() => openPerson(p.id)}>
+                  <Avatar name={p.name} />
+                  <span className="pmain"><b title={p.name}>{p.name}</b><span className="reasons">{p.reasons.map((r) => <span key={r} className="reason">{r}</span>)}</span></span>
+                  <span className="pside">{lastActive(p.updatedAt)}</span>
+                </button>
+                <a className="iconbtn plain" href={`mailto:${p.email}`} title={`Email ${p.name}`} aria-label={`Email ${p.name}`}><Icon name="mail" size={16} /></a>
+              </>
+            )} />
+            {attention.length > 6 && filter !== 'attention' && <p className="muted small plist-more"><button type="button" className="admlink" onClick={() => setFilter('attention')}>Show only these {attention.length}</button></p>}
+          </div>
         </Panel>
         <Panel title="Latest quiz results">
-          {feed.length === 0 ? <p className="panel-empty">No quiz taken in the last 30 days.</p> : (
-            <ul className="qlist">
-              {feed.map((x) => (
-                <li key={x.personId + x.what + x.at}>
-                  <span className={`qdot ${x.passed ? 'ok' : 'bad'}`} aria-label={x.passed ? 'Passed' : 'Not passed'} />
-                  <span className="qwhat"><b>{x.person}</b><small>{x.what}</small></span>
-                  <span className="qscore">{x.best}/{x.total}</span>
-                  <span className="qwhen">{ago(x.at)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="qlist">
+            <PagedList items={feed} getKey={(x) => x.personId + x.what + x.at} label="Latest quiz results" empty={<EmptyState title="No quiz taken in the last 30 days." />} render={(x) => (
+              <>
+                <span className={`qdot ${x.passed ? 'ok' : 'bad'}`} aria-label={x.passed ? 'Passed' : 'Not passed'} />
+                <span className="qwhat"><b>{x.person}</b><small>{x.what}</small></span>
+                <span className="qscore">{x.best}/{x.total}</span>
+                <span className="qwhen">{ago(x.at)}</span>
+              </>
+            )} />
+          </div>
         </Panel>
       </div>
 
@@ -201,28 +227,29 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
             <button type="button" className="admchip on" onClick={() => setFilter('all')} aria-label={`Showing only: ${FILTERS[filter].label}. Clear this filter`}>{FILTERS[filter].label}: {byQ.filter(FILTERS[filter].match).length} <Icon name="x" size={12} /></button>
           </div>
         )}
-        <div className="matrixwrap">
+        <div className={`matrixwrap${pg.wrap}`}>
           <table className="matrix">
-            <thead><tr><th>Person</th>{courses.map((c) => <th key={c.id}>{c.builtin ? 'FDE Program' : shortTitle(c.title)}</th>)}<th>Last active</th></tr></thead>
-            <tbody>
+            <thead><tr><th>Person</th>{courses.map((c) => { const t = c.builtin ? 'FDE Program' : shortTitle(c.title); return <th key={c.id} title={t}><span className="th-trunc">{t}</span></th>; })}<th className="num">Last active</th></tr></thead>
+            <tbody ref={pg.body}>
               {rows.length === 0 && <tr><td colSpan={courses.length + 2} className="muted">{n ? `No people match "${q.trim()}".` : 'No one matches this filter.'}</td></tr>}
-              {rows.map((p) => (
+              {pg.rows.map((p) => (
                 <tr key={p.id} onClick={() => openPerson(p.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPerson(p.id); } }}>
-                  <td><span className="pwho"><Avatar name={p.name} /><span><b>{p.name}</b><small className={`st-${p.state}`}>{STATE_LABEL[p.state]}</small></span></span></td>
+                  <td><span className="pwho"><Avatar name={p.name} /><span><b title={p.name}>{p.name}</b><small className={`st-${p.state}`}>{STATE_LABEL[p.state]}</small></span></span></td>
                   {courses.map((c) => {
                     const s = p.course[c.id]!;
                     return (
-                      <td key={c.id} className="mcell">
+                      <td key={c.id} className="mcell" data-label={c.builtin ? 'FDE Program' : shortTitle(c.title)}>
                         {s.started ? <><Progress value={s.pct} tone={s.pct === 100 ? 'ok' : undefined} /><span>{s.pct}%{s.quiz && <i className={s.quiz.passed ? 'qok' : 'qbad'} title={`Quiz ${s.quiz.best} of ${s.quiz.total}`}>{s.quiz.passed ? 'quiz passed' : 'quiz failed'}</i>}</span></> : <span className="muted">Not started</span>}
                       </td>
                     );
                   })}
-                  <td className={p.idleDays !== null && p.idleDays >= STALL_DAYS ? 'warnText' : 'muted'}>{ago(p.updatedAt)}</td>
+                  <td data-label="Last active" className={`num ${p.idleDays !== null && p.idleDays >= STALL_DAYS ? 'warnText' : 'muted'}`}>{ago(p.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        {pg.foot}
       </Panel>
       {cur && <PersonDrawer person={cur} courses={courses} onClose={() => closeKey('p')} />}
     </>
@@ -247,22 +274,46 @@ export function TeamPage({ home = false, teamId }: { home?: boolean; teamId?: st
   const lead = managers.find((m) => m.id === team);
   return (
     <div className="stack page-gap dash">
-      <div className="dash-head">
-        <PageHead kicker={admin ? 'Manage' : 'Team dashboard'} title={title} back={admin && teamId ? { href: '#/team', label: 'Teams' } : !home ? { href: '#/', label: 'Home' } : undefined}>
-          {admin ? 'Every team at a glance: who needs a nudge, and how each person is doing in each course.' : `${reportLine(people.filter((p) => !p.disabled).length)} Start with the ones who need attention.`}
-        </PageHead>
-        {admin && (
-          <select className="input teampick" value={team} onChange={(e) => { setTeam(e.target.value); window.location.hash = e.target.value === 'all' ? '#/team' : href('team', e.target.value); }} aria-label="Team">
-            <option value="all">Everyone</option>
-            {managers.map((m) => <option key={m.id} value={m.id}>{m.name}'s team</option>)}
-            <option value="none">No manager</option>
-          </select>
-        )}
-      </div>
+      <PageHead kicker={admin ? 'Manage' : 'Team dashboard'} title={title} trail={admin && teamId ? [{ href: '#/team', label: 'Teams' }] : undefined} actions={admin ? (
+        <select className="input teampick" value={team} onChange={(e) => { setTeam(e.target.value); window.location.hash = e.target.value === 'all' ? '#/team' : href('team', e.target.value); }} aria-label="Team">
+          <option value="all">Everyone</option>
+          {managers.map((m) => <option key={m.id} value={m.id}>{m.name}'s team</option>)}
+          <option value="none">No manager</option>
+        </select>
+      ) : undefined}>
+        {admin ? 'Every team at a glance: who needs a nudge, and how each person is doing in each course.' : `${reportLine(people.filter((p) => !p.disabled).length)} Start with the ones who need attention.`}
+      </PageHead>
       {admin && lead && <p className="muted small">Showing {lead.name}'s team. Change who reports to whom on <a href="#/users">Members and roles</a>.</p>}
       <TeamBody people={shown} courses={courses.data} scopeLabel={admin ? 'all' : 'team'} />
       {home && <p className="muted small">Your own courses are under <a href="#/courses">My learning</a>.</p>}
     </div>
+  );
+}
+
+/** Course health: one row per course, paged so a long catalogue never grows the page. */
+type HealthRow = { key: string; title: string; href: string; status: 'draft' | 'published' | 'archived'; enrolled: number; completed: number; avgScore: number | null; pass: number | null };
+function HealthPanel({ health }: { health: HealthRow[] }) {
+  const healthPg = useTablePage(health, 8);
+  return (
+    <Panel title="Course health" action={<a className="small" href="#/build">Course builder</a>}>
+      <div className={`matrixwrap${healthPg.wrap}`}>
+        <table className="matrix health compact">
+          <thead><tr><th>Course</th><th className="num">Learners</th><th>Completed</th><th className="num">Avg quiz score</th><th className="num">Quiz pass rate</th></tr></thead>
+          <tbody ref={healthPg.body}>
+            {healthPg.rows.map((c) => (
+              <tr key={c.key}>
+                <td><a href={c.href} title={c.title}><b>{c.title}</b></a>{c.status !== 'published' && <> <Badge tone={c.status === 'draft' ? 'warn' : undefined}>{c.status === 'draft' ? 'Draft' : 'Archived'}</Badge></>}</td>
+                <td className="num" data-label="Learners">{c.enrolled}</td>
+                <td className="mcell" data-label="Completed"><Progress value={pctOf(c.completed, c.enrolled)} tone="ok" /><span>{c.completed} ({pctOf(c.completed, c.enrolled)}%)</span></td>
+                <td className="num" data-label="Avg quiz score">{c.avgScore === null ? <span className="muted">-</span> : `${c.avgScore}%`}</td>
+                <td className="num" data-label="Quiz pass rate">{c.pass === null ? <span className="muted">-</span> : <span className={c.pass < 60 ? 'warnText' : ''}>{c.pass}%</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {healthPg.foot}
+    </Panel>
   );
 }
 
@@ -316,76 +367,54 @@ export function AdminHome() {
 
   return (
     <div className="stack page-gap dash">
-      <div className="dash-head">
-        <PageHead kicker="Admin dashboard" title={title}>The health of the academy today: what needs you, how courses are doing, and how each team is moving.</PageHead>
-        <LinkButton variant="primary" href="#/users">Manage members</LinkButton>
-      </div>
+      <PageHead kicker="Admin dashboard" title={title} actions={<LinkButton variant="primary" href="#/users">Manage members</LinkButton>}>The health of the academy today: what needs you, how courses are doing, and how each team is moving.</PageHead>
       <div className="kpis">
-        <Kpi i={0} icon="users" label="Members" value={m.active} sub={`${m.admin} admin${m.admin === 1 ? '' : 's'}, ${m.manager} manager${m.manager === 1 ? '' : 's'}, ${m.learner} learner${m.learner === 1 ? '' : 's'}${m.disabled ? `, ${m.disabled} disabled` : ''}`} />
-        <Kpi i={1} icon="chart" label="Active this week" value={m.activeWeek} sub={`${pctOf(m.activeWeek, m.active)}% of members`} />
-        <Kpi i={2} icon="route" label="Average progress" value={`${avg}%`} sub={`${needs} need attention`} />
-        <Kpi i={3} icon="book" label="Courses live" value={published} sub={drafts.length ? `${drafts.length} draft${drafts.length === 1 ? '' : 's'}` : 'no drafts'} />
-        <Kpi i={4} icon="plus" label="New members" value={m.joinedMonth} sub={m.joinedMonth ? 'joined in the last 30 days' : 'none in the last 30 days'} />
+        <StatCard icon="users" label="Members" value={m.active} hint={`${m.admin} admin${m.admin === 1 ? '' : 's'}, ${m.manager} manager${m.manager === 1 ? '' : 's'}, ${m.learner} learner${m.learner === 1 ? '' : 's'}${m.disabled ? `, ${m.disabled} disabled` : ''}`} />
+        <StatCard icon="chart" label="Active this week" value={m.activeWeek} hint={`${pctOf(m.activeWeek, m.active)}% of members`} />
+        <StatCard icon="route" label="Average progress" value={`${avg}%`} hint={`${needs} need attention`} />
+        <StatCard icon="book" label="Courses live" value={published} hint={drafts.length ? `${drafts.length} draft${drafts.length === 1 ? '' : 's'}` : 'no drafts'} />
+        <StatCard icon="plus" label="New members" value={m.joinedMonth} hint={m.joinedMonth ? 'joined in the last 30 days' : 'none in the last 30 days'} />
       </div>
 
-      <div className="dgrid">
-        <Panel title="Needs your action">
-          {actions.length === 0 ? <p className="panel-empty">All clear. Nothing waits for an admin.</p> : (
-            <ul className="alist">
-              {actions.map((a) => (
-                <li key={a.text}><a href={a.href} className={a.tone ?? ''}><b>{a.n}</b><span>{a.text}</span><Icon name="arrow" size={16} /></a></li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-        <Panel title="Recent changes" action={<a className="small" href="#/activity">Full log</a>}>
-          {o.activity.length === 0 ? <p className="panel-empty">No changes yet.</p> : (
-            <ul className="feed">
-              {o.activity.map((a) => <li key={a.id}><span>{a.text}</span><time>{ago(a.at)}</time></li>)}
-            </ul>
-          )}
-        </Panel>
-      </div>
+      {/* Main column and right rail are two independent stacks: each panel is as tall as its content, long lists page. */}
+      <div className="adm-home">
+        <div className="adm-col">
+          <Panel title="Needs your action">
+            <div className="alist">
+              <PagedList items={actions} getKey={(a) => a.text} label="Needs your action" empty={<EmptyState title="All clear. Nothing waits for an admin." />}
+                render={(a) => <a href={a.href} className={a.tone ?? ''}><b>{a.n}</b><span>{a.text}</span><Icon name="arrow" size={16} /></a>} />
+            </div>
+          </Panel>
 
-      <Panel title="Course health" action={<a className="small" href="#/build">Course builder</a>}>
-        <div className="matrixwrap">
-          <table className="matrix health">
-            <thead><tr><th>Course</th><th>Learners</th><th>Completed</th><th>Avg quiz score</th><th>Quiz pass rate</th></tr></thead>
-            <tbody>
-              {health.map((c) => (
-                <tr key={c.key}>
-                  <td><a href={c.href}><b>{c.title}</b></a>{c.status !== 'published' && <> <Badge tone={c.status === 'draft' ? 'warn' : undefined}>{c.status === 'draft' ? 'Draft' : 'Archived'}</Badge></>}</td>
-                  <td>{c.enrolled}</td>
-                  <td className="mcell"><Progress value={pctOf(c.completed, c.enrolled)} tone="ok" /><span>{c.completed} ({pctOf(c.completed, c.enrolled)}%)</span></td>
-                  <td>{c.avgScore === null ? <span className="muted">-</span> : `${c.avgScore}%`}</td>
-                  <td>{c.pass === null ? <span className="muted">-</span> : <span className={c.pass < 60 ? 'warnText' : ''}>{c.pass}%</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <HealthPanel health={health} />
         </div>
-      </Panel>
 
-      <Panel title="Teams" action={<a className="small" href="#/team">Open teams</a>}>
-        {teamStats.length === 0 ? <p className="panel-empty">No teams yet. Make someone a manager and pick who reports to them in Members and roles.</p> : (
-          <div className="matrixwrap">
-            <table className="matrix teams">
-              <thead><tr><th>Team</th><th>People</th><th>Active this week</th><th>Average progress</th><th>Need attention</th></tr></thead>
-              <tbody>
-                {teamStats.map((t) => (
-                  <tr key={t.id} onClick={() => { window.location.hash = href('team', t.id); }} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); window.location.hash = href('team', t.id); } }}>
-                    <td><span className="pwho"><Avatar name={t.name} /><span><b>{t.name}</b><small>{t.reports ? 'Manager' : 'No reports yet'}</small></span></span></td>
-                    <td>{t.reports}</td>
-                    <td>{t.activeWeek} <span className="muted">of {t.reports}</span></td>
-                    <td className="mcell"><Progress value={t.avg} /><span>{t.avg}%</span></td>
-                    <td>{t.need ? <span className="reason">{t.need}</span> : <span className="muted">0</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
+        <div className="adm-col">
+          <Panel title="Recent changes" action={<a className="small" href="#/activity">Full log</a>}>
+            <div className="feed">
+              <PagedList items={o.activity} getKey={(a) => a.id} label="Recent changes" empty={<EmptyState title="No changes yet." />}
+                render={(a) => <><span title={a.text}>{a.text}</span><time dateTime={new Date(a.at).toISOString()}>{ago(a.at)}</time></>} />
+            </div>
+          </Panel>
+
+          <Panel title="Teams" action={<a className="small" href="#/team">Open teams</a>}>
+            <div className="tmlist">
+              <PagedList items={teamStats} getKey={(t) => t.id} pageSize={5} label="Teams" empty={<EmptyState title="No teams yet. Make someone a manager and pick who reports to them in Members and roles." />}
+                render={(t) => (
+                  <a className="tmrow" href={href('team', t.id)}>
+                    <span className="pwho"><Avatar name={t.name} /><span><b title={t.name}>{t.name}</b><small>{t.reports ? 'Manager' : 'No reports yet'}</small></span></span>
+                    <dl className="tmstats">
+                      <div><dt>People</dt><dd>{t.reports}</dd></div>
+                      <div><dt>Active this week</dt><dd>{t.activeWeek} <span className="muted">of {t.reports}</span></dd></div>
+                      <div><dt>Average progress</dt><dd className="tmprog"><Progress value={t.avg} /><span>{t.avg}%</span></dd></div>
+                      <div><dt>Need attention</dt><dd>{t.need ? <span className="reason">{t.need}</span> : <span className="muted">0</span>}</dd></div>
+                    </dl>
+                  </a>
+                )} />
+            </div>
+          </Panel>
+        </div>
+      </div>
       <p className="muted small">Your own courses are under <a href="#/courses">My learning</a>.</p>
     </div>
   );

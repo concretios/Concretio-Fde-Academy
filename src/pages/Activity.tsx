@@ -1,7 +1,6 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { roleOf, useAuth } from '../lib/auth';
-import { Button, PageHead } from '../ui';
-import { href } from '../lib/router';
+import { Button, EmptyState, PageHead, PagedList, Skeleton } from '../ui';
 import { useQueryText } from '../lib/hashQuery';
 
 interface Item { id: string; at: number; text: string; actor: string }
@@ -37,28 +36,31 @@ export function ActivityPage() {
   const title = 'Activity log';
   if (auth.status !== 'user' || roleOf(auth.user) !== 'admin' || err === 'Admins only') return <PageHead title={title}>This page is for admins only.</PageHead>;
   if (err) return <PageHead title={title}>{err}</PageHead>;
-  if (!items) return <PageHead title={title}>Loading...</PageHead>;
+  if (!items) return <div className="stack page-gap"><PageHead kicker="Manage" title={title} /><Skeleton className="adm-skel" lines={8} /></div>;
 
   return (
-    <div className="admwide">
-      <PageHead kicker="Manage" title={title} back={{ href: href(), label: 'Home' }}>Who changed roles, teams and account status, and who joined. Newest first.</PageHead>
+    <div className="stack page-gap">
+      <PageHead kicker="Manage" title={title}>Who changed roles, teams and account status, and who joined. Newest first.</PageHead>
       <div className="admbar">
         <input type="text" placeholder="Search the log" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the activity log" />
         <span className="admspacer" />
         <Button size="sm" variant="ghost" onClick={load}>Refresh</Button>
       </div>
-      {shown.length === 0 ? <div className="admempty">{items.length ? 'Nothing matches this search.' : 'No activity yet.'}</div> : (
-        <ul className="actlist">
-          {shown.map((i, ix) => (
-            <Fragment key={i.id}>
-              {(ix === 0 || dayKey(shown[ix - 1]!.at) !== dayKey(i.at)) && <li className="actday" aria-hidden="true">{dayLabel(i.at)}</li>}
-              <li>
-                <time dateTime={new Date(i.at).toISOString()}>{new Date(i.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>
-                <span>{i.text}</span>
-              </li>
-            </Fragment>
-          ))}
-        </ul>
+      {shown.length === 0 ? <EmptyState title={items.length ? 'Nothing matches this search.' : 'No activity yet.'} /> : (
+        <div className="actfeed">
+          <PagedList items={shown} pageSize={25} getKey={(i) => i.id} label="Activity log" render={(i) => {
+            const ix = shown.indexOf(i);
+            return (
+              <>
+                {(ix === 0 || dayKey(shown[ix - 1]!.at) !== dayKey(i.at)) && <div className="actday">{dayLabel(i.at)}</div>}
+                <div className="actrow">
+                  <time dateTime={new Date(i.at).toISOString()}>{new Date(i.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>
+                  <span>{i.text}</span>
+                </div>
+              </>
+            );
+          }} />
+        </div>
       )}
     </div>
   );

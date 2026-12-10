@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
-import { Button, PageHead } from '../ui';
-import { href } from '../lib/router';
+import { Button, EmptyState, IconButton, PageHead, Skeleton } from '../ui';
 import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
 import { ask } from '../ui/confirm';
+import { useTablePage } from './Dashboards';
 
 interface Person { id: string; name: string; email: string; joined: number; lastActive: number; role: Role; managerId: string | null; disabled: boolean; lockedUntil: number | null; password: boolean }
 type Tab = 'members' | 'teams' | 'roles';
@@ -83,12 +83,13 @@ export function UsersPage() {
       .filter((p) => (roleFilter === 'all' || p.role === roleFilter) && (!n || p.name.toLowerCase().includes(n) || p.email.toLowerCase().includes(n)))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [people, q, roleFilter]);
+  const pg = useTablePage(shown, 25);
 
   const title = 'Members and roles';
   if (auth.status !== 'user') return <PageHead title={title}>Sign in with an admin account to see this page.</PageHead>;
   if (roleOf(auth.user) !== 'admin' || err === 'Admins only') return <PageHead title={title}>This page is for admins only.</PageHead>;
   if (err) return <PageHead title={title}>{err}</PageHead>;
-  if (!people) return <PageHead title={title}>Loading...</PageHead>;
+  if (!people) return <div className="admwide"><PageHead title={title}>Loading...</PageHead><Skeleton className="adm-skel" lines={8} /></div>;
 
   const setRole = async (p: Person, role: Role) => {
     // Every role change asks; the select is controlled, so on Cancel it shows the old role again.
@@ -106,6 +107,7 @@ export function UsersPage() {
   };
   const setStatus = async (p: Person, disabled: boolean) => {
     if (disabled && !(await ask({ title: `Disable ${p.name}?`, body: 'They are signed out now and cannot sign in until you enable them again.', confirmLabel: 'Disable', tone: 'danger' }))) return;
+    if (!disabled && !(await ask({ title: `Enable ${p.name}?`, confirmLabel: 'Enable', tone: 'primary' }))) return;
     const e = await send('PATCH', `/api/admin/users/${encodeURIComponent(p.id)}/status`, { disabled });
     setNote({ text: e ?? `${p.name} is now ${disabled ? 'disabled and signed out' : 'active again'}.`, bad: !!e });
     if (!e) setPeople((all) => all && all.map((x) => (x.id === p.id ? { ...x, disabled } : x)));
@@ -113,6 +115,13 @@ export function UsersPage() {
   const sendReset = async (p: Person) => {
     const e = await send('POST', `/api/admin/users/${encodeURIComponent(p.id)}/reset`);
     setNote({ text: e ?? `A link to set a new password was emailed to ${p.email}. It works once, for 24 hours.`, bad: !!e });
+  };
+  // Send reset link and Unlock ask first; the handlers below them are unchanged.
+  const askReset = async (p: Person) => {
+    if (await ask({ title: `Send a reset link to ${p.name}?`, body: `A link to set a new password is emailed to ${p.email}. It works once, for 24 hours.`, confirmLabel: 'Send link', tone: 'primary' })) void sendReset(p);
+  };
+  const askUnlock = async (p: Person) => {
+    if (await ask({ title: `Unlock ${p.name}?`, confirmLabel: 'Unlock', tone: 'primary' })) void unlock(p);
   };
   const unlock = async (p: Person) => {
     const e = await send('POST', `/api/admin/users/${encodeURIComponent(p.id)}/unlock`);
@@ -122,7 +131,7 @@ export function UsersPage() {
   const who = (p: Person) => (
     <div className="mbrwho">
       <span className="mbravatar" aria-hidden="true">{initials(p.name)}</span>
-      <span><b>{p.name}{p.id === auth.user?.id && <span className="muted"> (you)</span>}</b><small>{p.email}</small></span>
+      <span><b title={p.name}>{p.name}{p.id === auth.user?.id && <span className="muted"> (you)</span>}</b><small title={p.email}>{p.email}</small></span>
     </div>
   );
   const tabBtn = (t: Tab, label: string, count?: number) => (
@@ -144,7 +153,7 @@ export function UsersPage() {
   return (
     <div className="admwide">
       <div className="mbrhead">
-        <PageHead kicker="Manage" title={title} back={{ href: href(), label: 'Home' }}>Who is on the platform and what they can do. Anyone with a work email on an allowed domain joins as a learner the first time they sign in; change their role or manager here. Changes apply at once, with no restart.</PageHead>
+        <PageHead kicker="Manage" title={title}>Who is on the platform and what they can do. Anyone with a work email on an allowed domain joins as a learner the first time they sign in; change their role or manager here. Changes apply at once, with no restart.</PageHead>
       </div>
 
       <div className="mbrtabs" role="tablist">
@@ -157,12 +166,12 @@ export function UsersPage() {
 
       {tab === 'members' && (<>
         {filters}
-        {shown.length === 0 ? <div className="admempty">No one matches this search.</div> : (
-          <div className="admtablewrap">
+        {shown.length === 0 ? <EmptyState title="No one matches this search." /> : (<>
+          <div className={`admtablewrap${pg.wrap}`}>
             <table className="admtable mbrtable">
-              <thead><tr><th>Member</th><th>Role</th><th>Status</th><th>Last active</th><th>Joined</th></tr></thead>
-              <tbody>
-                {shown.map((p) => {
+              <thead><tr><th>Member</th><th>Role</th><th>Status</th><th className="num">Last active</th><th className="num">Joined</th><th className="end mbr-act">Actions</th></tr></thead>
+              <tbody ref={pg.body}>
+                {pg.rows.map((p) => {
                   const seen = lastSeen(p.lastActive);
                   const locked = p.id === auth.user?.id; // nobody changes or disables their own account, so an admin always remains
                   return (
@@ -179,33 +188,39 @@ export function UsersPage() {
                         {p.disabled ? <span className="mbrstatus off">Disabled</span>
                           : p.lockedUntil ? <span className="mbrstatus lock" title={`Locked until ${new Date(p.lockedUntil).toLocaleString()}`}>Locked</span>
                           : <span className="mbrstatus on">Active</span>}
+                      </td>
+                      <td data-label="Last active" className={`num${seen.old ? ' mbrold' : ''}`}>{seen.text}</td>
+                      <td data-label="Joined" className="num">{dateOf(p.joined)}</td>
+                      <td data-label="Actions" className="end">
                         {!locked && (
                           <span className="mbracts">
-                            {p.lockedUntil && !p.disabled && <button type="button" className="admlink mbract show" onClick={() => void unlock(p)}>Unlock</button>}
-                            {p.role !== 'admin' && !p.disabled && <button type="button" className="admlink mbract" onClick={() => void sendReset(p)} title="Email a one-time link to set a new password">Send reset link</button>}
-                            <button type="button" className="admlink mbract" onClick={() => void setStatus(p, !p.disabled)}>{p.disabled ? 'Enable' : 'Disable'}</button>
+                            {p.lockedUntil && !p.disabled && <IconButton icon="unlock" label={`Unlock ${p.name}`} onClick={() => void askUnlock(p)} />}
+                            {p.role !== 'admin' && !p.disabled && <IconButton icon="send" label={`Send reset link to ${p.name}`} onClick={() => void askReset(p)} />}
+                            {p.disabled
+                              ? <IconButton icon="userCheck" label={`Enable ${p.name}`} onClick={() => void setStatus(p, false)} />
+                              : <IconButton icon="userX" label={`Disable ${p.name}`} tone="danger" onClick={() => void setStatus(p, true)} />}
                           </span>
                         )}
                       </td>
-                      <td data-label="Last active" className={seen.old ? 'mbrold' : ''}>{seen.text}</td>
-                      <td data-label="Joined">{dateOf(p.joined)}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
-        )}
+          {pg.foot}
+        </>)}
       </>)}
 
       {tab === 'teams' && (<>
         <p className="muted">A manager sees the progress of the people who report to them on their team dashboard (Home). Make someone a Manager on the Members tab first, then pick who reports to them here.</p>
         {filters}
-        <div className="admtablewrap">
+        {shown.length === 0 ? <EmptyState title="No one matches this search." /> : (<>
+        <div className={`admtablewrap${pg.wrap}`}>
           <table className="admtable mbrtable teamtable">
-            <thead><tr><th>Member</th><th>Role</th><th>Reports to</th><th>Direct reports</th></tr></thead>
-            <tbody>
-              {shown.map((p) => {
+            <thead><tr><th>Member</th><th>Role</th><th>Reports to</th><th className="num">Direct reports</th></tr></thead>
+            <tbody ref={pg.body}>
+              {pg.rows.map((p) => {
                 const reports = people.filter((x) => x.managerId === p.id).length;
                 return (
                   <tr key={p.id}>
@@ -218,13 +233,15 @@ export function UsersPage() {
                         {p.managerId && !managers.some((m) => m.id === p.managerId) && <option value={p.managerId}>{byId.get(p.managerId)?.name ?? 'Unknown'} (not a manager)</option>}
                       </select>
                     </td>
-                    <td data-label="Direct reports">{p.role === 'learner' ? <span className="muted">None</span> : reports}</td>
+                    <td data-label="Direct reports" className="num">{p.role === 'learner' ? <span className="muted">None</span> : reports}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
+        {pg.foot}
+        </>)}
       </>)}
 
       {tab === 'roles' && (
@@ -233,7 +250,7 @@ export function UsersPage() {
             <thead><tr><th>What they can do</th><th>Admin</th><th>Manager</th><th>Learner</th></tr></thead>
             <tbody>
               {CAPS.map(([what, ...on]) => (
-                <tr key={what}><td>{what}</td>{on.map((v, i) => <td key={i} className={v ? 'mbryes' : 'muted'}>{v ? 'Yes' : 'No'}</td>)}</tr>
+                <tr key={what}><td>{what}</td>{on.map((v, i) => <td key={i} data-label={['Admin', 'Manager', 'Learner'][i]} className={v ? 'mbryes' : 'muted'}>{v ? 'Yes' : 'No'}</td>)}</tr>
               ))}
             </tbody>
           </table>
