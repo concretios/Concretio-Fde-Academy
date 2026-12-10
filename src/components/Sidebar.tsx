@@ -133,7 +133,6 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
           <img className="logo-full" src={LOGO_FULL} alt="Concretio" height={24} />
           <img className="logo-mark" src={LOGO_MARK} alt="Concretio" width={28} height={28} />
         </a>
-        <span className="product lbl">Academy</span>
         <button className="iconbtn collapse-btn" onClick={onToggleCollapsed}
           aria-label={collapsed || peeking ? 'Lock the sidebar open' : 'Unlock: collapse the sidebar, open it on hover'}
           title={collapsed || peeking ? 'Lock the sidebar open ([)' : 'Collapse; it opens when you hover ([)'}>

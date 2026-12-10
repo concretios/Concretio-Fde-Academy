@@ -231,7 +231,7 @@ function AppInner() {
       <a className="skip" href={window.location.hash || '#/'} onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}>Skip to content</a>
       <div className="mobilebar">
         <button className="iconbtn" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="menu" size={20} /></button>
-        <a href="#/" className="mobilebrand" aria-label="Concretio Academy, home"><img src={LOGO_FULL} alt="Concretio" height={22} /><span>Academy</span></a>
+        <a href="#/" className="mobilebrand" aria-label="Concretio Academy, home"><img src={LOGO_FULL} alt="Concretio" height={22} /></a>
         <button className="iconbtn" onClick={() => setSearchOpen(true)} aria-label="Search"><Icon name="search" size={20} /></button>
         <NotificationBell />
         {auth.status !== 'user' && <a className="btn sm primary" href="#/login">Sign in</a>}

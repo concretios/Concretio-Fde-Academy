@@ -86,7 +86,7 @@ export function VerifyPage({ id }: { id?: string }) {
   return (
     <div className="verifywrap">
       <main className="verifycard" id="main">
-        <a href="#/" className="verifylogo" aria-label="Concretio Academy"><img src={LOGO_FULL} alt="Concretio" height={28} /><span>Academy</span></a>
+        <a href="#/" className="verifylogo" aria-label="Concretio Academy"><img src={LOGO_FULL} alt="Concretio" height={28} /></a>
         <h1>Check a certificate</h1>
         <p className="muted">Type the credential ID printed on the certificate, for example CIO-7KQ2M9XH4P.</p>
         <form className="row verifyform" onSubmit={go}>
