@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { LOGO_FULL } from '../components/Sidebar';
 import { requestReset, resetPassword, signIn } from '../lib/auth';
 import { Button } from '../ui';
+import { Icon } from '../ui/icons';
+import '../styles/auth.css';
 
 const SEEN_KEY = 'cca-has-account';
 const POINTS: [string, string][] = [
@@ -9,6 +11,51 @@ const POINTS: [string, string][] = [
   ['The FDE Program', 'Learn Claude Code the way client teams use it, with hands-on practice.'],
   ['Progress that follows you', 'Quizzes, certificates and your progress, saved to your account.'],
 ];
+
+const EYE = 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z';
+const EYE_OFF = 'M3 3l18 18 M10.6 6.2A9.8 9.8 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.9 M6.5 7.6A16.6 16.6 0 0 0 2 12s3.6 6 10 6c1.5 0 2.9-.3 4.1-.9 M9.9 9.9a3 3 0 0 0 4.2 4.2';
+
+/** Password pill with the show/hide toggle inside it. The label is tied to the input with htmlFor; the toggle sits outside the label. */
+function PasswordField({ label, value, onChange, autoComplete, placeholder, required, minLength, invalid }: {
+  label: string; value: string; onChange: (v: string) => void; autoComplete: string; placeholder?: string; required?: boolean; minLength?: number; invalid?: boolean;
+}) {
+  const id = useId();
+  const [show, setShow] = useState(false);
+  return (
+    <div className="authx-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="authx-pw">
+        <input id={id} className="authx-input" type={show ? 'text' : 'password'} autoComplete={autoComplete} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} required={required} minLength={minLength} aria-invalid={invalid} />
+        <button type="button" className="authx-eye" aria-pressed={show} aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow((v) => !v)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={show ? EYE_OFF : EYE} /></svg>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The dark page of the book. Rings and orbs are decoration: pure CSS motion (auth.css), hidden from assistive tech. */
+function LeftPage() {
+  return (
+    <aside className="authx-side">
+      <div className="authx-deco" aria-hidden="true"><i className="authx-orb a" /><i className="authx-orb b" /><i className="authx-orb c" /></div>
+      <span className="authx-brand authx-brand-band"><img src={LOGO_FULL} alt="Concretio" height={22} /></span>
+      <div className="authx-kicker">Concretio Academy</div>
+      <div className="authx-hero">
+        <div className="authx-rings" aria-hidden="true">
+          {[0, 1, 2].map((i) => <i key={i} className="authx-ring" style={{ '--i': i, '--d': `${360 + i * 180}px` } as React.CSSProperties} />)}
+        </div>
+        <h1>Learn what you need at Concretio, one course at a time.</h1>
+      </div>
+      <ul className="authx-points">
+        {POINTS.map(([t, d]) => <li key={t}><b>{t}</b><span>{d}</span></li>)}
+      </ul>
+    </aside>
+  );
+}
+
+function Brand() { return <span className="authx-brand"><img src={LOGO_FULL} alt="Concretio" height={22} /></span>; }
+function Foot() { return <footer className="authx-foot">Concretio Academy</footer>; }
 
 /** The first page for anyone who is not signed in. The whole academy sits behind it. */
 export function AuthScreen() {
@@ -41,64 +88,61 @@ export function AuthScreen() {
   };
 
   return (
-    <div className="authwrap">
-      <aside className="authside">
-        <img src={LOGO_FULL} alt="Concretio" height={30} />
-        <div className="authpitch">
-          <div className="kicker">Concretio Academy</div>
-          <h1>Learn what you need at Concretio, one course at a time.</h1>
-          <ul>
-            {POINTS.map(([t, d]) => <li key={t}><b>{t}</b><span>{d}</span></li>)}
-          </ul>
-        </div>
-        <small>Concretio Academy</small>
-      </aside>
+    <div className="authx">
+      <div className="authx-book">
+        <LeftPage />
 
-      <main className="authmain" id="main">
-        <div className="authcard">
-          {mode === 'forgot' ? (
-            <>
-              <h2>Reset your password</h2>
-              <p className="muted small">Type the email you sign in with. We will send you a link to set a new password. It also unlocks a locked account.</p>
-              {sent ? (
-                <div className="feedback ok" role="status">{sent}</div>
-              ) : (
-                <form onSubmit={submit} className="stack" aria-label="Reset your password">
-                  <label>Work email<input type="text" inputMode="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required /></label>
-                  {error && <div className="feedback bad" role="alert">{error}</div>}
-                  <Button variant="primary" type="submit" disabled={busy || !email}>{busy ? 'Please wait...' : 'Email me a link'}</Button>
-                </form>
-              )}
-              <button type="button" className="linkbtn" style={{ marginTop: 14 }} onClick={() => { setMode('login'); setError(''); setSent(''); }}>Back to sign in</button>
-            </>
-          ) : (<>
-          <div className="seg" role="tablist" aria-label="Account">
-            <button role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'on' : ''} onClick={() => { setMode('signup'); setError(''); }}>Create account</button>
-            <button role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'on' : ''} onClick={() => { setMode('login'); setError(''); }}>Sign in</button>
-          </div>
-          <h2>{mode === 'signup' ? 'Create your account' : 'Welcome back'}</h2>
-          <p className="muted small">{mode === 'signup' ? 'Use your Concretio work email. Your progress is saved to your account and follows you to any device.' : 'Sign in to pick up where you left off.'}</p>
-          {googleOn && (
-            <>
-              <a className="btn" href="/api/auth/google" style={{ display: 'block', textAlign: 'center', marginBottom: 4 }}>Continue with Google</a>
-              <p className="small muted" style={{ textAlign: 'center', margin: '10px 0' }}>or use your email and password</p>
-            </>
-          )}
-          <form onSubmit={submit} className="stack" aria-label={mode === 'login' ? 'Sign in' : 'Create account'}>
-            {mode === 'signup' && (
-              <label>Name<input type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" /></label>
+        <main className="authx-panel" id="main">
+          <div className="authx-top">
+            <Brand />
+            {mode !== 'forgot' && (
+              mode === 'login'
+                ? <button type="button" className="authx-switch" onClick={() => { setMode('signup'); setError(''); }}><Icon name="users" size={18} />Create account</button>
+                : <button type="button" className="authx-switch" onClick={() => { setMode('login'); setError(''); }}><Icon name="users" size={18} />Sign in</button>
             )}
-            <label>Work email<input type="text" inputMode="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required /></label>
-            <label>Password
-              <input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'} required style={{ width: '100%', background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 9, padding: '8px 10px', font: 'inherit' }} />
-            </label>
-            {mode === 'login' && <button type="button" className="linkbtn small" style={{ alignSelf: 'flex-start', justifySelf: 'start', marginTop: -4 }} onClick={() => { setMode('forgot'); setError(''); setSent(''); }}>Forgot password?</button>}
-            {error && <div className="feedback bad" role="alert">{error}</div>}
-            <Button variant="primary" type="submit" disabled={busy || !email || !password}>{busy ? 'Please wait...' : mode === 'login' ? 'Sign in' : 'Create account and continue'}</Button>
-          </form>
-          </>)}
-        </div>
-      </main>
+          </div>
+          <div className="authx-body">
+            {mode === 'forgot' ? (
+              <>
+                <h2 className="authx-title">Reset your password</h2>
+                <p className="authx-lead">Type the email you sign in with. We will send you a link to set a new password. It also unlocks a locked account.</p>
+                {sent ? (
+                  <div className="authx-msg ok" role="status">{sent}</div>
+                ) : (
+                  <form onSubmit={submit} className="authx-form" aria-label="Reset your password">
+                    <label className="authx-field">Work email<input className="authx-input" type="text" inputMode="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required /></label>
+                    {error && <div className="authx-msg bad" role="alert">{error}</div>}
+                    <Button variant="primary" className="authx-submit" type="submit" disabled={busy || !email}>{busy ? 'Please wait...' : <><Icon name="send" size={18} />Email me a link</>}</Button>
+                  </form>
+                )}
+                <button type="button" className="authx-link" onClick={() => { setMode('login'); setError(''); setSent(''); }}>Back to sign in</button>
+              </>
+            ) : (
+              <>
+                <h2 className="authx-title">{mode === 'signup' ? 'Create your account' : 'Welcome back'}</h2>
+                <p className="authx-lead">{mode === 'signup' ? 'Use your Concretio work email. Your progress is saved to your account and follows you to any device.' : 'Sign in to pick up where you left off.'}</p>
+                {googleOn && (
+                  <>
+                    <a className="btn authx-google" href="/api/auth/google">Continue with Google</a>
+                    <p className="authx-or">or use your email and password</p>
+                  </>
+                )}
+                <form onSubmit={submit} className="authx-form" aria-label={mode === 'login' ? 'Sign in' : 'Create account'}>
+                  {mode === 'signup' && (
+                    <label className="authx-field">Name<input className="authx-input" type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" /></label>
+                  )}
+                  <label className="authx-field">Work email<input className="authx-input" type="text" inputMode="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required /></label>
+                  <PasswordField label="Password" value={password} onChange={setPassword} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'} required />
+                  {mode === 'login' && <button type="button" className="authx-link authx-forgot" onClick={() => { setMode('forgot'); setError(''); setSent(''); }}>Forgot password?</button>}
+                  {error && <div className="authx-msg bad" role="alert">{error}</div>}
+                  <Button variant="primary" className="authx-submit" type="submit" disabled={busy || !email || !password}>{busy ? 'Please wait...' : <><Icon name={mode === 'login' ? 'login' : 'userCheck'} size={18} />{mode === 'login' ? 'Sign in' : 'Create account and continue'}</>}</Button>
+                </form>
+              </>
+            )}
+          </div>
+          <Foot />
+        </main>
+      </div>
     </div>
   );
 }
@@ -120,22 +164,26 @@ export function ResetPage({ token }: { token?: string }) {
     else window.location.hash = '#/';
   };
   return (
-    <div className="authwrap single">
-      <main className="authmain" id="main">
-        <div className="authcard">
-          <img src={LOGO_FULL} alt="Concretio" height={28} style={{ marginBottom: 14 }} />
-          <h2>Set a new password</h2>
-          <p className="muted small">At least 8 characters. Your other sessions are signed out, and a locked account is unlocked.</p>
-          <form onSubmit={submit} className="stack" aria-label="Set a new password">
-            <label>New password<input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} /></label>
-            <label>Type it again<input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} required aria-invalid={mismatch} /></label>
-            {mismatch && <p className="small warnText" role="status">The two passwords are not the same yet.</p>}
-            {error && <div className="feedback bad" role="alert">{error}</div>}
-            <Button variant="primary" type="submit" disabled={busy || password.length < 8 || password !== again}>{busy ? 'Saving...' : 'Save and sign in'}</Button>
-          </form>
-          <a className="small" href="#/" style={{ display: 'inline-block', marginTop: 14 }}>Back to sign in</a>
-        </div>
-      </main>
+    <div className="authx">
+      <div className="authx-book">
+        <LeftPage />
+        <main className="authx-panel" id="main">
+          <div className="authx-top"><Brand /></div>
+          <div className="authx-body">
+            <h2 className="authx-title">Set a new password</h2>
+            <p className="authx-lead">At least 8 characters. Your other sessions are signed out, and a locked account is unlocked.</p>
+            <form onSubmit={submit} className="authx-form" aria-label="Set a new password">
+              <PasswordField label="New password" value={password} onChange={setPassword} autoComplete="new-password" required minLength={8} />
+              <PasswordField label="Type it again" value={again} onChange={setAgain} autoComplete="new-password" required invalid={mismatch} />
+              {mismatch && <p className="authx-hint" role="status">The two passwords are not the same yet.</p>}
+              {error && <div className="authx-msg bad" role="alert">{error}</div>}
+              <Button variant="primary" className="authx-submit" type="submit" disabled={busy || password.length < 8 || password !== again}>{busy ? 'Saving...' : <><Icon name="lock" size={18} />Save and sign in</>}</Button>
+            </form>
+            <a className="authx-link" href="#/">Back to sign in</a>
+          </div>
+          <Foot />
+        </main>
+      </div>
     </div>
   );
 }

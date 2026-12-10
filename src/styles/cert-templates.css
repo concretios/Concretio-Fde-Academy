@@ -1,0 +1,89 @@
+/* Admin certificate templates: the gallery, the Customise panel and the course picker (src/pages/CertificatesAdmin.tsx,
+   CertTemplateEditor.tsx). Colours come from the app tokens; the certificate artboard keeps its own paper colours. */
+
+/* ---------- Gallery ---------- */
+.ctt-page { display: grid; gap: var(--space-4); min-width: 0; }
+.ctt-page > .page-head { margin-bottom: var(--space-2); }
+.ctt-tabs { margin: 0; }
+#ctt-panel { min-width: 0; }
+.ctt-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.ctt-grid > li { min-width: 0; }
+.ctt-card { display: flex; flex-direction: column; gap: var(--space-3); }
+.ctt-card.is-default { border-color: var(--accent); }
+/* A fixed stage so landscape, portrait and square thumbnails line up; the board scales by its own aspect ratio. */
+.ctt-thumb { height: 190px; display: grid; place-items: center; padding: var(--space-3); background: var(--surface3); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; pointer-events: none; }
+.ctt-thumb .cta-wrap { width: auto; height: 100%; display: grid; place-items: center; }
+.ctt-thumb .cta-board { height: 100%; width: auto; max-width: 100%; }
+.ctt-thumb .cta-board[data-orient='landscape'] { aspect-ratio: 1.414; }
+.ctt-thumb .cta-sample { display: none; }
+.ctt-body { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-width: 0; }
+.ctt-title { min-height: 28px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ctt-title h2 { margin: 0; font-size: 1.0625rem; }
+.ctt-kind { text-transform: capitalize; }
+.ctt-blurb { margin: var(--space-1) 0 var(--space-2); }
+.ctt-used { align-self: flex-start; text-align: left; font-size: var(--fs-meta); }
+.ctt-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ctt-acts .btn { flex: 1 1 0; }
+.ctt-acts .ctt-setdef { flex: 1 0 100%; }
+@media (max-width: 479px) { .ctt-thumb { height: 170px; } }
+
+/* ---------- Panels (Customise and Assign): a centred dialog that scrolls inside ---------- */
+.ctt-modal { position: fixed; top: min(5dvh, 40px); left: 0; right: 0; margin-inline: auto; width: min(980px, calc(100vw - 24px)); max-height: calc(100dvh - min(5dvh, 40px) - 12px); display: flex; flex-direction: column; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow-lg); }
+.ctt-modal.ctt-assign { width: min(560px, calc(100vw - 24px)); }
+.ctt-mhead { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border); }
+.ctt-mhead h2 { margin: 0 0 2px; font-size: 1.25rem; overflow-wrap: anywhere; }
+.ctt-mhead p { margin: 0; }
+.ctt-mbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4) var(--space-5); }
+.ctt-mfoot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-5); background: var(--surface2); border-top: 1px solid var(--border); }
+.ctt-grow { flex: 1 1 0; }
+.ctt-err { flex: 1 0 100%; margin: 0 0 var(--space-1); color: var(--bad); font-size: .9rem; font-weight: 600; }
+
+/* ---------- Customise ---------- */
+.ctt-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.ctt-preview { min-width: 0; padding: var(--space-4); background: var(--surface3); border: 1px solid var(--border); border-radius: var(--radius); }
+.ctt-preview .cta-wrap { margin: 0 auto; }
+.ctt-preview[data-orient='portrait'] .cta-wrap { max-width: 320px; }
+.ctt-preview[data-orient='square'] .cta-wrap { max-width: 400px; }
+.ctt-controls { display: grid; gap: var(--space-4); min-width: 0; }
+.ctt-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.ctt-fieldset legend { padding: 0; margin-bottom: var(--space-2); font-size: .88rem; font-weight: 600; }
+.ctt-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: var(--space-3) var(--space-2); }
+.ctt-sw { position: relative; display: grid; justify-items: center; gap: 6px; cursor: pointer; font-size: .8125rem; color: var(--text-2); }
+.ctt-sw input { position: absolute; inset: 0 0 auto; margin: 0; width: 100%; height: 34px; opacity: 0; cursor: pointer; }
+.ctt-dot { width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), 0 0 0 1px var(--border-strong); transition: box-shadow var(--fast); }
+.ctt-sw:hover .ctt-dot { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), 0 0 0 1px var(--text-2); }
+.ctt-sw input:checked + .ctt-dot { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), 0 0 0 3px var(--surface), 0 0 0 5px var(--text); }
+.ctt-sw input:checked ~ .ctt-swname { color: var(--text); font-weight: 600; }
+.ctt-sw input:focus-visible + .ctt-dot { outline: 2px solid var(--focus-ring); outline-offset: 6px; }
+.ctt-check { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; font-size: .9rem; font-weight: 600; cursor: pointer; }
+.ctt-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.ctt-field { display: grid; gap: 6px; font-size: .88rem; font-weight: 600; }
+.ctt-flabel { display: flex; justify-content: space-between; gap: var(--space-2); }
+.ctt-count { font-weight: 400; font-variant-numeric: tabular-nums; }
+.ctt-field .input { font-weight: 400; width: 100%; }
+
+/* ---------- Assign ---------- */
+.ctt-find { width: 100%; margin-bottom: var(--space-3); }
+.ctt-clist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.ctt-crow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-height: 44px; padding: 6px var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; transition: background var(--fast), border-color var(--fast); }
+.ctt-crow:hover { background: var(--hover); border-color: var(--border-strong); }
+.ctt-crow:has(input:checked) { background: var(--selected); border-color: var(--accent); }
+.ctt-crow input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.ctt-cname { display: grid; min-width: 0; }
+.ctt-cname b { overflow-wrap: anywhere; font-weight: 600; }
+
+/* ---------- Course builder: the two template selects ---------- */
+.ctt-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.ctt-picks select { width: 100%; font-weight: 400; }
+@media (max-width: 560px) { .ctt-picks { grid-template-columns: 1fr; } }
+
+/* ---------- Narrow screens: the preview sits above the controls ---------- */
+@media (max-width: 819px) {
+  .ctt-split { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .ctt-mhead, .ctt-mbody, .ctt-mfoot { padding-left: var(--space-4); padding-right: var(--space-4); }
+}
+@media (max-width: 479px) {
+  .ctt-mfoot .btn { flex: 1 1 0; }
+  .ctt-mfoot .ctt-grow { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ctt-dot, .ctt-crow { transition: none; } }

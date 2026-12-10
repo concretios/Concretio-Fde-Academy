@@ -1,0 +1,50 @@
+/* =====================================================================================================
+   Dark theme extras: colour only, dark only. The tokens in src/styles.css (:root[data-theme='dark']) carry the elevation
+   ladder (sidebar < page < card < raised/hover < track < popover); this file holds the few rules a token cannot express:
+   an inset field, a restrained blue glow on focus / primary hover / progress, softer chart bars, calmer course covers.
+   Nothing here changes size, spacing or layout, and nothing applies in the light theme.
+   ===================================================================================================== */
+:root[data-theme='dark'] ::selection { background: rgba(125, 179, 255, .35); }
+
+/* Fields sit inset (darker than the card they are on) with a visible border; focus adds a soft blue halo. */
+:root[data-theme='dark'] :is(input.input, select.input, textarea, input[type='text'], input[type='url'], input[type='password'], input[type='search'], input[type='email']):not(:disabled) { background: var(--bg); border-color: var(--btn-line); }
+:root[data-theme='dark'] :is(input.input, select.input, textarea, input[type='text'], input[type='url'], input[type='password'], input[type='search'], input[type='email']):not(:disabled):hover { border-color: var(--accent-ink); }
+:root[data-theme='dark'] :is(input.input, select.input, textarea, input[type='text'], input[type='url'], input[type='password'], input[type='search'], input[type='email']):focus { box-shadow: 0 0 0 4px rgba(125, 179, 255, .18); }
+
+/* Primary action: a quiet blue halo on hover; secondary buttons pick up a blue-tinted border on hover. */
+:root[data-theme='dark'] .btn.primary { box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+:root[data-theme='dark'] .btn.primary:hover { box-shadow: 0 0 0 1px rgba(125, 179, 255, .25), 0 4px 18px rgba(38, 112, 221, .4); }
+:root[data-theme='dark'] .btn.primary:active { box-shadow: inset 0 2px 4px rgba(0, 0, 0, .3); }
+:root[data-theme='dark'] .btn:not(.primary):not(.ghost):not(:disabled):hover { border-color: var(--accent-ink); }
+
+/* Tabs and segmented controls: the active tab carries a faint blue wash, not just an underline. */
+:root[data-theme='dark'] :is(.tab.on, .tab[data-state='active'], .mbrtab.on) { background: linear-gradient(180deg, transparent, rgba(74, 148, 245, .1)); }
+:root[data-theme='dark'] .seg button.on { background: var(--surface3); }
+
+/* Selection and hover read blue, not just lighter grey. */
+:root[data-theme='dark'] .admrow.sel, :root[data-theme='dark'] .admrow:hover { background: var(--hover); }
+:root[data-theme='dark'] .admrow.sel { background: var(--selected); }
+:root[data-theme='dark'] .nav a.active { box-shadow: inset 0 0 0 1px rgba(106, 168, 255, .22); }
+
+/* Progress: the fill gets a faint glow so it reads as live against the track. */
+:root[data-theme='dark'] .progress > i { box-shadow: 0 0 10px rgba(92, 180, 249, .35); }
+:root[data-theme='dark'] .progress.ok > i { box-shadow: 0 0 10px rgba(95, 211, 160, .3); }
+
+/* Charts: bars in a visible mid blue (the default mix with the track went muddy), today in the bright accent. */
+:root[data-theme='dark'] .bc-hit > i { background: color-mix(in srgb, var(--accent-2) 58%, var(--surface3)); }
+:root[data-theme='dark'] .bc-bar.today .bc-hit > i { background: var(--accent-2); }
+:root[data-theme='dark'] .bc-bar.zero .bc-hit > i { background: var(--border-strong); }
+:root[data-theme='dark'] .bc-hit:hover { background: rgba(92, 180, 249, .08); }
+:root[data-theme='dark'] .bc-hit:hover > i { background: color-mix(in srgb, var(--accent-2) 80%, var(--surface3)); }
+:root[data-theme='dark'] .tbc .r0 { background: var(--accent-2); }
+:root[data-theme='dark'] .tbc .r1 { background: color-mix(in srgb, var(--accent-2) 72%, var(--surface3)); }
+:root[data-theme='dark'] .tbc .r2 { background: color-mix(in srgb, var(--accent-2) 50%, var(--surface3)); }
+:root[data-theme='dark'] .tbc .r3 { background: color-mix(in srgb, var(--accent-2) 34%, var(--surface3)); }
+
+/* Popovers are the top of the ladder: lighter than the card, a stronger edge. */
+:root[data-theme='dark'] :is(.notifpanel, .profmenu, .bld-pop) { background: var(--popover); border-color: var(--border-strong); }
+
+/* Course cover colours are content, not chrome: calm them so they do not outshout the blue accent. */
+:root[data-theme='dark'] .bld-cover-plain { filter: saturate(.7) brightness(.88); }
+:root[data-theme='dark'] .progress > i { background: linear-gradient(90deg, var(--accent-bar), var(--accent-2)); }
+:root[data-theme='dark'] .progress.ok > i { background: var(--ok); }

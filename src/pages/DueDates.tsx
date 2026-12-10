@@ -6,10 +6,10 @@ import { utcDay } from '../../shared/insights';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import type { CohortRow, CourseCard } from '../lib/people';
-import { href } from '../lib/router';
 import { useQueryText } from '../lib/hashQuery';
-import { Badge, Button, PageHead } from '../ui';
+import { Badge, Button, EmptyState, IconButton, PageHead, SearchSelect, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
+import { useTablePage } from './Dashboards';
 
 interface DueRow { userId: string; name: string; email: string; courseId: string; courseTitle: string; due: string; done: boolean; setBy: string | null }
 type Kind = 'user' | 'team' | 'group' | 'all';
@@ -64,7 +64,7 @@ export function DueDatesPage() {
     return d.filter((r) => !n || `${r.name} ${r.email} ${r.courseTitle}`.toLowerCase().includes(n));
   }, [list, filter]);
 
-  if (people.state === 'loading' || courses.state === 'loading') return <PageHead kicker="Manage" title="Due dates">Loading...</PageHead>;
+  if (people.state === 'loading' || courses.state === 'loading') return <div className="stack page-gap"><PageHead kicker="Manage" title="Due dates" /><Skeleton className="adm-skel" lines={5} /><Skeleton className="adm-skel" lines={4} /></div>;
   const courseList = courses.state === 'ok' ? courses.data : [];
   const target = kind === 'user' ? { kind, id: userId } : kind === 'team' ? { kind, managerId: teamOf } : kind === 'group' ? { kind, groupId } : { kind };
   const problem = !courseId ? 'Pick a course' : kind === 'user' && !userId ? 'Pick a person' : kind === 'team' && !teamOf ? 'Pick a manager' : kind === 'group' && !groupId ? 'Pick a group' : dueProblem(day, today);
@@ -93,7 +93,7 @@ export function DueDatesPage() {
 
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Due dates" back={{ href: href(), label: 'Home' }}>
+      <PageHead kicker="Manage" title="Due dates">
         {admin ? 'Set the date a course should be finished by, for one person, a team or everyone.' : 'Set the date a course should be finished by, for one of your direct reports or your whole team.'} Each person is told, and gets a reminder 7 days and 1 day before, and once if it is missed.
       </PageHead>
 
@@ -116,18 +116,18 @@ export function DueDatesPage() {
           </label>
           {kind === 'user' && (
             <label>Person
-              <select value={userId} onChange={(e) => setUserId(e.target.value)}>
-                <option value="">Pick a person</option>
-                {learners.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.email})</option>)}
-              </select>
+              <SearchSelect
+                value={userId} onChange={setUserId} aria-label="Person"
+                options={[{ value: '', label: 'Pick a person' }, ...learners.map((p) => ({ value: p.id, label: p.name, hint: p.email }))]}
+              />
             </label>
           )}
           {kind === 'team' && admin && (
             <label>Team of
-              <select value={managerId} onChange={(e) => setManagerId(e.target.value)}>
-                <option value="">Pick a manager</option>
-                {managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
+              <SearchSelect
+                value={managerId} onChange={setManagerId} aria-label="Team of"
+                options={[{ value: '', label: 'Pick a manager' }, ...managers.map((m) => ({ value: m.id, label: m.name, hint: m.email }))]}
+              />
             </label>
           )}
           {kind === 'group' && admin && (
@@ -155,32 +155,42 @@ export function DueDatesPage() {
           <h2 id="due-list" className="h3">{admin ? 'Every due date' : 'Due dates of your team'} {list.state === 'ok' && <span className="count">{list.data.due.length}</span>}</h2>
           <input className="duefind" type="search" placeholder="Search person or course" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Search due dates" />
         </div>
-        {list.state === 'loading' ? <p className="muted">Loading...</p>
+        {list.state === 'loading' ? <Skeleton className="adm-skel" lines={4} />
           : list.state === 'error' ? <p className="warnText">{list.error}</p>
-          : rows.length === 0 ? <div className="admempty">{list.data.due.length ? 'No due date matches this search.' : 'No due dates yet. Set one above.'}</div>
-          : (
-            <div className="admtablewrap">
-              <table className="admtable duetable">
-                <colgroup><col className="c-person" /><col /><col className="c-day" /><col className="c-state" /><col className="c-act" /></colgroup>
-                <thead><tr><th>Person</th><th>Course</th><th>Due</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
-                <tbody>
-                  {rows.map((r) => {
-                    const l = dueLabel(r.due, today);
-                    return (
-                      <tr key={r.userId + r.courseId}>
-                        <td><b>{r.name}</b><div className="small muted">{r.email}</div></td>
-                        <td>{r.courseId === 'fde' ? 'FDE Program' : r.courseTitle}{r.setBy && <div className="small muted">Set by {r.setBy}</div>}</td>
-                        <td className="dueday">{longDay(r.due)}</td>
-                        <td>{r.done ? <Badge tone="ok">Finished</Badge> : <Badge tone={l.tone}>{l.text}</Badge>}</td>
-                        <td><button type="button" className="admlink" onClick={() => void removeOne(r)}>Remove</button></td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+          : rows.length === 0 ? <EmptyState title={list.data.due.length ? 'No due date matches this search.' : 'No due dates yet. Set one above.'} />
+          : <DueTable rows={rows} today={today} removeOne={removeOne} />}
       </section>
     </div>
+  );
+}
+
+/** Every due date, 15 rows per page with a Pager footer; Due and Status sit on the right, Remove is an icon button with a tooltip. */
+function DueTable({ rows, today, removeOne }: { rows: DueRow[]; today: string; removeOne: (r: DueRow) => Promise<void> }) {
+  const pg = useTablePage(rows, 15);
+  return (
+    <>
+      <div className={`admtablewrap${pg.wrap}`}>
+        <table className="admtable duetable">
+          <colgroup><col className="c-person" /><col /><col className="c-day" /><col className="c-state" /><col className="c-act" /></colgroup>
+          <thead><tr><th>Person</th><th>Course</th><th className="num">Due</th><th className="end">Status</th><th className="end"><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody ref={pg.body}>
+            {pg.rows.map((r) => {
+              const l = dueLabel(r.due, today);
+              const course = r.courseId === 'fde' ? 'FDE Program' : r.courseTitle;
+              return (
+                <tr key={r.userId + r.courseId}>
+                  <td><b title={r.name}>{r.name}</b><div className="small muted" title={r.email}>{r.email}</div></td>
+                  <td data-label="Course"><span className="due-course" title={course}>{course}</span>{r.setBy && <div className="small muted">Set by {r.setBy}</div>}</td>
+                  <td className="dueday num" data-label="Due">{longDay(r.due)}</td>
+                  <td className="end" data-label="Status">{r.done ? <Badge tone="ok">Finished</Badge> : <Badge tone={l.tone}>{l.text}</Badge>}</td>
+                  <td className="end" data-label="Actions"><IconButton icon="trash" label={`Remove the due date of ${course} for ${r.name}`} tone="danger" onClick={() => void removeOne(r)} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {pg.foot}
+    </>
   );
 }

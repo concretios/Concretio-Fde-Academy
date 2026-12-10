@@ -1,0 +1,160 @@
+/* =====================================================================================================
+   Sign in, sign up, reset: an open book in a soft page frame. Every class is authx-prefixed.
+   The whole screen is always LIGHT, in both themes: the colour tokens it uses are re-declared on .authx from the
+   light palette in styles.css, so the app's dark theme (set on <html>) never reaches it. Update these if the light
+   tokens change. Motion: transform and opacity only, inside prefers-reduced-motion: no-preference.
+   ===================================================================================================== */
+.authx {
+  color-scheme: light;
+  --bg: #eceef1; --surface: #ffffff; --surface2: #f6f7f9; --surface3: #e3e6ea;
+  --border: #e0e3e8; --text: #0f172a; --text-2: #3a4452; --muted: #5c6573;
+  --accent: #1565c0; --accent-hover: #0f52a0; --accent-soft: #e8f1fb; --accent-text: #ffffff; --accent-ink: #0f52a0; --accent-edge: #0b3d78; --accent-2: #1b8be0;
+  --link: #0f52a0; --link-hover: #0b3d78; --btn-line: #757f8f; --hover: #f6f7f9;
+  --bad: #b3261e; --bad-soft: #fbe4e2; --ok: #1a7648; --ok-soft: #e0f3e8; --warn: #8f5e00;
+  --focus: #1565c0; --focus-ring: #1565c0; --disabled-bg: #f6f7f9;
+  --authx-r: 28px; --authx-lap: 36px; --authx-end: color-mix(in srgb, var(--accent) 60%, var(--accent-2));
+  min-height: 100vh; min-height: 100dvh; padding: 24px; display: grid; place-items: center; color: var(--text);
+  background:
+    radial-gradient(60% 55% at 10% 8%, color-mix(in srgb, var(--accent-2) 20%, transparent), transparent 72%),
+    radial-gradient(50% 50% at 92% 12%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+    radial-gradient(60% 60% at 78% 96%, color-mix(in srgb, var(--accent-2) 16%, transparent), transparent 72%),
+    #eef2f8;
+}
+
+/* ---------- the book ---------- */
+.authx-book {
+  position: relative; isolation: isolate; overflow: hidden; display: flex; width: 100%; max-width: 1280px;
+  min-height: 760px; min-height: min(760px, calc(100dvh - 48px)); border-radius: var(--authx-r);
+  box-shadow: 0 30px 80px -24px rgba(15, 23, 42, .32), 0 2px 10px rgba(15, 23, 42, .08);
+}
+
+/* ---------- left page: pale blue ---------- */
+.authx-side {
+  position: relative; overflow: hidden; flex: 0 0 48%; display: flex; flex-direction: column; gap: 32px;
+  padding: 40px calc(var(--authx-lap) + 44px) 40px 48px; color: var(--text);
+  background: linear-gradient(160deg, #f1f6fd 0%, #e3edfa 55%, #d4e4f7 100%);
+}
+.authx-side > :not(.authx-deco) { position: relative; z-index: 1; }
+.authx-kicker { font-size: .8125rem; font-weight: 600; letter-spacing: .06em; color: var(--accent-edge); }
+.authx-hero { position: relative; flex: 1; display: grid; place-items: center; min-height: 240px; text-align: center; }
+.authx-hero h1 { position: relative; margin: 0; max-width: 15ch; font-size: 2.75rem; font-weight: 700; line-height: 1.12; letter-spacing: -.02em; color: var(--text); text-wrap: balance; }
+.authx-points { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.authx-points li { display: grid; gap: 4px; align-content: start; padding-top: 12px; border-top: 1px solid rgba(21, 101, 192, .28); }
+.authx-points b { font-size: .875rem; font-weight: 600; color: var(--text); }
+.authx-points span { font-size: .8125rem; line-height: 1.5; color: var(--text-2); }
+.authx-brand { display: inline-flex; align-items: center; padding: 8px 16px; border-radius: 999px; background: #0f172a; } /* the logo file is white, so it sits on a navy chip */
+.authx-brand img { display: block; width: auto; }
+.authx-brand-band { display: none; align-self: flex-start; }
+
+/* decoration: static picture by default, moving only when motion is welcome */
+.authx-deco { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.authx-orb { position: absolute; width: 480px; height: 480px; border-radius: 50%; background: radial-gradient(circle, rgba(27, 139, 224, .22), rgba(27, 139, 224, 0) 68%); }
+.authx-orb.a { top: -160px; right: -120px; }
+.authx-orb.b { bottom: -200px; left: -140px; width: 540px; height: 540px; background: radial-gradient(circle, rgba(21, 101, 192, .18), rgba(21, 101, 192, 0) 68%); }
+.authx-orb.c { top: 42%; left: -180px; width: 380px; height: 380px; background: radial-gradient(circle, rgba(27, 139, 224, .16), rgba(27, 139, 224, 0) 68%); }
+.authx-rings { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.authx-ring { position: absolute; width: var(--d); height: var(--d); left: calc(var(--d) / -2); top: calc(var(--d) / -2); border-radius: 50%; border: 1px solid rgba(21, 101, 192, .26); opacity: .75; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .authx-book { animation: authx-in .3s ease-out both; }
+  .authx-ring { animation: authx-breathe 10s ease-in-out infinite; animation-delay: calc(var(--i) * -3.3s); }
+  .authx-orb { will-change: transform; }
+  .authx-orb.a { animation: authx-drift-a 26s ease-in-out infinite alternate; }
+  .authx-orb.b { animation: authx-drift-b 30s ease-in-out infinite alternate; }
+  .authx-orb.c { animation: authx-drift-c 20s ease-in-out infinite alternate; }
+}
+@keyframes authx-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes authx-breathe { 0%, 100% { transform: scale(.94); opacity: .35; } 50% { transform: scale(1.06); opacity: .9; } }
+@keyframes authx-drift-a { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(-80px, 70px, 0) scale(1.12); } }
+@keyframes authx-drift-b { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(90px, -60px, 0) scale(1.1); } }
+@keyframes authx-drift-c { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(70px, -50px, 0) scale(1.15); } }
+
+/* ---------- right page: white, curling over the left ---------- */
+.authx-panel {
+  position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column;
+  margin-left: calc(var(--authx-lap) * -1); padding: 28px 48px 24px 72px; background: var(--surface); color: var(--text);
+  border-radius: var(--authx-r) 0 0 var(--authx-r);
+  box-shadow: -18px 0 36px -8px rgba(15, 23, 42, .26), -2px 0 8px rgba(15, 23, 42, .08);
+}
+.authx-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; }
+.authx-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; margin-right: -14px; border: 0; border-radius: 999px; background: transparent; color: var(--link); font-size: .9375rem; font-weight: 600; cursor: pointer; }
+.authx-switch:hover { background: var(--hover); text-decoration: underline; text-underline-offset: 3px; }
+.authx-body { flex: 1; display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 400px; padding: 32px 0; }
+.authx-title { margin: 0 0 8px; font-size: 2.5rem; font-weight: 500; line-height: 1.15; letter-spacing: -.02em; color: var(--text); }
+.authx-lead { margin: 0 0 24px; font-size: .9375rem; line-height: 1.6; color: var(--muted); }
+.authx-form { display: grid; gap: 16px; }
+.authx-field { display: grid; gap: 6px; }
+.authx-field > label, label.authx-field { font-size: .8125rem; font-weight: 600; color: var(--text-2); }
+.authx-pw { position: relative; }
+
+/* pill inputs. html:root raises specificity above the dark theme's input rules, which this page must ignore. */
+html:root .authx input.authx-input:not(:disabled) {
+  display: block; width: 100%; min-height: 52px; padding: 0 22px; border: 1px solid var(--btn-line); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 1rem; font-weight: 400; box-shadow: none; transition: border-color .12s, box-shadow .12s;
+}
+html:root .authx input.authx-input:not(:disabled):hover { border-color: var(--text-2); }
+html:root .authx input.authx-input:not(:disabled):focus { border-color: var(--focus-ring); box-shadow: 0 0 0 3px rgba(21, 101, 192, .18); }
+html:root .authx input.authx-input[aria-invalid='true'] { border-color: var(--bad); }
+.authx .authx-pw .authx-input { padding-right: 56px; }
+.authx-input::placeholder { color: var(--muted); opacity: 1; }
+.authx-eye { position: absolute; right: 6px; top: 50%; width: 40px; height: 40px; margin-top: -20px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.authx-eye:hover { background: var(--hover); color: var(--text); }
+
+.authx-link { align-self: flex-start; display: inline-flex; align-items: center; min-height: 32px; padding: 0 4px; margin: 0; border: 0; border-radius: 6px; background: transparent; color: var(--link); font-size: .875rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+.authx-link:hover { color: var(--link-hover); text-decoration: underline; text-underline-offset: 3px; }
+.authx-forgot { margin-top: -8px; }
+.authx-body > .authx-link { margin-top: 20px; }
+
+/* primary: full width pill, blue gradient. Light end stop kept dark enough for white text (4.75:1). */
+html:root .authx .authx-submit.btn { width: 100%; min-height: 52px; margin-top: 4px; border-radius: 999px; font-size: 1rem; gap: 10px; }
+html:root .authx .authx-submit.btn.primary:not(:disabled) { background: linear-gradient(100deg, var(--accent-hover) 0%, var(--accent) 55%, var(--authx-end) 100%); border-color: transparent; box-shadow: 0 6px 16px -6px rgba(21, 101, 192, .55); }
+html:root .authx .authx-submit.btn.primary:not(:disabled):hover { background: linear-gradient(100deg, var(--accent-edge) 0%, var(--accent-hover) 55%, var(--authx-end) 100%); }
+html:root .authx .authx-submit.btn.primary:disabled { box-shadow: none; }
+.authx-submit .icon { flex: none; }
+
+.authx-google.btn { display: flex; width: 100%; min-height: 52px; border-radius: 999px; font-size: .9375rem; font-weight: 600; }
+.authx-or { display: flex; align-items: center; gap: 12px; margin: 16px 0; font-size: .8125rem; color: var(--muted); }
+.authx-or::before, .authx-or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+.authx-msg { border-radius: 16px; padding: 10px 16px; color: var(--text); font-size: .9375rem; }
+.authx-msg.bad { background: var(--bad-soft); border: 1px solid var(--bad); }
+.authx-msg.ok { background: var(--ok-soft); border: 1px solid var(--ok); }
+.authx-hint { margin: 0; font-size: .8125rem; color: var(--warn); }
+.authx-foot { margin-top: auto; padding-top: 8px; font-size: .8125rem; color: var(--muted); }
+
+/* ---------- touch targets ---------- */
+@media (pointer: coarse), (max-width: 979px) {
+  .authx-link { min-height: 44px; }
+  .authx-forgot { margin-top: -12px; }
+  .authx-eye { width: 44px; height: 44px; margin-top: -22px; right: 4px; }
+}
+
+/* ---------- narrower books ---------- */
+@media (max-width: 1199px) {
+  .authx-side { padding-left: 36px; padding-right: calc(var(--authx-lap) + 32px); }
+  .authx-hero h1 { font-size: 2.25rem; }
+  .authx-points { grid-template-columns: 1fr; gap: 12px; }
+  .authx-points li { padding-top: 10px; }
+  .authx-panel { padding-left: 56px; padding-right: 36px; }
+  .authx-title { font-size: 2.25rem; }
+}
+
+/* ---------- stacked: pale band on top, white page curls over its bottom edge ---------- */
+@media (max-width: 900px) {
+  .authx { padding: 12px; --authx-lap: 32px; }
+  .authx-book { flex-direction: column; min-height: calc(100dvh - 24px); }
+  .authx-side { flex: none; gap: 16px; padding: 24px 20px calc(var(--authx-lap) + 20px); }
+  .authx-brand-band { display: inline-flex; }
+  .authx-kicker, .authx-points, .authx-rings { display: none; }
+  .authx-hero { min-height: 0; text-align: left; place-items: start; }
+  .authx-hero h1 { max-width: 24ch; font-size: 1.75rem; }
+  .authx-panel { flex: 1 0 auto; margin-left: 0; margin-top: calc(var(--authx-lap) * -1); padding: 16px 20px 20px; border-radius: var(--authx-r) var(--authx-r) 0 0; box-shadow: 0 -14px 30px -8px rgba(15, 23, 42, .22), 0 -2px 8px rgba(15, 23, 42, .08); }
+  .authx-top .authx-brand { display: none; }
+  .authx-top { justify-content: flex-end; }
+  .authx-body { max-width: 440px; margin-inline: auto; padding: 20px 0 24px; }
+  .authx-title { font-size: 2rem; }
+}
+@media (max-width: 480px) {
+  .authx-title { font-size: 1.75rem; }
+  .authx-hero h1 { font-size: 1.5rem; }
+}

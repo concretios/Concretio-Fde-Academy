@@ -6,13 +6,14 @@ import type { CourseAccess } from '../../shared/courses';
 import { dueLabel, dueProblem, longDay } from '../../shared/due';
 import { utcDay } from '../../shared/insights';
 import { useApi } from '../lib/api';
-import { Badge, Button } from '../ui';
+import { Badge, Button, EmptyState, IconButton, SearchSelect, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { Icon } from '../ui/icons';
 import { refreshMenuCourses } from './Courses';
 import { PeoplePicker, type PickPerson } from '../components/PeoplePicker';
 import { Fold } from '../components/Fold';
 import type { Group } from './Groups';
+import { useTablePage } from './Dashboards';
 
 interface Member { userId: string; name: string; email: string; role: string; disabled: boolean; manager: string | null; by: string | null; at: number; due: string | null; started: boolean; done: boolean }
 type Person = PickPerson;
@@ -107,10 +108,10 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
             </label>
             {kind === 'team' && (
               <label>Team of
-                <select value={managerId} onChange={(e) => setManagerId(e.target.value)}>
-                  <option value="">Pick a manager</option>
-                  {managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </select>
+                <SearchSelect
+                  value={managerId} onChange={setManagerId} aria-label="Team of"
+                  options={[{ value: '', label: 'Pick a manager' }, ...managers.map((m) => ({ value: m.id, label: m.name, hint: m.email }))]}
+                />
               </label>
             )}
             {kind === 'group' && (
@@ -134,31 +135,41 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
       )}
       {note && <p className={`small ${note.bad ? 'warnText' : 'muted'}`} role="status">{note.text}</p>}
 
-      {list.state === 'loading' ? <p className="muted">Loading...</p>
+      {list.state === 'loading' ? <Skeleton lines={4} />
         : list.state === 'error' ? <p className="warnText">{list.error}</p>
-        : members.length === 0 ? <div className="admempty">{access === 'assigned' ? 'Nobody is assigned yet, so only admins can see this course.' : 'Not assigned to anyone yet.'}</div>
-        : (
-          <div className="admtablewrap">
-            <table className="admtable duetable">
-              <colgroup><col className="c-person" /><col /><col className="c-day" /><col className="c-state" /><col className="c-act" /></colgroup>
-              <thead><tr><th>Person</th><th>Assigned</th><th>Due</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
-              <tbody>
-                {members.map((m) => {
-                  const l = m.due ? dueLabel(m.due, today) : null;
-                  return (
-                    <tr key={m.userId}>
-                      <td><b>{m.name}</b><div className="small muted">{m.email}{m.manager ? `, reports to ${m.manager}` : ''}</div></td>
-                      <td className="small muted">{new Date(m.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}{m.by ? ` by ${m.by}` : ''}</td>
-                      <td className="dueday">{m.due ? longDay(m.due) : <span className="muted">No due date</span>}</td>
-                      <td>{m.disabled ? <Badge>Disabled</Badge> : m.done ? <Badge tone="ok">Finished</Badge> : l && l.tone === 'bad' ? <Badge tone="bad">{l.text}</Badge> : m.started ? <Badge tone="info">Started</Badge> : <Badge>Not started</Badge>}</td>
-                      <td><button type="button" className="admlink" onClick={() => void remove(m)}>Remove</button></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+        : members.length === 0 ? <EmptyState title={access === 'assigned' ? 'Nobody is assigned yet, so only admins can see this course.' : 'Not assigned to anyone yet.'} />
+        : <MemberTable members={members} today={today} remove={remove} />}
     </Fold>
+  );
+}
+
+/** The assigned people: 10 rows per page with a Pager footer; Due and Status sit on the right, Remove is an icon button. */
+function MemberTable({ members, today, remove }: { members: Member[]; today: string; remove: (m: Member) => Promise<void> }) {
+  const pg = useTablePage(members, 10);
+  return (
+    <>
+      <div className={`admtablewrap${pg.wrap}`}>
+        <table className="admtable duetable">
+          <colgroup><col className="c-person" /><col /><col className="c-day" /><col className="c-state" /><col className="c-act" /></colgroup>
+          <thead><tr><th>Person</th><th>Assigned</th><th className="num">Due</th><th className="end">Status</th><th className="end"><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody ref={pg.body}>
+            {pg.rows.map((m) => {
+              const l = m.due ? dueLabel(m.due, today) : null;
+              const who = `${m.email}${m.manager ? `, reports to ${m.manager}` : ''}`;
+              return (
+                <tr key={m.userId}>
+                  <td><b title={m.name}>{m.name}</b><div className="small muted" title={who}>{who}</div></td>
+                  <td className="small muted" data-label="Assigned">{new Date(m.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}{m.by ? ` by ${m.by}` : ''}</td>
+                  <td className="dueday num" data-label="Due">{m.due ? longDay(m.due) : <span className="muted">No due date</span>}</td>
+                  <td className="end" data-label="Status">{m.disabled ? <Badge>Disabled</Badge> : m.done ? <Badge tone="ok">Finished</Badge> : l && l.tone === 'bad' ? <Badge tone="bad">{l.text}</Badge> : m.started ? <Badge tone="info">Started</Badge> : <Badge>Not started</Badge>}</td>
+                  <td className="end" data-label="Actions"><IconButton icon="trash" label={`Take ${m.name} off the course`} tone="danger" onClick={() => void remove(m)} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {pg.foot}
+    </>
   );
 }

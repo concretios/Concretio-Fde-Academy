@@ -1,6 +1,6 @@
 // End to end API test against the real Express app with a temporary JSON store and a fake Google. Run: npm run test:api
 import bcrypt from 'bcryptjs';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { emptyProgress, isForeignLocal, type ProgressData } from '../shared/progress';
@@ -481,8 +481,40 @@ try {
   const allIds: string[] = ((await pw.call('GET', '/api/courses/expense-policy')).j?.course?.body?.lessons ?? []).map((l: { id: string }) => l.id);
   const pdata = (await pw.call('GET', '/api/progress')).j?.data;
   await pw.call('PUT', '/api/progress', { data: { ...pdata, courses: { ...pdata.courses, [made?.id]: { ...pdata.courses[made?.id], lessons: Object.fromEntries(allIds.map((id) => [id, 2000])) } } } });
+  // ---- certificate templates: settings, assignment, and the template a certificate is issued with ----
+  const cs0 = await boss.call('GET', '/api/admin/cert-settings');
+  check('templates: an admin reads the settings, six templates and the defaults', cs0.s === 200 && cs0.j?.templates?.length === 6 && cs0.j?.settings?.defaultCertificate === 'classic' && cs0.j?.settings?.defaultBadge === 'seal', JSON.stringify(cs0.j));
+  check('templates: nothing is assigned yet', Object.values(cs0.j?.usage ?? {}).every((l) => (l as unknown[]).length === 0) && Object.keys(cs0.j?.usage ?? {}).length === 6);
+  check('templates: a learner cannot read or change the settings', (await pw.call('GET', '/api/admin/cert-settings')).s === 403 && (await pw.call('PUT', '/api/admin/cert-settings', cs0.j?.settings)).s === 403 && (await new Client().call('GET', '/api/admin/cert-settings')).s === 401);
+  const tweaked = { defaultCertificate: 'classic', defaultBadge: 'shield', tweaks: { modern: { accent: 'teal', showLogo: false, heading: 'Well done', intro: 'Awarded to', signature: 'Head of Learning' } } };
+  const csPut = await boss.call('PUT', '/api/admin/cert-settings', tweaked);
+  check('templates: valid settings save and come back', csPut.s === 200 && csPut.j?.settings?.defaultBadge === 'shield' && JSON.stringify((await boss.call('GET', '/api/admin/cert-settings')).j?.settings) === JSON.stringify(tweaked), JSON.stringify(csPut.j));
+  const csBad = await boss.call('PUT', '/api/admin/cert-settings', { ...tweaked, defaultCertificate: 'seal' });
+  check('templates: a badge as the default certificate is refused with the message', csBad.s === 400 && csBad.j?.error === 'The default certificate must be a certificate template.', JSON.stringify(csBad.j));
+  check('templates: the refused save changed nothing', (await boss.call('GET', '/api/admin/cert-settings')).j?.settings?.defaultCertificate === 'classic');
+  check('templates: the change is in the activity log', ((await boss.call('GET', '/api/admin/activity')).j?.activity ?? []).some((a: { text: string }) => a.text === 'Boss changed the certificate templates'));
+  check('templates: the bulk route is admin only and needs a known template and course', (await pw.call('PUT', '/api/admin/cert-templates/modern/courses', { courseIds: [made?.id] })).s === 403
+    && (await boss.call('PUT', '/api/admin/cert-templates/nope/courses', { courseIds: [] })).s === 404
+    && (await boss.call('PUT', '/api/admin/cert-templates/modern/courses', { courseIds: ['no-such-course'] })).s === 400
+    && (await boss.call('PUT', '/api/admin/cert-templates/modern/courses', { courseIds: ['fde'] })).s === 400
+    && (await boss.call('PUT', '/api/admin/cert-templates/modern/courses', {})).s === 400);
+  const readMade = async () => (await boss.call('GET', '/api/courses/expense-policy')).j?.course;
+  const asSaved = async () => { const c = await readMade(); return { title: c.title, summary: c.summary, body: c.body }; };
+  const assign = await boss.call('PUT', '/api/admin/cert-templates/modern/courses', { courseIds: [made?.id] });
+  check('templates: the bulk route assigns a template to a course', assign.s === 200 && assign.j?.courses?.[0]?.id === made?.id, JSON.stringify(assign.j));
+  check('templates: the assignment reads back on the course and in usage', (await readMade())?.certTemplateId === 'modern' && (await boss.call('GET', '/api/admin/cert-settings')).j?.usage?.modern?.some((c: { id: string }) => c.id === made?.id));
+  check('templates: a badge cannot be put in the certificate slot of a course', (await boss.call('PUT', `/api/admin/courses/${made?.id}`, { ...(await asSaved()), certTemplateId: 'seal' })).s === 400);
+  check('templates: saving a course without template fields keeps its template', (await boss.call('PUT', `/api/admin/courses/${made?.id}`, await asSaved())).s === 200 && (await readMade())?.certTemplateId === 'modern');
   const first = await claim(pw);
   const cid: string = first.j?.certificate?.id ?? '';
+  check('templates: the certificate is issued with the course template', first.j?.certificate?.template?.id === 'modern' && first.j?.certificate?.template?.shape === 'certificate' && first.j?.certificate?.template?.tweaks?.accent === 'teal' && first.j?.certificate?.template?.tweaks?.heading === 'Well done', JSON.stringify(first.j));
+  check('templates: the learner response also carries the badge, default when the course has none', first.j?.certificate?.badge?.id === 'shield' && first.j?.certificate?.badge?.tweaks?.heading === 'Course complete', JSON.stringify(first.j?.certificate?.badge));
+  check('templates: the stored certificate carries templateId', (await boss.call('GET', '/api/admin/certificates')).j?.certificates?.some((c: { id: string }) => c.id === cid) === true && JSON.parse(readFileSync(DATA_FILE, 'utf8')).certificates.find((c: { id: string }) => c.id === cid)?.templateId === 'modern');
+  check('templates: the learner list carries the template too', ((await pw.call('GET', '/api/certificates/mine')).j?.certificates ?? []).find((c: { id: string }) => c.id === cid)?.template?.id === 'modern');
+  const unassign = await boss.call('PUT', '/api/admin/cert-templates/modern/courses', { courseIds: [] });
+  check('templates: an empty list clears the course, and an issued certificate keeps its template', unassign.s === 200 && (await readMade())?.certTemplateId === null && ((await pw.call('GET', '/api/certificates/mine')).j?.certificates ?? []).find((c: { id: string }) => c.id === cid)?.template?.id === 'modern');
+  check('templates: the public verify answer keeps its keys', JSON.stringify(Object.keys((await new Client().call('GET', `/api/verify/${cid}`)).j?.certificate ?? {}).sort()) === JSON.stringify(['course', 'id', 'issuedAt', 'name', 'revokedAt', 'status']));
+
   check('IN3-T557: completing the course issues a certificate', first.s === 201 && /^CIO-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{10}$/.test(cid) && first.j?.certificate?.status === 'valid' && first.j?.certificate?.name === 'Pat Password', JSON.stringify(first.j));
   const again = await claim(pw);
   check('IN3-T557: claiming twice returns the same certificate', again.s === 200 && again.j?.created === false && again.j?.certificate?.id === cid);

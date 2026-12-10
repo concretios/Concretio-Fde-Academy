@@ -9,7 +9,7 @@ export interface MilestoneDef {
   id: string;
   title: string;
   desc: string;
-  kind: 'level' | 'badge' | 'module' | 'final';
+  kind: 'level' | 'badge' | 'module' | 'final' | 'course';
   level?: SfLevel;
   /** Certificate page this milestone unlocks (a level id, or "final"). Badges have none. */
   cert?: string;

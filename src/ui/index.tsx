@@ -1,6 +1,7 @@
 // Academy UI kit. Every page and block builds on these primitives only.
 // This is the single adapter layer: replacing these with Focus UI components later is a one-folder change.
 import { Fragment, forwardRef, useState, useSyncExternalStore, type ReactNode, type ButtonHTMLAttributes } from 'react';
+import * as RTabs from '@radix-ui/react-tabs';
 import { conceptMap } from '../content';
 import { MEDIA_LINE, mediaSrc } from '../../shared/media';
 import { parseYouTube } from '../../shared/youtube';
@@ -8,8 +9,24 @@ import { YouTubePlayer } from '../components/YouTubePlayer';
 import { Icon } from './icons';
 import { CloseButton, Modal } from './Modal';
 
-export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger'; size?: 'sm' }>(
-  ({ variant, size, className = '', ...p }, ref) => <button ref={ref} {...p} className={`btn ${variant ?? ''} ${size ?? ''} ${className}`} />,
+export { PagedList } from './PagedList';
+export { Pager, usePaging } from './Pager';
+export { Skeleton } from './Skeleton';
+export { EmptyState } from './EmptyState';
+export { StatCard } from './StatCard';
+export { IconButton } from './IconButton';
+export { SearchSelect } from './SearchSelect';
+
+/** `loading` shows a spinner, keeps the width, and blocks clicks; the label stays for screen readers. It uses `aria-disabled`, not the native
+ *  `disabled`, so a focused button that starts loading keeps focus (inside a Modal, focus would otherwise fall out to the page). */
+export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger'; size?: 'sm'; loading?: boolean }>(
+  ({ variant, size, loading, className = '', disabled, onClick, ...p }, ref) => (
+    <button
+      ref={ref} {...p} disabled={disabled} aria-busy={loading || undefined} aria-disabled={loading || undefined}
+      onClick={loading ? (e) => e.preventDefault() : onClick} // no click, and no form submit, while loading
+      className={`btn ${variant ?? ''} ${size ?? ''} ${loading ? 'loading' : ''} ${className}`}
+    />
+  ),
 );
 
 export function LinkButton({ href, variant, size, children }: { href: string; variant?: 'primary' | 'ghost'; size?: 'sm'; children: ReactNode }) {
@@ -63,13 +80,29 @@ export function Crumbs({ items }: { items: { label: string; href?: string }[] })
   );
 }
 
-export function PageHead({ kicker, title, back, children }: { kicker?: string; title: string; back?: { href: string; label: string }; children?: ReactNode }) {
+/** "Back to courses" -> "Courses": the old `back` prop becomes a one-item trail. */
+const trailLabel = (label: string) => { const t = label.replace(/^back to\s+/i, ''); return t.charAt(0).toUpperCase() + t.slice(1); };
+
+/** The top of a page. `trail` lists the ancestors (links, in order); the current page is the title, so it is not in the trail. Top-level pages have no trail.
+ *  Below 640 px the trail shows only the last ancestor as a single "Parent" link. `back` is the old single link, kept as a one-item trail. */
+export function PageHead({ kicker, title, back, trail, children, actions }: { kicker?: string; title: string; back?: { href: string; label: string }; trail?: { label: string; href?: string }[]; children?: ReactNode; actions?: ReactNode }) {
+  // Home is the sidebar's first item, so it is never a trail item: a page that only led back to Home shows no trail.
+  const items = (trail ?? (back ? [{ label: trailLabel(back.label), href: back.href }] : [])).filter((it) => it.label.toLowerCase() !== 'home');
+  const up = [...items].reverse().find((it) => it.href);
   return (
     <div className="page-head">
-      {back && <BackLink href={back.href}>{back.label}</BackLink>}
-      {kicker && <div className="kicker">{kicker}</div>}
-      <h1>{title}</h1>
-      {children && <p>{children}</p>}
+      <div className="page-head-main">
+        {items.length > 0 && (
+          <nav className="trail" aria-label="Breadcrumb">
+            <ol>{items.map((it, i) => <li key={i}>{it.href ? <a href={it.href}>{it.label}</a> : <span>{it.label}</span>}</li>)}</ol>
+            {up && <a className="trail-up" href={up.href}><Icon name="chevronLeft" size={14} />{up.label}</a>}
+          </nav>
+        )}
+        {kicker && <div className="kicker">{kicker}</div>}
+        <h1>{title}</h1>
+        {children && <p>{children}</p>}
+      </div>
+      {actions && <div className="page-head-actions">{actions}</div>}
     </div>
   );
 }
@@ -77,14 +110,12 @@ export function PageHead({ kicker, title, back, children }: { kicker?: string; t
 export function Tabs({ tabs }: { tabs: { label: string; content: ReactNode }[] }) {
   const [i, setI] = useState(0);
   return (
-    <div>
-      <div className="tabs" role="tablist">
-        {tabs.map((t, k) => (
-          <button key={t.label} role="tab" aria-selected={k === i} className={`tab ${k === i ? 'on' : ''}`} onClick={() => setI(k)}>{t.label}</button>
-        ))}
-      </div>
-      <div>{tabs[i]?.content}</div>
-    </div>
+    <RTabs.Root value={String(i)} onValueChange={(v) => setI(Number(v))}>
+      <RTabs.List className="tabs" aria-label="Sections">
+        {tabs.map((t, k) => <RTabs.Trigger key={t.label} value={String(k)} className={`tab ${k === i ? 'on' : ''}`}>{t.label}</RTabs.Trigger>)}
+      </RTabs.List>
+      {tabs.map((t, k) => <RTabs.Content key={t.label} value={String(k)} className="tabpanel">{t.content}</RTabs.Content>)}
+    </RTabs.Root>
   );
 }
 

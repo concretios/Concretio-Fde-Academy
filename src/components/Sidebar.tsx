@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useState, type ReactNode, type Ref } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
 import { href } from '../lib/router';
 import { actions, useProgress } from '../lib/store';
@@ -25,6 +25,8 @@ interface Props {
   onToggleCollapsed: () => void;
   onPeek?: (on: boolean) => void;
   onHelp: () => void;
+  /** The aside itself, so the shell can trap focus in it while it is the mobile drawer. */
+  asideRef?: Ref<HTMLElement>;
 }
 
 /** Does this person review any course, and how many hand-ins wait for them. Looked up again when the page changes. */
@@ -64,7 +66,7 @@ function NavGroup({ id, title, count, rail, holdsActive, children }: { id: strin
   const toggle = () => save(!closed);
   const bodyId = `navgroup-${id}`;
   return (
-    <div className={`navgroup fold${open ? ' open' : ''}`}>
+    <div className={`navgroup fold${open ? ' open' : ''}${holdsActive ? ' has-active' : ''}`}>
       <button type="button" className="navtoggle lbl" onClick={toggle} aria-expanded={open} aria-controls={bodyId}
         title={open ? `Fold ${title}` : `Show ${title}`}>
         <span className="navtoggle-name">{title}</span>
@@ -95,7 +97,7 @@ function linksFor(role: Role, active: string, sub?: string): { home: Link[]; man
   return { home, manage };
 }
 
-function SidebarView({ active, activeSub, open, collapsed, peeking = false, onToggleCollapsed, onPeek, onHelp }: Props) {
+function SidebarView({ active, activeSub, open, collapsed, peeking = false, onToggleCollapsed, onPeek, onHelp, asideRef }: Props) {
   const p = useProgress();
   const auth = useAuth();
   const dark = p.theme === 'dark';
@@ -125,7 +127,7 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
     </a>
   );
   return (
-    <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Main navigation" onMouseEnter={() => onPeek?.(true)} onMouseLeave={() => onPeek?.(false)}>
+    <aside ref={asideRef} className={`sidebar ${open ? 'open' : ''}`} aria-label="Main navigation" onMouseEnter={() => onPeek?.(true)} onMouseLeave={() => onPeek?.(false)}>
       <div className="brand">
         <a href="#/" className="brandlink" aria-label="Concretio Academy, home">
           <img className="logo-full" src={LOGO_FULL} alt="Concretio" height={24} />
@@ -137,7 +139,6 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
           <Icon name={collapsed || peeking ? 'chevronsRight' : 'chevronsLeft'} />
         </button>
       </div>
-      <div className="product lbl">Academy</div>
 
       <button className="searchbtn" onClick={() => setSearchOpen(true)} title={`Search (${modKey} K)`}>
         <Icon name="search" /><span className="lbl">Search</span><kbd className="lbl">{modKey} K</kbd>

@@ -8,8 +8,9 @@ import { useApi } from '../lib/api';
 import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
-import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
-import { Badge, Button, Crumbs, LinkButton, PageHead, Rich } from '../ui';
+import { oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
+import { templateById, TEMPLATES, type TemplateId, type TemplateShape } from '../../shared/certTemplates';
+import { Badge, Button, EmptyState, IconButton, LinkButton, PageHead, Rich, SearchSelect, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
 import { Icon, type IconName } from '../ui/icons';
@@ -49,11 +50,13 @@ function CourseList() {
   const [qs, setQs] = useHashQuery(); // the stat-card filter lives in the URL (#/build?f=draft)
   const f = oneOf<Filter>(qs, 'f', ['all', 'published', 'draft', 'archived'], 'all');
   const setF = (v: Filter) => setQs({ f: orNull(v, 'all') });
+  const [q, setQ] = useQueryText('q'); // the search text lives in the URL too (#/build?q=security)
   const [note] = useState(listFlash);
   useEffect(() => { listFlash = null; }, []);
   const all = res.state === 'ok' ? res.data : [];
   const count = (s: CourseStatus) => all.filter((c) => c.status === s).length;
-  const shown = all.filter((c) => f === 'all' || c.status === f);
+  const needle = q.trim().toLowerCase();
+  const shown = all.filter((c) => (f === 'all' || c.status === f) && (!needle || c.title.toLowerCase().includes(needle)));
   // The numbers double as the filter: click one to see only those courses.
   const stats: { k: Filter; label: string; n: number; icon: IconName; tone: string }[] = [
     { k: 'all', label: 'Total courses', n: all.length, icon: 'layers', tone: 'accent' },
@@ -63,7 +66,7 @@ function CourseList() {
   ];
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Course builder" back={{ href: href(), label: 'Home' }}>Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
+      <PageHead kicker="Manage" title="Course builder">Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
       <div className="bld-stats" role="tablist" aria-label="Show courses">
         {stats.map((s) => (
           <button key={s.k} role="tab" aria-selected={f === s.k} className={`card bld-stat ${s.tone}${f === s.k ? ' on' : ''}`} onClick={() => setF(s.k)}>
@@ -73,13 +76,14 @@ function CourseList() {
         ))}
       </div>
       <div className="row bld-top">
+        <input className="input catq" type="search" placeholder="Search courses" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search courses by title" />
         <span className="muted small grow">{f === 'all' ? 'Every course' : `${STATUS_LABEL[f as CourseStatus]} courses`}{res.state === 'ok' ? `, ${shown.length}` : ''}</span>
         <LinkButton variant="primary" href={href('build', 'new')}><Icon name="plus" size={16} />New course</LinkButton>
       </div>
       {note && <div className="card bld-msg ok" role="status">{note}</div>}
-      {res.state === 'loading' && <div className="bld-grid">{[0, 1, 2].map((i) => <div key={i} className="card skel bld-skel" />)}</div>}
+      {res.state === 'loading' && <div className="bld-grid">{[0, 1, 2].map((i) => <Skeleton key={i} className="card bld-skel" lines={4} />)}</div>}
       {res.state === 'error' && <div className="card notice">{res.error}</div>}
-      {res.state === 'ok' && shown.length === 0 && <p className="muted">No {f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses yet.</p>}
+      {res.state === 'ok' && shown.length === 0 && <EmptyState title={needle ? `No ${f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses match "${q.trim()}".` : `No ${f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses yet.`} />}
       <ul className="bld-grid">
         {shown.map((c, i) => <BuilderCard key={c.id} c={c} i={i} />)}
       </ul>
@@ -120,9 +124,10 @@ function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
 const coverTone = (id: string) => [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % 6;
 
 /* ---------------- The editor ---------------- */
-interface Draft { title: string; summary: string; lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number; final: FinalAssessment | null }
-const EMPTY: Draft = { title: '', summary: '', lessons: [], quiz: [], passMark: 70, final: null };
-const toDraft = (c: Course): Draft => ({ title: c.title, summary: c.summary, lessons: c.body?.lessons ?? [], quiz: c.body?.quiz ?? [], passMark: c.body?.passMark ?? 70, final: c.body?.final ?? null });
+// certTemplateId and badgeTemplateId (null = the default) are not part of toInput: save() sends one only when the admin changed it, so a stale value never overwrites an assignment made elsewhere.
+interface Draft { title: string; summary: string; lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number; final: FinalAssessment | null; certTemplateId: TemplateId | null; badgeTemplateId: TemplateId | null }
+const EMPTY: Draft = { title: '', summary: '', lessons: [], quiz: [], passMark: 70, final: null, certTemplateId: null, badgeTemplateId: null };
+const toDraft = (c: Course): Draft => ({ title: c.title, summary: c.summary, lessons: c.body?.lessons ?? [], quiz: c.body?.quiz ?? [], passMark: c.body?.passMark ?? 70, final: c.body?.final ?? null, certTemplateId: c.certTemplateId ?? null, badgeTemplateId: c.badgeTemplateId ?? null });
 const toInput = (d: Draft) => ({ title: d.title, summary: d.summary, body: { lessons: d.lessons, quiz: d.quiz, passMark: d.passMark, final: d.final } });
 const backupKey = (slug: string | null) => `cca-builder:${slug ?? 'new'}`;
 let flash: string | null = null; // a message to show after a new course moves to its own address
@@ -187,7 +192,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
   const errRef = useRef<HTMLDivElement>(null);
   const say = (tone: 'err' | 'ok', text: string) => { setMsg({ tone, text }); if (tone === 'err') requestAnimationFrame(() => errRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); };
 
-  if (slug && res.state === 'loading') return <p className="muted">Loading the course...</p>;
+  if (slug && res.state === 'loading') return <div className="stack page-gap"><PageHead kicker="Manage" title="Course builder" /><Skeleton className="adm-skel" lines={6} /></div>;
   if (slug && res.state === 'error') return <div className="card stack"><b>{res.error === 'not-found' ? 'This course does not exist.' : res.error}</b><div><LinkButton href={href('build')} size="sm">All courses</LinkButton></div></div>;
   if (course?.builtin) return <div className="card stack"><b>The FDE Program is built in and cannot be edited here.</b><div><LinkButton href={href('build')} size="sm">All courses</LinkButton></div></div>;
 
@@ -197,7 +202,9 @@ function CourseEditor({ slug }: { slug: string | null }) {
   // Saves the content. Returns the saved course, or null when it failed (the message is shown).
   const save = async (): Promise<Course | null> => {
     if (!check.ok) { say('err', check.error); return null; }
-    const r = course ? await send('PUT', `/api/admin/courses/${course.id}`, toInput(d)) : await send('POST', '/api/admin/courses', toInput(d));
+    const was = JSON.parse(saved) as Draft;
+    const tpl = { ...(d.certTemplateId !== was.certTemplateId ? { certTemplateId: d.certTemplateId } : {}), ...(d.badgeTemplateId !== was.badgeTemplateId ? { badgeTemplateId: d.badgeTemplateId } : {}) };
+    const r = course ? await send('PUT', `/api/admin/courses/${course.id}`, { ...toInput(d), ...tpl }) : await send('POST', '/api/admin/courses', toInput(d));
     if (!r.ok) { say('err', r.error); return null; }
     const base = toDraft(r.course);
     releaseGuard(); // saved: the code below may move to the new address before this page re-renders as clean
@@ -234,7 +241,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
     if (ok) await runStatus(to)();
   };
 
-  const restore = () => { if (backup) { setD(backup); setBackup(null); } };
+  const restore = () => { if (backup) { setD({ ...backup, certTemplateId: backup.certTemplateId ?? course?.certTemplateId ?? null, badgeTemplateId: backup.badgeTemplateId ?? course?.badgeTemplateId ?? null }); setBackup(null); } };
   const discard = () => { setBackup(null); try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ } };
 
   // Lessons and questions: add, edit, move and remove.
@@ -350,8 +357,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
   );
   return (
     <div className="stack bld-edit">
-      <Crumbs items={[{ label: 'Course builder', href: href('build') }, { label: course ? course.title : 'New course' }]} />
-      <PageHead kicker={course ? STATUS_LABEL[status] : 'New course'} title={d.title.trim() || 'Untitled course'} />
+      <PageHead kicker={course ? STATUS_LABEL[status] : 'New course'} title={d.title.trim() || 'Untitled course'} trail={[{ label: 'Course builder', href: href('build') }]} />
 
       <div className="bld-bar" role="toolbar" aria-label="Course actions">
         <span className="bld-state">
@@ -393,6 +399,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
               <textarea value={d.summary} maxLength={LIMITS.summary} rows={3} onChange={(e) => set({ summary: e.target.value })} placeholder="One or two sentences shown on the course card" />
             </label>
             {course && <p className="muted small">Link: <a href={href('courses', course.slug)}>#/courses/{course.slug}</a>. It stays the same when you rename the course.</p>}
+            {course && <TemplatePicks cert={d.certTemplateId} badge={d.badgeTemplateId} onChange={(patch) => set(patch)} />}
           </div>
         </div>
       </section>
@@ -785,7 +792,7 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
           {up && (
             <div className="bld-up" role="status" aria-live="polite">
               <span className="grow">Uploading {up.name}</span><b>{up.pct}%</b>
-              <button type="button" className="admlink" onClick={() => cancel.current?.abort()}>Cancel</button>
+              <Button size="sm" variant="ghost" onClick={() => cancel.current?.abort()}>Cancel</Button>
               <span className="bld-upbar" style={{ ['--p' as string]: `${up.pct}%` }} aria-hidden="true" />
             </div>
           )}
@@ -856,9 +863,9 @@ function HandIns({ courseId }: { courseId: string }) {
           <button role="tab" aria-selected={show === 'all'} className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All</button>
         </div>
       }>
-      {list.state === 'loading' && <p className="muted small">Loading...</p>}
+      {list.state === 'loading' && <Skeleton lines={3} />}
       {list.state === 'error' && <p className="small warnText">{list.error}</p>}
-      {list.state === 'ok' && rows.length === 0 && <p className="muted small">{show === 'waiting' ? 'Nothing waiting for review.' : 'No hand-ins yet. Learners hand in from an assignment step, or the final assessment, of the course.'}</p>}
+      {list.state === 'ok' && rows.length === 0 && <EmptyState title={show === 'waiting' ? 'Nothing waiting for review.' : 'No hand-ins yet. Learners hand in from an assignment step, or the final assessment, of the course.'} />}
       <ul className="handins">{rows.map((x) => <HandInRow key={`${x.userId}:${x.lessonId}`} x={x} courseId={courseId} onDone={list.reload} startOpen />)}</ul>
     </Fold>
   );
@@ -885,14 +892,36 @@ function ReviewerPicker({ course, onChange }: { course: Course; onChange: (revie
       <h2 id="bld-reviewer">Reviewer</h2>
       <p className="muted small">The reviewer sees every hand-in of this course under Reviews, and decides on the final assessment. Approving the final assessment is what completes the course for a learner. Admins can always review too, and nobody reviews their own work.</p>
       <div className="row">
-        <select className="input" value={course.reviewerId ?? ''} disabled={busy || people.state !== 'ok'} onChange={(e) => void pick(e.target.value)} aria-label="Reviewer of this course">
-          <option value="">No reviewer: admins review</option>
-          {list.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
-        </select>
+        <SearchSelect
+          className="ss-compact" value={course.reviewerId ?? ''} disabled={busy || people.state !== 'ok'} onChange={(v) => void pick(v)} aria-label="Reviewer of this course"
+          options={[{ value: '', label: 'No reviewer: admins review' }, ...list.map((u) => ({ value: u.id, label: u.name, hint: u.email }))]}
+        />
         {course.reviewerName && <Badge tone="ok">{course.reviewerName}</Badge>}
         {err && <span className="small warnText" role="alert">{err}</span>}
       </div>
     </section>
+  );
+}
+
+/** Which certificate and badge template this course uses. The first option of each is the default, so a course with no choice always has one. */
+function TemplatePicks({ cert, badge, onChange }: { cert: TemplateId | null; badge: TemplateId | null; onChange: (patch: Partial<Draft>) => void }) {
+  const res = useApi('/api/admin/cert-settings', (j) => j.settings as { defaultCertificate: TemplateId; defaultBadge: TemplateId });
+  const one = (shape: TemplateShape, label: string, value: TemplateId | null, key: 'certTemplateId' | 'badgeTemplateId') => {
+    const def = res.state === 'ok' ? templateById(shape === 'certificate' ? res.data.defaultCertificate : res.data.defaultBadge)?.name : null;
+    return (
+      <label className="bld-field"><span>{label}</span>
+        <select className="input" value={value ?? ''} onChange={(e) => onChange({ [key]: (e.target.value || null) as TemplateId | null })}>
+          <option value="">{def ? `Default (${def})` : 'Default'}</option>
+          {TEMPLATES.filter((t) => t.shape === shape).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      </label>
+    );
+  };
+  return (
+    <div className="stack">
+      <div className="ctt-picks">{one('certificate', 'Certificate template', cert, 'certTemplateId')}{one('badge', 'Badge template', badge, 'badgeTemplateId')}</div>
+      <p className="muted small">The look of the certificate and badge learners get. Change the default or the designs under <a href="#/certificates?tab=templates">Certificates</a>.</p>
+    </div>
   );
 }
 
@@ -953,8 +982,8 @@ function CourseFiles({ courseId, enabled, missing, tick }: { courseId: string; e
                 <span className="bld-fkind" aria-hidden="true">{m.kind === 'image' ? 'IMG' : m.kind === 'video' ? 'VID' : m.kind === 'audio' ? 'AUD' : 'DOC'}</span>
                 <span className="bld-fname"><a href={`/api/media/${m.id}`} target="_blank" rel="noreferrer">{m.name}</a><small className="muted">{sizeLabel(m.size)}</small></span>
                 {m.used ? <Badge tone="ok">In a lesson</Badge> : <Badge>Not used</Badge>}
-                <button type="button" className="admlink" onClick={() => void copy(m)}>{copied === m.id ? 'Copied' : 'Copy line'}</button>
-                {!m.used && <button type="button" className="admlink" onClick={() => void del(m)}>Delete</button>}
+                <Button size="sm" variant="ghost" onClick={() => void copy(m)}>{copied === m.id ? 'Copied' : 'Copy line'}</Button>
+                {!m.used && <IconButton icon="trash" label={`Delete ${m.name}`} tone="danger" onClick={() => void del(m)} />}
               </li>
             ))}
           </ul>

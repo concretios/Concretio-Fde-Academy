@@ -3,6 +3,7 @@ import path from 'node:path';
 import { sanitize, type ProgressData } from '../shared/progress.js';
 import { compressCourse, expandCourse, type Course, type EnrollmentRecord, type ModuleRecord } from '../shared/courses.js';
 import type { CertificateRecord } from '../shared/certificates.js';
+import { DEFAULT_SETTINGS, templateById, validateSettings, type CertSettings } from '../shared/certTemplates.js';
 import type { DueRecord } from '../shared/due.js';
 import type { MediaRecord } from '../shared/media.js';
 import type { SubmissionRecord } from '../shared/submissions.js';
@@ -121,6 +122,9 @@ export interface Store {
   getCertificate(id: string): Promise<CertificateRecord | null>;
   listCertificates(filter?: { userId?: string }): Promise<CertificateRecord[]>;
   setCertificateRevoked(id: string, revokedAt: number | null, revokedBy: string | null): Promise<void>;
+  /** The certificate and badge template settings. The defaults when nothing was saved (or what was saved no longer validates). */
+  getCertSettings(): Promise<CertSettings>;
+  saveCertSettings(s: CertSettings): Promise<void>;
   /** Learning events (time spent on lessons). */
   addEvents(list: LearnEvent[]): Promise<void>;
   /** Events of these people (all people when userIds is omitted). */
@@ -298,14 +302,22 @@ async function createPgStore(url: string): Promise<Store> {
       attempts INTEGER NOT NULL DEFAULT 1,
       PRIMARY KEY (user_id, course_id, lesson_id)
     );
-    CREATE INDEX IF NOT EXISTS academy_submissions_course ON academy_submissions (course_id, submitted_at);`);
+    CREATE INDEX IF NOT EXISTS academy_submissions_course ON academy_submissions (course_id, submitted_at);
+    CREATE TABLE IF NOT EXISTS academy_cert_settings (
+      id TEXT PRIMARY KEY,
+      data JSONB NOT NULL
+    );
+    ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS cert_template_id TEXT;
+    ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS badge_template_id TEXT;
+    ALTER TABLE academy_certificates ADD COLUMN IF NOT EXISTS template_id TEXT;`);
   const event = (r: any): LearnEvent => ({ id: r.id, userId: r.user_id, course: r.course, lesson: r.lesson ?? null, seconds: Number(r.seconds), day: r.day, at: Number(r.at) });
   const cert = (r: any): CertificateRecord => ({
     id: r.id, userId: r.user_id, courseId: r.course_id, name: r.name, courseTitle: r.course_title, issuedAt: Number(r.issued_at),
-    revokedAt: r.revoked_at == null ? null : Number(r.revoked_at), revokedBy: r.revoked_by ?? null,
+    revokedAt: r.revoked_at == null ? null : Number(r.revoked_at), revokedBy: r.revoked_by ?? null, templateId: templateById(r.template_id)?.id ?? null,
   });
   const course = (r: any): Course => ({
-    id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', cover: r.cover ?? null, reviewerId: r.reviewer_id ?? null, body: r.body,
+    id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', cover: r.cover ?? null, reviewerId: r.reviewer_id ?? null,
+    certTemplateId: templateById(r.cert_template_id)?.id ?? null, badgeTemplateId: templateById(r.badge_template_id)?.id ?? null, body: r.body,
     createdBy: r.created_by ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), publishedAt: r.published_at == null ? null : Number(r.published_at),
   });
   const moduleRow = (r: any): ModuleRecord => ({ id: r.id, title: r.title, lessons: r.lessons, createdBy: r.created_by ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) });
@@ -414,10 +426,11 @@ async function createPgStore(url: string): Promise<Store> {
     },
     async putCourse(c) {
       await pool.query(
-        `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at, access, cover, reviewer_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at, access, cover, reviewer_id, cert_template_id, badge_template_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
          ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, title = EXCLUDED.title, summary = EXCLUDED.summary, status = EXCLUDED.status, body = EXCLUDED.body,
-           updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access, cover = EXCLUDED.cover, reviewer_id = EXCLUDED.reviewer_id`,
-        [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone', c.cover ?? null, c.reviewerId ?? null]);
+           updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access, cover = EXCLUDED.cover, reviewer_id = EXCLUDED.reviewer_id,
+           cert_template_id = EXCLUDED.cert_template_id, badge_template_id = EXCLUDED.badge_template_id`,
+        [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone', c.cover ?? null, c.reviewerId ?? null, c.certTemplateId ?? null, c.badgeTemplateId ?? null]);
     },
     async listModules() { return (await pool.query('SELECT * FROM academy_modules ORDER BY created_at')).rows.map(moduleRow); },
     async getModule(id) { const r = await pool.query('SELECT * FROM academy_modules WHERE id = $1', [id]); return r.rows[0] ? moduleRow(r.rows[0]) : null; },
@@ -503,8 +516,8 @@ async function createPgStore(url: string): Promise<Store> {
     async issueCertificate(c) {
       // The unique (user, course) pair makes two claims at once still end with one certificate.
       const ins = await pool.query(
-        `INSERT INTO academy_certificates (id, user_id, course_id, name, course_title, issued_at) VALUES ($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (user_id, course_id) DO NOTHING RETURNING *`, [c.id, c.userId, c.courseId, c.name, c.courseTitle, c.issuedAt]);
+        `INSERT INTO academy_certificates (id, user_id, course_id, name, course_title, issued_at, template_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (user_id, course_id) DO NOTHING RETURNING *`, [c.id, c.userId, c.courseId, c.name, c.courseTitle, c.issuedAt, c.templateId ?? null]);
       if (ins.rows[0]) return { cert: cert(ins.rows[0]), created: true };
       const r = await pool.query('SELECT * FROM academy_certificates WHERE user_id = $1 AND course_id = $2', [c.userId, c.courseId]);
       return { cert: cert(r.rows[0]), created: false };
@@ -517,6 +530,15 @@ async function createPgStore(url: string): Promise<Store> {
       return r.rows.map(cert);
     },
     async setCertificateRevoked(id, revokedAt, revokedBy) { await pool.query('UPDATE academy_certificates SET revoked_at = $2, revoked_by = $3 WHERE id = $1', [id, revokedAt, revokedBy]); },
+    async getCertSettings() {
+      const r = await pool.query("SELECT data FROM academy_cert_settings WHERE id = 'main'");
+      const v = r.rows[0] ? validateSettings(r.rows[0].data) : null;
+      return v?.ok ? v.value : structuredClone(DEFAULT_SETTINGS);
+    },
+    async saveCertSettings(s) {
+      await pool.query(
+        `INSERT INTO academy_cert_settings (id, data) VALUES ('main', $1) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`, [JSON.stringify(s)]);
+    },
     async addEvents(list) {
       if (!list.length) return;
       const vals: unknown[] = [];
@@ -551,9 +573,10 @@ async function createPgStore(url: string): Promise<Store> {
 
 /* ---------------- JSON file (local development only; disks on Render free and Vercel are ephemeral) ---------------- */
 async function createFileStore(file: string): Promise<Store> {
-  interface Db { submissions: SubmissionRecord[]; media: MediaRecord[]; groups: GroupRecord[]; groupMembers: GroupMemberRecord[]; enrollments: EnrollmentRecord[]; due: DueRecord[]; resetTokens: ResetTokenRecord[]; users: UserRecord[]; progress: Record<string, ProgressRecord>; notifications: NotificationRecord[]; invites: InviteRecord[]; activity: ActivityRecord[]; courses: Course[]; modules: ModuleRecord[]; certificates: CertificateRecord[]; events: LearnEvent[] }
-  let db: Db = { submissions: [], media: [], groups: [], groupMembers: [], enrollments: [], due: [], resetTokens: [], users: [], progress: {}, notifications: [], invites: [], activity: [], courses: [], modules: [], certificates: [], events: [] };
+  interface Db { submissions: SubmissionRecord[]; media: MediaRecord[]; groups: GroupRecord[]; groupMembers: GroupMemberRecord[]; enrollments: EnrollmentRecord[]; due: DueRecord[]; resetTokens: ResetTokenRecord[]; users: UserRecord[]; progress: Record<string, ProgressRecord>; notifications: NotificationRecord[]; invites: InviteRecord[]; activity: ActivityRecord[]; courses: Course[]; modules: ModuleRecord[]; certificates: CertificateRecord[]; events: LearnEvent[]; certSettings: CertSettings | null }
+  let db: Db = { submissions: [], media: [], groups: [], groupMembers: [], enrollments: [], due: [], resetTokens: [], users: [], progress: {}, notifications: [], invites: [], activity: [], courses: [], modules: [], certificates: [], events: [], certSettings: null };
   try { db = JSON.parse(await fs.readFile(file, 'utf8')); } catch { /* new file */ }
+  if (!db.certSettings || typeof db.certSettings !== 'object') db.certSettings = null;
   if (!Array.isArray(db.courses)) db.courses = [];
   if (!Array.isArray(db.modules)) db.modules = [];
   if (!Array.isArray(db.certificates)) db.certificates = [];
@@ -568,6 +591,9 @@ async function createFileStore(file: string): Promise<Store> {
   if (!Array.isArray(db.notifications)) db.notifications = [];
   if (!Array.isArray(db.invites)) db.invites = [];
   if (!Array.isArray(db.activity)) db.activity = [];
+  // Courses and certificates saved before templates existed have no template: they use the default.
+  for (const c of db.courses) { if (c.certTemplateId === undefined) c.certTemplateId = null; if (c.badgeTemplateId === undefined) c.badgeTemplateId = null; }
+  for (const c of db.certificates) if (c.templateId === undefined) c.templateId = null;
   // Files written before roles existed have no role or manager: treat them as learners.
   for (const u of db.users) { if (!isRole(u.role)) u.role = 'learner'; if (u.managerId === undefined) u.managerId = null; }
   const user = (id: string) => db.users.find((x) => x.id === id);
@@ -639,7 +665,7 @@ async function createFileStore(file: string): Promise<Store> {
     async listCourses() { return [...db.courses].sort((a, b) => a.createdAt - b.createdAt).map((c) => structuredClone(c)); },
     async getCourse(id) { const c = db.courses.find((x) => x.id === id); return c ? structuredClone(c) : null; },
     async getCourseBySlug(slug) { const c = db.courses.find((x) => x.slug === slug); return c ? structuredClone(c) : null; },
-    async putCourse(c) { db.courses = [...db.courses.filter((x) => x.id !== c.id), structuredClone(c)]; await persist(); },
+    async putCourse(c) { db.courses = [...db.courses.filter((x) => x.id !== c.id), { ...structuredClone(c), certTemplateId: c.certTemplateId ?? null, badgeTemplateId: c.badgeTemplateId ?? null }]; await persist(); },
     async listModules() { return [...db.modules].sort((a, b) => a.createdAt - b.createdAt).map((m) => structuredClone(m)); },
     async getModule(id) { const m = db.modules.find((x) => x.id === id); return m ? structuredClone(m) : null; },
     async putModule(m) { db.modules = [...db.modules.filter((x) => x.id !== m.id), structuredClone(m)]; await persist(); },
@@ -703,12 +729,18 @@ async function createFileStore(file: string): Promise<Store> {
     async issueCertificate(c) {
       const had = db.certificates.find((x) => x.userId === c.userId && x.courseId === c.courseId);
       if (had) return { cert: { ...had }, created: false };
-      db.certificates.push({ ...c }); await persist();
-      return { cert: { ...c }, created: true };
+      const stored = { ...c, templateId: c.templateId ?? null };
+      db.certificates.push(stored); await persist();
+      return { cert: { ...stored }, created: true };
     },
     async getCertificate(id) { const c = db.certificates.find((x) => x.id === id); return c ? { ...c } : null; },
     async listCertificates(filter) { return db.certificates.filter((c) => !filter?.userId || c.userId === filter.userId).sort((a, b) => b.issuedAt - a.issuedAt).map((c) => ({ ...c })); },
     async setCertificateRevoked(id, revokedAt, revokedBy) { const c = db.certificates.find((x) => x.id === id); if (c) { c.revokedAt = revokedAt; c.revokedBy = revokedBy; await persist(); } },
+    async getCertSettings() {
+      const v = db.certSettings ? validateSettings(db.certSettings) : null;
+      return v?.ok ? v.value : structuredClone(DEFAULT_SETTINGS);
+    },
+    async saveCertSettings(s) { db.certSettings = structuredClone(s); await persist(); },
     async addEvents(list) { const have = new Set(db.events.map((e) => e.id)); db.events.push(...list.filter((e) => !have.has(e.id)).map((e) => ({ ...e }))); await persist(); },
     async listEvents(filter) { const ids = filter?.userIds ? new Set(filter.userIds) : null; return db.events.filter((e) => !ids || ids.has(e.userId)).sort((a, b) => a.at - b.at).map((e) => ({ ...e })); },
     async getProgress(userId) { const p = db.progress[userId]; return p ? { data: sanitize(p.data), updatedAt: p.updatedAt } : null; },
