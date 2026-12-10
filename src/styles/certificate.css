@@ -190,7 +190,9 @@
 .cta-stage { padding: clamp(6px, 2.4vw, 28px); background: var(--surface3, #e3e6ea); border: 1px solid var(--border); border-radius: var(--radius-lg, 14px); }
 .cta-stage .cta-wrap { margin: 0 auto; }
 .cta-stage .cta-wrap[data-orient='landscape'] { max-width: min(960px, 100%); }
-.cta-stage .cta-wrap[data-orient='portrait'], .cta-stage .cta-wrap[data-orient='square'] { max-width: min(560px, 100%); }
+.cta-stage .cta-wrap[data-orient='portrait'] { max-width: min(560px, 100%); }
+.cta-stage .cta-wrap[data-orient='square'] { max-width: min(420px, 100%); }
+.cta-views { justify-self: start; }
 @media (min-width: 980px) { .cta-page > .cta-stage { margin-right: 52px; } } /* lines up with the action bar, clear of the bell */
 @media (max-width: 640px) {
   .cta-bar { flex-direction: column; align-items: stretch; }
@@ -201,8 +203,10 @@
 /* ---------- Print: the page follows the template's orientation ---------- */
 @page cert-landscape { size: A4 landscape; margin: 10mm; }
 @page cert-portrait { size: A4 portrait; margin: 10mm; }
+@page cert-square { size: 200mm 200mm; margin: 10mm; }
 .cta-board[data-orient='landscape'] { page: cert-landscape; }
 .cta-board[data-orient='portrait'] { page: cert-portrait; }
+.cta-board[data-orient='square'] { page: cert-square; }
 @media print {
   .cta-stage, .cta-page > .cta-stage { padding: 0; margin: 0; background: none; border: 0; border-radius: 0; }
   .cta-stage .cta-wrap { max-width: none; }
@@ -211,5 +215,5 @@
   /* A4 less the 10mm margins is 277 x 190 mm landscape and 190 x 277 mm portrait; keep the whole board on one page. */
   .cta-board[data-orient='landscape'] { width: 264mm; }
   .cta-board[data-orient='portrait'] { width: 186mm; }
-  .cta-board[data-orient='square'] { width: 180mm; }
+  .cta-board[data-orient='square'] { width: 178mm; } /* the 200mm page less the margins is 180mm */
 }

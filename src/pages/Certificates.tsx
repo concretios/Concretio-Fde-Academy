@@ -20,12 +20,15 @@ export const verifyUrl = (id: string) => `${window.location.origin}/#/verify/${i
 
 /* ---------------- A learner's certificate for one course ---------------- */
 interface CertTemplate { id: TemplateId; tweaks: TemplateTweaks }
-type Claim = { state: 'loading' } | { state: 'ok'; cert: MyCertificate; created: boolean; template: CertTemplate } | { state: 'error'; error: string };
+type Claim = { state: 'loading' } | { state: 'ok'; cert: MyCertificate; created: boolean; template: CertTemplate; badge: CertTemplate | null } | { state: 'error'; error: string };
+type View = 'certificate' | 'badge';
+const VIEWS: [View, string][] = [['certificate', 'Certificate'], ['badge', 'Badge']];
 
 /** exit: where the back button goes; the course home by default (the FDE Program passes its final assessment page). */
 export function CourseCertificate({ c, exit }: { c: Course; exit?: { href: string; label: string } }) {
   const backTo = exit ?? { href: href('courses', c.slug), label: 'Back to the course' };
   const [res, setRes] = useState<Claim>({ state: 'loading' });
+  const [view, setView] = useState<View>('certificate');
   useEffect(() => {
     let live = true;
     // Asking is safe to repeat: the server returns the certificate already issued, or issues one if the course is complete.
@@ -34,7 +37,7 @@ export function CourseCertificate({ c, exit }: { c: Course; exit?: { href: strin
         const j = await r.json().catch(() => ({}));
         if (!live) return;
         if (!r.ok) setRes({ state: 'error', error: j.error || `Could not load the certificate (${r.status})` });
-        else setRes({ state: 'ok', cert: j.certificate as MyCertificate, created: !!j.created, template: (j.certificate?.template as CertTemplate | undefined) ?? { id: 'classic', tweaks: DEFAULT_TWEAKS } });
+        else setRes({ state: 'ok', cert: j.certificate as MyCertificate, created: !!j.created, template: (j.certificate?.template as CertTemplate | undefined) ?? { id: 'classic', tweaks: DEFAULT_TWEAKS }, badge: (j.certificate?.badge as CertTemplate | undefined) ?? null });
       })
       .catch(() => live && setRes({ state: 'error', error: 'The server is not reachable. Check your connection and refresh.' }));
     return () => { live = false; };
@@ -51,6 +54,18 @@ export function CourseCertificate({ c, exit }: { c: Course; exit?: { href: strin
   }
   const cert = res.cert;
   const url = verifyUrl(cert.id);
+  const badge = res.badge;
+  const shown = badge && view === 'badge' ? 'badge' : 'certificate';
+  const art = shown === 'badge' ? badge! : res.template;
+  const data = { name: cert.name, course: cert.course, issuedAt: cert.issuedAt, credentialId: cert.id, verifyUrl: url, revoked: cert.status === 'revoked' };
+  // A tablist: one tab stop, arrows (and Home, End) move between the two views and select.
+  const onViewKey = (e: React.KeyboardEvent) => {
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? 1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (shown === 'badge' ? 0 : 1) : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (shown === 'badge' ? 0 : 1) : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    setView(VIEWS[to][0]);
+    document.getElementById(`cert-view-${VIEWS[to][0]}`)?.focus();
+  };
   return (
     <div className="cta-page">
       {res.created && <div className="card certnew noprint" role="status"><Icon name="award" /> <b>Well done. Your certificate is issued.</b> <span className="muted">Share the verify link so anyone can check it.</span></div>}
@@ -63,8 +78,13 @@ export function CourseCertificate({ c, exit }: { c: Course; exit?: { href: strin
           <LinkButton variant="ghost" href={backTo.href}>{backTo.label}</LinkButton>
         </span>
       </div>
-      <div className="cta-stage">
-        <CertificateArt templateId={res.template.id} tweaks={res.template.tweaks} data={{ name: cert.name, course: cert.course, issuedAt: cert.issuedAt, credentialId: cert.id, verifyUrl: url, revoked: cert.status === 'revoked' }} />
+      {badge && (
+        <div className="bld-filter cta-views noprint" role="tablist" aria-label="Show the certificate or the badge" onKeyDown={onViewKey}>
+          {VIEWS.map(([k, label]) => <button key={k} type="button" role="tab" id={`cert-view-${k}`} aria-selected={shown === k} aria-controls="cert-view-panel" tabIndex={shown === k ? 0 : -1} className={shown === k ? 'on' : ''} onClick={() => setView(k)}>{label}</button>)}
+        </div>
+      )}
+      <div className="cta-stage" id="cert-view-panel" role={badge ? 'tabpanel' : undefined} aria-labelledby={badge ? `cert-view-${shown}` : undefined}>
+        <CertificateArt key={shown} templateId={art.id} tweaks={art.tweaks} data={data} label={shown === 'badge' ? `Badge for ${cert.name}, ${cert.course}` : undefined} />
       </div>
     </div>
   );
