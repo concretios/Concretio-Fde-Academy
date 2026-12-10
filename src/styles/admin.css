@@ -1,3 +1,57 @@
 /* Area stylesheet: admin.
    Owner: the admin page agent (Phase B, Task 6-8). Page-specific CSS for that area moves here; shared tokens,
    the shell and the table system stay in src/styles.css, which is imported first. */
+
+/* ---------- Admin and manager Home ----------
+   Main column (Needs your action, Course health) and right rail (Recent changes, Teams) from 1200 px; one column below.
+   The two columns are independent stacks: no panel is stretched, so a short list stays short and the next panel follows. */
+.adm-home { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+@media (min-width: 1200px) { .adm-home { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.adm-col { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
+.adm-skel { padding: var(--space-5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+
+/* Lists inside a panel on PagedList: the list keeps the panel's own row look (the wrapper div carries .alist / .feed /
+   .plist / .qlist), rows sit 2 px apart, and the pager foot is a band at the panel's bottom. */
+.panel .paged { gap: 0; }
+.panel .paged-list { gap: 2px; }
+.panel .paged-foot { padding: var(--space-2) var(--space-3) var(--space-1); }
+.panel :is(.alist, .feed, .plist, .qlist, .tmlist) .paged-foot { padding-inline: var(--space-2); }
+.panel .tpager { padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border); }
+.panel .empty-state { border: 0; background: transparent; padding: var(--space-5) var(--space-4); }
+.panel .empty-state b { font-weight: 500; color: var(--muted); }
+.feed .paged-list > li + li { border-top: 1px solid var(--border); border-radius: 0; }
+.plist-more { margin: 0; }
+
+/* Recent changes: text clamps to two lines, the time sits on the first line's baseline. */
+.feed li > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.45; }
+
+/* Teams in the rail: a row per team, the table's four columns as a 2 x 2 block of labelled values. */
+.tmlist { padding: 6px; }
+.tmrow { display: grid; gap: var(--space-2); padding: 10px 12px; border-radius: 10px; color: var(--text); text-decoration: none; transition: background var(--fast); }
+.tmrow:hover { background: var(--surface2); }
+.tmrow .pwho b { font-weight: 600; }
+.tmstats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); margin: 0; padding-top: var(--space-2); border-top: 1px dashed var(--border); }
+.tmstats > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); min-width: 0; }
+.tmstats dt { font-size: var(--fs-meta); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tmstats dd { margin: 0; font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tmstats dd .muted { font-weight: 400; }
+.tmprog { display: inline-flex; align-items: center; gap: 6px; }
+.tmprog .progress { width: 36px; height: 6px; margin: 0; }
+.tmrow .reason { line-height: 1.4; }
+
+/* Table headers that name a course stay one line and end in an ellipsis; the full name is the th title. */
+.th-trunc { display: block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Course health in the main column: tighter cells so five columns fit without sideways scroll at 1200 px and up. */
+.adm-home .matrix.health :is(th, td) { padding-inline: var(--space-3); }
+.adm-home .matrix.health th { min-width: 0; white-space: normal; line-height: 1.3; }
+.adm-home .matrix.health th:first-child { min-width: 140px; }
+.adm-home .matrix.health td:first-child { max-width: 210px; }
+.adm-home .matrix.health .mcell .progress { width: 56px; }
+
+/* Five KPI tiles: one row from 1280 px, three plus two between 700 and 1279 px (the shared rule takes 2 across below). */
+@media (min-width: 700px) and (max-width: 1279px) {
+  .dash .kpis:has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .dash .kpis:has(> :nth-child(5):last-child) > :nth-child(-n + 3) { grid-column: span 2; }
+  .dash .kpis:has(> :nth-child(5):last-child) > :nth-child(n + 4) { grid-column: span 3; }
+}
