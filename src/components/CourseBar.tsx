@@ -3,6 +3,7 @@
 // and the course carries its own bar. Six main pages as tabs; everything else under More.
 import { useEffect, useRef, useState } from 'react';
 import { href } from '../lib/router';
+import { useScrollLock } from '../lib/dialog';
 import { PAGES } from '../lib/search';
 import { nextAction, overall } from '../lib/stats';
 import { streak, useProgress } from '../lib/store';
@@ -37,6 +38,7 @@ export function CourseBar({ active }: { active: string }) {
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [open]);
+  useScrollLock(open); // the page behind the open menu does not scroll
   useEffect(() => setOpen(false), [active]);
   // Keep the current tab in view on narrow screens, where the tabs scroll sideways.
   const strip = useRef<HTMLElement>(null);
