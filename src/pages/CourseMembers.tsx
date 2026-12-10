@@ -145,7 +145,7 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
   );
 }
 
-/** The assigned people: 10 rows then "Show more"; Due and Status sit on the right, Remove is an icon button. */
+/** The assigned people: 10 rows per page with a Pager footer; Due and Status sit on the right, Remove is an icon button. */
 function MemberTable({ members, today, remove }: { members: Member[]; today: string; remove: (m: Member) => Promise<void> }) {
   const pg = useTablePage(members, 10);
   return (

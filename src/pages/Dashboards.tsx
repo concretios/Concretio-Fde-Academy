@@ -7,7 +7,7 @@ import { roleOf, useAuth } from '../lib/auth';
 import { ago, DAY, initials, pctOf, shortTitle, STALL_DAYS, STATE_LABEL, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
 import { closeKey, oneOf, orNull, useHashQuery } from '../lib/hashQuery';
-import { Badge, EmptyState, LinkButton, PageHead, PagedList, Progress, Skeleton, StatCard } from '../ui';
+import { Badge, EmptyState, LinkButton, PageHead, PagedList, Pager, Progress, Skeleton, StatCard, usePaging } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { CloseButton, Modal } from '../ui/Modal';
 import { greeting } from './Courses';
@@ -37,29 +37,20 @@ export function Avatar({ name }: { name: string }) {
   return <span className="pavatar" aria-hidden="true">{initials(name)}</span>;
 }
 
-/** Pages the rows of a table: the first `size` rows, then "Show N more" adds the next page in place and moves focus to its
- *  first new row. Once expanded the wrapper caps its height (`tablewrap-scroll`, sticky header), so the page never grows past it. */
+/** Pages the rows of a table: `size` rows per page with a Pager footer (Showing 11-20 of 52, Previous, numbers, Next). After a page
+ *  change focus moves to the first row of `body`. A page's height is bounded by `size`, so `wrap` adds nothing. */
 export function useTablePage<T>(items: T[], size = 8) {
-  const [n, setN] = useState(size);
   const body = useRef<HTMLTableSectionElement>(null);
-  const focusAt = useRef(-1);
-  const count = Math.min(n, items.length);
-  const next = Math.min(size, items.length - count);
-  useEffect(() => {
-    const row = focusAt.current >= 0 ? body.current?.rows[focusAt.current] : undefined;
-    focusAt.current = -1;
+  const p = usePaging(items.length, size);
+  p.onMoved.current = () => {
+    const row = body.current?.rows[0];
     if (!row) return;
     if (!row.hasAttribute('tabindex')) row.tabIndex = -1;
     row.scrollIntoView({ block: 'nearest' });
     row.focus({ preventScroll: true });
-  }, [count]);
-  const foot = items.length > size ? (
-    <div className="paged-foot tpager">
-      <span className="muted small" aria-live="polite">Showing {count} of {items.length}</span>
-      {next > 0 && <button type="button" className="btn ghost sm" onClick={() => { focusAt.current = count; setN(count + size); }}>Show {next} more</button>}
-    </div>
-  ) : null;
-  return { rows: items.slice(0, count), body, foot, wrap: count > size ? ' tablewrap-scroll' : '' };
+  };
+  const foot = <Pager total={items.length} size={size} page={p.page} onPage={p.go} className="tpager" />;
+  return { rows: items.slice(p.start, p.end), body, foot, wrap: '' };
 }
 
 /** Loading placeholder in the shape of the page: head, five KPI tiles, then the two stacks. */

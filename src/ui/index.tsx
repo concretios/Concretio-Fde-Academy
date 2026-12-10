@@ -10,6 +10,7 @@ import { Icon } from './icons';
 import { CloseButton, Modal } from './Modal';
 
 export { PagedList } from './PagedList';
+export { Pager, usePaging } from './Pager';
 export { Skeleton } from './Skeleton';
 export { EmptyState } from './EmptyState';
 export { StatCard } from './StatCard';

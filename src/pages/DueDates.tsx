@@ -164,7 +164,7 @@ export function DueDatesPage() {
   );
 }
 
-/** Every due date, 15 rows then "Show more"; Due and Status sit on the right, Remove is an icon button with a tooltip. */
+/** Every due date, 15 rows per page with a Pager footer; Due and Status sit on the right, Remove is an icon button with a tooltip. */
 function DueTable({ rows, today, removeOne }: { rows: DueRow[]; today: string; removeOne: (r: DueRow) => Promise<void> }) {
   const pg = useTablePage(rows, 15);
   return (

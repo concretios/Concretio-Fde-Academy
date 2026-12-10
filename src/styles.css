@@ -1449,9 +1449,30 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .paged-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); min-width: 0; }
 .paged-list > li { min-width: 0; border-radius: var(--radius-sm); }
 .paged-list > li:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.paged-list.expanded { max-height: min(60dvh, 520px); overflow-y: auto; overscroll-behavior: contain; padding-right: var(--space-1); scrollbar-width: thin; }
 .paged-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
 .paged-foot .muted { margin-right: auto; font-variant-numeric: tabular-nums; }
+
+/* ---------- Pager (src/ui/Pager.tsx): the footer under every paged table and list ----------
+   "Showing 11-20 of 52" left; Previous, numbered pages and Next right. It wraps below 820 px with no horizontal overflow.
+   Rides on .paged-foot (flex, wrap, gap); admin.css adds the band padding and top border inside panels. */
+.pager { min-width: 0; }
+.pager-ctl { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); margin-left: auto; }
+.pager-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0 var(--space-3); border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; font-size: .875rem; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1; cursor: pointer; transition: background var(--fast), color var(--fast), border-color var(--fast); }
+.pager-num { padding: 0 var(--space-2); }
+.pager-step { border-color: var(--border); }
+.pager-btn:hover { background: var(--hover); }
+.pager-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pager-btn[aria-current='page'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; cursor: default; }
+.pager-btn[aria-disabled='true'] { color: var(--disabled); background: transparent; cursor: not-allowed; }
+.pager-gap { display: inline-grid; place-items: center; min-width: 20px; min-height: 36px; color: var(--muted); user-select: none; }
+.pager .btn { min-height: 36px; }
+/* A table card that is not inside a .panel: the footer becomes the card's bottom band (same border, radius and surface). Inside a
+   .panel, admin.css already gives the band its padding and top rule. In a .stack the footer cancels the stack gap to sit flush. */
+:is(.admtablewrap, .matrixwrap):not(.panel *) + .tpager { padding: var(--space-2) var(--space-4); background: var(--surface); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); box-shadow: var(--shadow); }
+:is(.admtablewrap, .matrixwrap):not(.panel *):has(+ .tpager) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.stack > :is(.admtablewrap, .matrixwrap):not(.panel *) + .tpager { margin-top: -14px; }
+.stack.page-gap > :is(.admtablewrap, .matrixwrap):not(.panel *) + .tpager { margin-top: calc(-1 * var(--space-6)); }
+@media (pointer: coarse) { .pager-btn, .pager-gap { min-height: 44px; min-width: 44px; } }
 
 /* ---------- row actions: an icon with a tooltip (IconButton) ---------- */
 .rowact { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--muted); transition: background var(--fast), color var(--fast), transform var(--fast) var(--ease); }

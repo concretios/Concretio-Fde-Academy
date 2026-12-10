@@ -225,7 +225,7 @@ Modal and drawer share one primitive (`src/ui/Modal.tsx`). Enter ~300 ms (`m.div
 `EmptyState({title, hint?, action?})` says what to do next, using existing copy where it exists. `Skeleton({className?, lines?})` replaces spinners inside content. `Button` takes `loading`: spinner, same width, `aria-busy`, no clicks.
 
 ### Long lists
-`PagedList` shows the first `pageSize` (6) items, then "Show N more" reveals the next page in place (focus moves to the first new item, a polite live region says "Showing 12 of 23"), with an optional "View all" link. Once expanded it keeps a `max-height` and scrolls inside, so the page never jumps.
+`PagedList` and `useTablePage` page with the shared `Pager` footer (`src/ui/Pager.tsx`): `Showing 11-20 of 52` on the left; Previous, numbered pages (first, last, current and one neighbour each side, ellipses between) and Next on the right. It is a `nav aria-label="Pagination"` of buttons, `aria-current="page"` on the current number, a polite live region for the range, and it is hidden when everything fits one page. After a page change focus moves to the first row or item. A page's height is bounded by its page size, so nothing scrolls inside itself. `PagedList` keeps an optional "View all" link beside the count.
 
 ## Motion
 
