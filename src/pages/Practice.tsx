@@ -153,8 +153,8 @@ export function AssignmentsPage({ id }: { id?: string }) {
       <PageHead kicker="Assignments" title="Build real things">Small, practical challenges after each module. {done}/{allAssignments.length} complete.</PageHead>
       <div className="lf-toolbar">
         <div className="lf-summary" aria-label="Summary">
-          <span><b className="num">{done}</b> of <b className="num">{allAssignments.length}</b> done</span>
-          <span><b className="num">{inProgress}</b> in progress</span>
+          <span><b className="lf-num">{done}</b> of <b className="lf-num">{allAssignments.length}</b> done</span>
+          <span><b className="lf-num">{inProgress}</b> in progress</span>
         </div>
         <div className="lf-chips" role="group" aria-label="Filter by status">
           {A_FILTERS.map(([k, label]) => (
@@ -168,7 +168,7 @@ export function AssignmentsPage({ id }: { id?: string }) {
         <section key={m.id} className="dsec lf-agroup" data-span={Math.min(items.length, 3)} aria-labelledby={`am-${m.id}`}>
           <div className="dsec-head">
             <h2 id={`am-${m.id}`} className="t-section" title={`Module ${m.number}: ${m.title}`}>Module {m.number}: {m.title}</h2>
-            <span className="t-meta num">{all.filter((x) => statusOf(x.assignment.id) === 'done').length}/{all.length} done</span>
+            <span className="t-meta lf-num">{all.filter((x) => statusOf(x.assignment.id) === 'done').length}/{all.length} done</span>
           </div>
           <ul className="tcards lf-acards">
             {items.map(({ assignment: a }) => {
@@ -187,7 +187,7 @@ export function AssignmentsPage({ id }: { id?: string }) {
                     <p className="tcard-desc" title={a.deliverable}>{a.deliverable}</p>
                     <div className="tcard-prog lf-acard-prog">
                       <Progress value={Math.round((ticked / a.checklist.length) * 100)} tone={s === 'done' ? 'ok' : undefined} />
-                      <span className="num">{ticked} of {a.checklist.length} criteria</span>
+                      <span className="lf-num">{ticked} of {a.checklist.length} criteria</span>
                     </div>
                     <div className="lf-acard-foot"><span className="t-link">{s === 'done' ? 'Review' : s === 'progress' ? 'Continue' : 'Start'}</span><Icon name="arrow" size={16} /></div>
                   </a>

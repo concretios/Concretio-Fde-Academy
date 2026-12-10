@@ -44,7 +44,7 @@ export function Quiz({ questions, mode = 'immediate', passPct = 70, onFinish, pr
   // An attempt from before answers were saved: we know the score but not the answers, so offer a fresh go.
   if (!saved && previous && !begun && !done) {
     return (
-      <div className="feedback">
+      <div className="feedback lf-result">
         <b>Last time you scored {previous.last}/{previous.total}.</b>
         <p style={{ margin: '4px 0 8px' }}>{Math.round((previous.last / previous.total) * 100) >= passPct ? 'You passed. Take it again whenever you like.' : `Reach ${passPct}% to complete this lesson.`}</p>
         <Button variant="primary" onClick={() => setBegun(true)}>Retake quiz</Button>
@@ -56,15 +56,15 @@ export function Quiz({ questions, mode = 'immediate', passPct = 70, onFinish, pr
     const pct = Math.round((score / total) * 100);
     return (
       <div className="stack">
-        <div className={`feedback ${pct >= passPct ? 'ok' : 'bad'}`}>
-          <h3 style={{ margin: 0 }}>{review ? 'Your last attempt: ' : 'Score: '}{score}/{total} ({pct}%)</h3>
-          <p style={{ margin: '4px 0 0' }}>{pct >= passPct ? 'Passed. Review anything you missed below.' : `Pass mark is ${passPct}%. Review the explanations, then retry.`}</p>
+        <div className={`feedback lf-result ${pct >= passPct ? 'ok' : 'bad'}`} role="status">
+          <h3>{review ? 'Your last attempt: ' : 'Score: '}{score}/{total} ({pct}%)</h3>
+          <p>{pct >= passPct ? 'Passed. Review anything you missed below.' : `Pass mark is ${passPct}%. Review the explanations, then retry.`}</p>
         </div>
         {questions.map((q, i) => {
           const ok = picked[i] === q.answer;
           const p = picked[i];
           return (
-            <div key={q.id} className="card">
+            <div key={q.id} className="card lf-qreview">
               <div className="row spread"><b>Q{i + 1}</b><span className={`badge ${ok ? 'ok' : 'warn'}`}>{ok ? 'Correct' : 'Missed'}</span></div>
               {q.scenario && <div className="scn"><Rich md={q.scenario} /></div>}
               <Rich md={q.q} />
@@ -95,12 +95,12 @@ export function Quiz({ questions, mode = 'immediate', passPct = 70, onFinish, pr
 
   return (
     <div>
-      <div className="row spread small muted" style={{ marginBottom: 6 }}>
+      <div className="row spread t-meta lf-qhead">
         <span>Question {idx + 1} of {total}</span>
         {mode === 'immediate' && <span>Score so far: {score}</span>}
       </div>
       <Progress value={(idx / total) * 100} />
-      <div className="card" style={{ marginTop: 12 }}>
+      <div className="card lf-quizq">
         {q.scenario && <div className="scn"><Rich md={q.scenario} /></div>}
         <b><Rich md={q.q} /></b>
         {order[idx].map((orig) => {
@@ -113,7 +113,7 @@ export function Quiz({ questions, mode = 'immediate', passPct = 70, onFinish, pr
             </button>
           );
         })}
-        <div className="row" style={{ marginTop: 12 }}>
+        <div className="row lf-qfoot">
           <Button variant="primary" onClick={next} disabled={sel === null}>{idx + 1 >= total ? 'Finish' : 'Next'}</Button>
           {sel === null && <span className="small muted">Pick an answer to continue</span>}
           {mode === 'exam' && idx > 0 && <Button onClick={() => { setIdx(idx - 1); }}>Back</Button>}
