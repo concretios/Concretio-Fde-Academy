@@ -39,7 +39,7 @@ const CAPS: [string, boolean, boolean, boolean][] = [
   ['Earn and download own certificates', true, true, true],
   ['See progress of direct reports (My team)', true, true, false],
   ['Set due dates for direct reports', true, true, false],
-  ['See progress of everyone (FDE detail, Teams)', true, false, false],
+  ['See progress of everyone (Teams, Insights)', true, false, false],
   ['Set due dates for anyone, a team or a group', true, false, false],
   ['Create, edit, publish and delete courses', true, false, false],
   ['Choose who can open a course and add members to it', true, false, false],

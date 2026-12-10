@@ -9,7 +9,6 @@ import { href, useRouteState } from './lib/router';
 import { nextAction } from './lib/stats';
 import { useProgress } from './lib/store';
 import { KnowledgePage, LessonPage, PathPage } from './pages/Learn';
-import { AdminPage } from './pages/Admin';
 import { UsersPage } from './pages/Users';
 import { ActivityPage } from './pages/Activity';
 import { CatalogPage, CoursePage, ProfilePage } from './pages/Courses';
@@ -55,7 +54,7 @@ function typing(t: EventTarget | null) {
 /** Routes only some roles may open. Every other route is open to anyone signed in. */
 const ROUTE_ROLES: Record<string, readonly ('admin' | 'manager' | 'learner')[]> = {
   users: ['admin'], activity: ['admin'], groups: ['admin'], certificates: ['admin'], build: ['admin'],
-  due: ['admin', 'manager'], team: ['admin', 'manager'], admin: ['admin', 'manager'],
+  due: ['admin', 'manager'], team: ['admin', 'manager'],
 };
 
 /** The two exits of a dead end: Home, and one step back in history. */
@@ -197,7 +196,6 @@ function AppInner() {
   else if (a === 'progress') page = <ProgressPage />;
   else if (a === 'reviews') page = <ReviewsPage />;
   else if (a === 'login') page = <LoginPage />;
-  else if (a === 'admin') page = <AdminPage />;
   else if (a === 'team') page = <TeamPage teamId={b} />;
   else if (a === 'users') page = <UsersPage />;
   else if (a === 'activity') page = <ActivityPage />;

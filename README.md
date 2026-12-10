@@ -199,7 +199,7 @@ Every account has one role, read from the database on every request, so a change
 | Role | Home | Can also |
 |---|---|---|
 | Learner | Their courses, with one Continue card | Take courses, quizzes and exercises; see own progress and certificates |
-| Manager | Team dashboard: who needs attention, progress by course, latest quiz results | Everything a learner can; FDE detail (`#/admin`); due dates for their direct reports |
+| Manager | Team dashboard: who needs attention, progress by course, latest quiz results | Everything a learner can; Insights; due dates for their direct reports |
 | Admin | Admin dashboard: what needs action, course health, teams, recent changes | Everything; Members and roles (`#/users`), Teams, Groups, Due dates, Course builder, Certificates, Activity log |
 
 - **Joining.** There are no invites. Anyone who signs in with an email on an `ALLOWED_EMAIL_DOMAINS` domain (Google or password) joins as a learner, and admins are notified. An admin then sets their role and manager on Members and roles.
