@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { myInsights, plausibleDay, timeByPerson, utcDay, validateEvents } from '../shared/insights.js';
 import { CREDENTIAL_ALPHABET, CREDENTIAL_ID, completion, normalizeCredential, toPublic, type CertificateRecord } from '../shared/certificates.js';
+import { TEMPLATES, pickTemplate, resolveTweaks, templateById, validateCourseTemplates, validateSettings, type CertSettings, type TemplateId } from '../shared/certTemplates.js';
 import { DAY1_ASSIGNMENT, earnedMilestones, levelPct, reachedLevel } from '../shared/milestones.js';
 import { keepServerQuizzes, mergeProgress, sanitize, type ProgressData } from '../shared/progress.js';
 import { COURSE_ACCESS, COURSE_STATUSES, FDE_COURSE, PROGRAM_SLUGS, accessOf, answersProblem, forLearner, isRight, kindOf, publishProblem, modulesIn, rightOf, slugify, validateCourseInput, type Course, type CourseAccess, type CourseLesson, type CourseStatus, type EnrollmentRecord, type Picked } from '../shared/courses.js';
@@ -1498,6 +1499,13 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const v = validateCourseInput(req.body, shortId);
     if (!v.ok) return res.status(400).json({ error: v.error });
     const next: Course = { ...c, ...v.value, updatedAt: Date.now() };
+    // Templates are only changed when the request carries them; a field left out keeps what the course has.
+    const sent = (k: string) => typeof req.body === 'object' && req.body !== null && k in req.body;
+    if (sent('certTemplateId') || sent('badgeTemplateId')) {
+      const t = validateCourseTemplates({ certTemplateId: sent('certTemplateId') ? req.body.certTemplateId : c.certTemplateId, badgeTemplateId: sent('badgeTemplateId') ? req.body.badgeTemplateId : c.badgeTemplateId });
+      if (!t.ok) return res.status(400).json({ error: t.error });
+      next.certTemplateId = t.value.certTemplateId; next.badgeTemplateId = t.value.badgeTemplateId;
+    }
     if (next.status === 'published') { const p = publishProblem(next); if (p) return res.status(400).json({ error: next.body?.lessons.length ? `${p}. Fix it before saving a published course.` : `${p}. A published course must keep at least one lesson.` }); }
     await syncModules(store, next.body?.lessons ?? [], req.me!.id);
     await store.putCourse(next);
@@ -1584,31 +1592,39 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // Issued only from stored progress: lessons marked done and a quiz graded here. Claiming again returns the same one.
   const credentialId = () => 'CIO-' + Array.from({ length: 10 }, () => CREDENTIAL_ALPHABET[randomInt(CREDENTIAL_ALPHABET.length)]).join('');
   const mineView = (c: CertificateRecord, slug: string | null) => ({ ...toPublic(c), courseId: c.courseId, slug });
+  // What a learner's page needs to draw a certificate: the template it was issued with (the default when none) and the
+  // course's badge, each with the admin's tweaks. Resolved on every read, so editing the tweaks restyles old certificates.
+  const learnerView = (c: CertificateRecord, slug: string | null, settings: CertSettings, course: Pick<Course, 'badgeTemplateId'> | null | undefined) => {
+    const tid = pickTemplate(settings, 'certificate', c.templateId);
+    const bid = pickTemplate(settings, 'badge', course?.badgeTemplateId);
+    return { ...mineView(c, slug), template: { id: tid, tweaks: resolveTweaks(settings, tid), shape: templateById(tid)!.shape }, badge: { id: bid, tweaks: resolveTweaks(settings, bid) } };
+  };
 
   app.post('/api/courses/:slug/certificate', requireUser, wrap(async (req, res) => {
     const store = await getStore();
     if (req.params.slug === FDE_COURSE.slug) {
       // The FDE Program certificate: earned by passing the final exam as marked by the server.
       const had = (await store.listCertificates({ userId: req.userId! })).find((x) => x.courseId === FDE_COURSE.id);
-      if (had) return res.json({ certificate: mineView(had, FDE_COURSE.slug), created: false });
+      if (had) return res.json({ certificate: learnerView(had, FDE_COURSE.slug, await store.getCertSettings(), FDE_COURSE), created: false });
       const f = (await store.getProgress(req.userId!))?.data.final;
       if (!f?.passed) return res.status(400).json({ error: 'Not complete yet: pass the final assessment first.' });
       if (!f.server) return res.status(400).json({ error: 'Your pass was saved before exams were marked by the server. Retake the final assessment to get a certificate anyone can verify.', retake: true });
       if (limited(`cert:${req.userId}`, 10, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
       const me = req.me!;
       const title = finalTitle(f.modules);
-      const { cert, created } = await store.issueCertificate({ id: credentialId(), userId: me.id, courseId: FDE_COURSE.id, name: me.name, courseTitle: title, issuedAt: Date.now(), revokedAt: null, revokedBy: null });
+      const settings = await store.getCertSettings();
+      const { cert, created } = await store.issueCertificate({ id: credentialId(), userId: me.id, courseId: FDE_COURSE.id, name: me.name, courseTitle: title, issuedAt: Date.now(), revokedAt: null, revokedBy: null, templateId: pickTemplate(settings, 'certificate', FDE_COURSE.certTemplateId) });
       if (created) {
         await logActivity(me.id, `${me.name} earned the certificate for ${title} (${cert.id})`);
         await notify([{ userId: me.id, text: `Your FDE Program certificate is ready. Credential ID ${cert.id}: anyone can check it on the verify page.`, link: '#/certificate/final' },
           ...(me.managerId ? [{ userId: me.managerId, text: `${me.name} earned the FDE Program certificate.`, link: '#/' }] : [])]);
       }
-      return res.status(created ? 201 : 200).json({ certificate: mineView(cert, FDE_COURSE.slug), created });
+      return res.status(created ? 201 : 200).json({ certificate: learnerView(cert, FDE_COURSE.slug, settings, FDE_COURSE), created });
     }
     const c = await store.getCourseBySlug(req.params.slug);
     if (!c || c.status === 'draft' || !c.body) return res.status(404).json({ error: 'Course not found' });
     const had = (await store.listCertificates({ userId: req.userId! })).find((x) => x.courseId === c.id);
-    if (had) return res.json({ certificate: mineView(had, c.slug), created: false });
+    if (had) return res.json({ certificate: learnerView(had, c.slug, await store.getCertSettings(), c), created: false });
     if (!mayOpen(c, await isAdmin(req), await assignedTo(req.userId!))) return res.status(404).json({ error: 'Course not found' });
     if (c.status !== 'published') return res.status(400).json({ error: 'This course is archived, so it no longer issues certificates' });
     const done = completion(c, (await store.getProgress(req.userId!))?.data.courses[c.id]);
@@ -1618,19 +1634,21 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     }
     if (limited(`cert:${req.userId}`, 10, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
     const me = req.me!;
-    const { cert, created } = await store.issueCertificate({ id: credentialId(), userId: me.id, courseId: c.id, name: me.name, courseTitle: c.title, issuedAt: Date.now(), revokedAt: null, revokedBy: null });
+    const settings = await store.getCertSettings();
+    const { cert, created } = await store.issueCertificate({ id: credentialId(), userId: me.id, courseId: c.id, name: me.name, courseTitle: c.title, issuedAt: Date.now(), revokedAt: null, revokedBy: null, templateId: pickTemplate(settings, 'certificate', c.certTemplateId) });
     if (created) {
       await logActivity(me.id, `${me.name} earned the certificate for ${c.title} (${cert.id})`);
       if (me.managerId) await notify([{ userId: me.managerId, text: `${me.name} completed ${c.title} and earned a certificate.`, link: '#/' }]);
       await notify([{ userId: me.id, text: `Your certificate for ${c.title} is ready. Credential ID ${cert.id}: anyone can check it on the verify page.`, link: `#/courses/${c.slug}/certificate` }]);
     }
-    res.status(created ? 201 : 200).json({ certificate: mineView(cert, c.slug), created });
+    res.status(created ? 201 : 200).json({ certificate: learnerView(cert, c.slug, settings, c), created });
   }));
 
   app.get('/api/certificates/mine', requireUser, wrap(async (req, res) => {
     const store = await getStore();
-    const slugs = new Map([[FDE_COURSE.id, FDE_COURSE.slug], ...(await store.listCourses()).map((c) => [c.id, c.slug] as [string, string])]);
-    res.json({ certificates: (await store.listCertificates({ userId: req.userId! })).map((c) => mineView(c, slugs.get(c.courseId) ?? null)) });
+    const courses = new Map([[FDE_COURSE.id, FDE_COURSE], ...(await store.listCourses()).map((c) => [c.id, c] as [string, Course])]);
+    const settings = await store.getCertSettings();
+    res.json({ certificates: (await store.listCertificates({ userId: req.userId! })).map((c) => learnerView(c, courses.get(c.courseId)?.slug ?? null, settings, courses.get(c.courseId))) });
   }));
 
   // Public: anyone with the credential id can check it. Name, course, date and status only.
@@ -1664,6 +1682,50 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const admins = (await store.listAll()).filter((r) => roleOf(r.user) === 'admin' && r.user.id !== req.me!.id && !r.user.disabled);
     await notify(admins.map((r) => ({ userId: r.user.id, text: `${req.me!.name} ${revoked ? 'revoked' : 'reinstated'} the certificate of ${c.name} for ${c.courseTitle} (${c.id}).`, link: '#/certificates' })));
     res.json({ certificate: toPublic({ ...c, revokedAt: at, revokedBy: revoked ? req.me!.id : null }) });
+  }));
+
+  // ---- Certificate templates (admin) ----
+  // The six templates live in code. Admins choose the defaults, tweak the look of each and assign them to courses.
+  app.get('/api/admin/cert-settings', requireUser, requireRole('admin'), wrap(async (_req, res) => {
+    const store = await getStore();
+    // Courses that chose a template. Courses on the default are not listed.
+    const usage = Object.fromEntries(TEMPLATES.map((t) => [t.id, [] as { id: string; title: string }[]])) as Record<TemplateId, { id: string; title: string }[]>;
+    for (const c of await store.listCourses()) for (const id of [c.certTemplateId, c.badgeTemplateId]) { const t = templateById(id); if (t) usage[t.id].push({ id: c.id, title: c.title }); }
+    res.json({ settings: await store.getCertSettings(), templates: TEMPLATES, usage });
+  }));
+
+  app.put('/api/admin/cert-settings', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const v = validateSettings(req.body);
+    if (!v.ok) return res.status(400).json({ error: v.error });
+    await (await getStore()).saveCertSettings(v.value);
+    await logActivity(req.me!.id, `${req.me!.name} changed the certificate templates`);
+    res.json({ settings: v.value });
+  }));
+
+  // Makes exactly these courses use this template: sets it on the listed ones and clears it on any other course that had it.
+  app.put('/api/admin/cert-templates/:id/courses', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const t = templateById(req.params.id);
+    if (!t) return res.status(404).json({ error: 'Template not found' });
+    const ids = req.body?.courseIds;
+    if (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string')) return res.status(400).json({ error: 'Send courseIds as a list of course ids' });
+    if (ids.includes(FDE_COURSE.id)) return res.status(400).json({ error: 'The FDE Program is built in and cannot use a certificate template' });
+    const store = await getStore();
+    const all = await store.listCourses();
+    const known = new Set(all.map((c) => c.id));
+    if (ids.some((x) => !known.has(x))) return res.status(400).json({ error: 'One of those courses does not exist. Reload the list.' });
+    const want = new Set<string>(ids);
+    const field = t.shape === 'certificate' ? 'certTemplateId' : 'badgeTemplateId';
+    let changed = 0;
+    const out: { id: string; title: string }[] = [];
+    for (const c of all) {
+      const has = c[field] === t.id, should = want.has(c.id);
+      if (should) out.push({ id: c.id, title: c.title });
+      if (has === should) continue;
+      await store.putCourse({ ...c, [field]: should ? t.id : null, updatedAt: Date.now() });
+      changed++;
+    }
+    if (changed) await logActivity(req.me!.id, `${req.me!.name} set the ${t.name} ${t.shape} template on ${out.length} course${out.length === 1 ? '' : 's'}`);
+    res.json({ courses: out });
   }));
 
   // ---- Learner insights ----

@@ -1,5 +1,6 @@
 // Courses on Concretio Academy. The FDE Program is built in (its content lives in src/content); every other course is
 // made by an admin and stored in the database. Shared by the server (validation) and the app (types).
+import type { TemplateId } from './certTemplates.js';
 import { parseYouTube, youTubeLink } from './youtube.js';
 
 export type CourseStatus = 'draft' | 'published' | 'archived';
@@ -140,6 +141,9 @@ export interface Course {
   reviewerName?: string | null;
   /** The id of an image uploaded to this course, shown on its card. */
   cover?: string | null;
+  /** The certificate and badge templates this course uses. Null or missing: the default of the certificate settings. */
+  certTemplateId?: TemplateId | null;
+  badgeTemplateId?: TemplateId | null;
   body: CourseBody | null;
   createdBy: string | null; createdAt: number; updatedAt: number; publishedAt: number | null;
 }

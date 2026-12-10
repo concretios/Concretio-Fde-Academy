@@ -1,6 +1,7 @@
 // Certificates for courses on Concretio Academy. Issued by the server only, from stored progress: every lesson
 // done and, when the course has a quiz, the quiz passed (quizzes are graded on the server). Anyone can check a
 // certificate by its credential id; the public answer holds a name, a course, a date and a status, nothing else.
+import type { TemplateId } from './certTemplates.js';
 import type { Course } from './courses.js';
 import type { CourseProgress } from './progress.js';
 
@@ -14,6 +15,8 @@ export interface CertificateRecord {
   issuedAt: number;
   revokedAt: number | null;
   revokedBy: string | null;
+  /** The template the certificate was issued with. Null on certificates issued before templates existed: they use the default. */
+  templateId: TemplateId | null;
 }
 
 /** What the public verify page receives. Never an email, a score or an internal id. */
