@@ -51,7 +51,7 @@ export function Diagram({ block }: { block: DiagramBlock }) {
     <div className="block">
       <div className="block-title">{block.title}{keys.length > 0 && <span className="badge accent">click a box</span>}</div>
       {err ? <pre className="pbox bad">{err}{'\n\n'}{block.mermaid}</pre> : <div className="diagram" ref={ref}>Loading diagram...</div>}
-      {block.caption && <div className="muted small" style={{ marginTop: 6 }}><Rich md={block.caption} /></div>}
+      {block.caption && <div className="t-meta lf-caption"><Rich md={block.caption} /></div>}
       {info && (
         <div className="detail">
           <h4>{info.title}</h4>

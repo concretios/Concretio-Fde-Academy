@@ -8,7 +8,7 @@ import { useApi } from '../lib/api';
 import { href } from '../lib/router';
 import { useQueryText } from '../lib/hashQuery';
 import { LOGO_FULL } from '../components/Sidebar';
-import { Badge, Button, CopyButton, LinkButton, PageHead } from '../ui';
+import { Badge, Button, CopyButton, EmptyState, LinkButton, PageHead, PagedList, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { Icon } from '../ui/icons';
 
@@ -22,9 +22,9 @@ export const verifyUrl = (id: string) => `${window.location.origin}/#/verify/${i
 /* ---------------- A learner's certificate for one course ---------------- */
 type Claim = { state: 'loading' } | { state: 'ok'; cert: MyCertificate; created: boolean } | { state: 'error'; error: string };
 
-/** back: where the back button goes; the course home by default (the FDE Program passes its final assessment page). */
-export function CourseCertificate({ c, back }: { c: Course; back?: { href: string; label: string } }) {
-  const backTo = back ?? { href: href('courses', c.slug), label: 'Back to the course' };
+/** exit: where the back button goes; the course home by default (the FDE Program passes its final assessment page). */
+export function CourseCertificate({ c, exit }: { c: Course; exit?: { href: string; label: string } }) {
+  const backTo = exit ?? { href: href('courses', c.slug), label: 'Back to the course' };
   const [res, setRes] = useState<Claim>({ state: 'loading' });
   useEffect(() => {
     let live = true;
@@ -40,7 +40,7 @@ export function CourseCertificate({ c, back }: { c: Course; back?: { href: strin
     return () => { live = false; };
   }, [c.slug]);
 
-  if (res.state === 'loading') return <p className="muted">Getting your certificate...</p>;
+  if (res.state === 'loading') return <div role="status" aria-label="Getting your certificate"><Skeleton lines={3} /></div>;
   if (res.state === 'error') {
     return (
       <PageHead kicker="Certificate" title={c.title}>
@@ -127,7 +127,7 @@ export function CertificatesAdminPage() {
   const [q, setQ] = useQueryText();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState('');
-  if (res.state === 'loading') return <p className="muted">Loading certificates...</p>;
+  if (res.state === 'loading') return <div role="status" aria-label="Loading certificates"><Skeleton lines={4} /></div>;
   if (res.state === 'error') return <div className="card notice">{res.error === 'not-found' ? 'Not found.' : res.error}</div>;
   const n = q.trim().toLowerCase();
   const list = res.data.filter((c) => !n || `${c.name} ${c.email ?? ''} ${c.course} ${c.id}`.toLowerCase().includes(n));
@@ -148,29 +148,33 @@ export function CertificatesAdminPage() {
   };
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Certificates" back={{ href: href(), label: 'Home' }}>Every certificate issued for a course, with its public verify link. Revoke one if it was earned by mistake; the verify page shows the change at once.</PageHead>
-      <div className="row">
+      <PageHead kicker="Manage" title="Certificates">Every certificate issued for a course, with its public verify link. Revoke one if it was earned by mistake; the verify page shows the change at once.</PageHead>
+      <div className="lf-certbar">
         <input className="input catq" type="search" placeholder="Search name, email, course or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search certificates" />
-        <span className="muted small">{res.data.length} issued{revoked ? `, ${revoked} revoked` : ''}</span>
+        <span className="t-meta lf-num">{res.data.length} issued{revoked ? `, ${revoked} revoked` : ''}</span>
       </div>
       {err && <div className="card notice" role="alert">{err}</div>}
-      {res.data.length === 0 && <p className="muted">No certificates yet. A learner gets one when they finish every lesson of a course and pass its quiz.</p>}
-      <ul className="bld-list">
-        {list.map((c, i) => (
-          <li key={c.id} className="card bld-item" style={{ ['--i' as string]: i }}>
-            <div className="bld-main">
-              <div className="row bld-title"><b>{c.name}</b><Badge tone={c.status === 'valid' ? 'ok' : 'warn'}>{c.status === 'valid' ? 'Valid' : 'Revoked'}</Badge></div>
-              <span className="muted small">{c.course}. Issued {longDate(c.issuedAt)}{c.revokedAt ? `, revoked ${longDate(c.revokedAt)}${c.revokedBy ? ` by ${c.revokedBy}` : ''}` : ''}.</span>
-              <span className="muted small">{c.email} <span className="certcode">{c.id}</span></span>
+      {res.data.length === 0 && <EmptyState title="No certificates yet. A learner gets one when they finish every lesson of a course and pass its quiz." />}
+      {res.data.length > 0 && list.length === 0 && <EmptyState title={`No certificate matches "${q}".`} />}
+      <PagedList
+        label="Certificates"
+        items={list}
+        pageSize={12}
+        getKey={(c) => c.id}
+        render={(c) => (
+          <div className="card lf-cert">
+            <div className="lf-cert-main">
+              <div className="lf-cert-title"><b className="t-card" title={c.name}>{c.name}</b><Badge tone={c.status === 'valid' ? 'ok' : 'warn'}>{c.status === 'valid' ? 'Valid' : 'Revoked'}</Badge></div>
+              <span className="t-meta">{c.course}. Issued {longDate(c.issuedAt)}{c.revokedAt ? `, revoked ${longDate(c.revokedAt)}${c.revokedBy ? ` by ${c.revokedBy}` : ''}` : ''}.</span>
+              <span className="t-meta">{c.email} <span className="certcode">{c.id}</span></span>
             </div>
-            <div className="row bld-acts">
+            <div className="lf-cert-acts">
               <a className="btn sm" href={href('verify', c.id)} target="_blank" rel="noopener noreferrer">Verify page</a>
               <Button size="sm" disabled={busy === c.id} onClick={() => void flip(c)}>{c.status === 'valid' ? 'Revoke' : 'Reinstate'}</Button>
             </div>
-          </li>
-        ))}
-      </ul>
-      {res.data.length > 0 && list.length === 0 && <p className="muted">No certificate matches "{q}".</p>}
+          </div>
+        )}
+      />
     </div>
   );
 }

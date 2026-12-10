@@ -31,7 +31,7 @@ export function CertificatePage({ level }: { level?: string }) {
     }
     // A pass the server marked earns a credential anyone can verify. An older pass, marked in the browser, keeps
     // this printable certificate with no credential ID until the learner retakes the exam.
-    if (f.server) return <CourseCertificate c={FDE_COURSE} back={{ href: href('final'), label: 'Back to the final assessment' }} />;
+    if (f.server) return <CourseCertificate c={FDE_COURSE} exit={{ href: href('final'), label: 'Back to the final assessment' }} />;
     return (
       <>
         <div className="card notice noprint certwarn" role="note" style={{ marginBottom: 12 }}>This certificate has no credential ID, because you passed before exams were marked by the server. <a href={href('final')}>Retake the final assessment</a> to get one anyone can verify.</div>
