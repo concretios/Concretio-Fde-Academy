@@ -118,6 +118,10 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
   const shown = list.filter((c) => !n || (c.title + ' ' + c.summary).toLowerCase().includes(n));
   const inProgress = shown.filter((c) => { const v = mine(c); return (v > 0 || lastAt(c) > 0) && v < 100; }).sort((a, b) => lastAt(b) - lastAt(a));
   const done = shown.filter((c) => mine(c) === 100);
+  // Rail numbers describe all courses, not the search result.
+  const railIn = list.filter((c) => { const v = mine(c); return (v > 0 || lastAt(c) > 0) && v < 100; }).length;
+  const railDone = list.filter((c) => mine(c) === 100).length;
+  const railFresh = list.length - railIn - railDone;
   // Not started: what was assigned to you first, soonest due date first.
   const fresh = shown.filter((c) => !inProgress.includes(c) && !done.includes(c))
     .sort((a, b) => Number(!!b.assigned) - Number(!!a.assigned) || (dueOf.get(a.id) ?? '9999').localeCompare(dueOf.get(b.id) ?? '9999'));
@@ -183,12 +187,12 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
           </div>
         </div>
       )}
-      {admin && <p className="t-meta lc-note">Admins also see drafts and archived courses.</p>}
-      {res.state === 'loading' && <ul className="tcards">{[0, 1, 2].map((i) => <li key={i} className="tcard"><Skeleton lines={4} /></li>)}</ul>}
+      {admin && <p className="t-meta lc-adminnote">Admins also see drafts and archived courses.</p>}
+      {res.state === 'loading' && <div role="status" aria-label="Loading courses"><ul className="tcards">{[0, 1, 2].map((i) => <li key={i} className="tcard"><Skeleton lines={4} /></li>)}</ul></div>}
       {cur.items.length > 0 && (
         <ul className="tcards">{cur.items.map((c) => <CourseTile key={c.id} c={c} pct={mine(c)} started={started(c)} due={dueOf.get(c.id)} today={today} />)}</ul>
       )}
-      {res.state === 'ok' && (shown.length === 0 || cur.items.length === 0) && <EmptyState title={`No course matches "${q}".`} />}
+      {res.state === 'ok' && (shown.length === 0 || cur.items.length === 0) && <EmptyState title={q.trim() ? `No course matches "${q}".` : 'No courses in this view.'} />}
     </section>
   );
 
@@ -197,9 +201,9 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
   const rail = home && (
     <aside className="lc-rail" aria-label="Your progress">
       <div className="lc-stats">
-        <StatCard label="In progress" value={inProgress.length} tone="blue" icon="play" />
-        <StatCard label="Completed" value={done.length} tone="green" icon="check" />
-        <StatCard label="Not started yet" value={fresh.length} tone="navy" icon="book" />
+        <StatCard label="In progress" value={railIn} tone="blue" icon="play" />
+        <StatCard label="Completed" value={railDone} tone="green" icon="check" />
+        <StatCard label="Not started yet" value={railFresh} tone="navy" icon="book" />
       </div>
       {fdeOn && <FdeSteps />}
     </aside>

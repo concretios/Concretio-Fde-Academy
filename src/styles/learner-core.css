@@ -14,7 +14,7 @@
 .lc-chip[aria-pressed='true'] .count { background: var(--accent); color: var(--accent-text); }
 .lc-chip:disabled { cursor: not-allowed; color: var(--muted); background: var(--surface2); }
 .lc-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.lc-note { margin: calc(var(--space-2) * -1) 0 0; }
+.lc-adminnote { margin: calc(var(--space-2) * -1) 0 0; }
 
 /* Course cards: equal slots, so titles, summaries, progress bars and actions line up across a row. */
 .lc-course .tcard-desc { min-height: calc(2 * 1.5em); }

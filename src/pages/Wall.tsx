@@ -49,7 +49,7 @@ export function WallPage() {
         </label>
       </div>
       {err && <p className="muted">{err}</p>}
-      {!rows && !err && <ul className="tcards" aria-label="Loading...">{[0, 1, 2].map((i) => <li key={i} className="tcard"><Skeleton lines={4} /></li>)}</ul>}
+      {!rows && !err && <div role="status" aria-label="Loading the wall"><ul className="tcards">{[0, 1, 2].map((i) => <li key={i} className="tcard"><Skeleton lines={4} /></li>)}</ul></div>}
       {rows && sorted.length === 0 && <EmptyState title="Nobody is on the wall yet. Be the first: turn on the switch above." />}
       {sorted.length > 0 && (
         <ul className="tcards">
