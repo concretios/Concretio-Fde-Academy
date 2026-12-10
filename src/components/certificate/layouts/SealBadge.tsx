@@ -2,11 +2,11 @@
 // and the learner name and date sit below the medal.
 import { useId } from 'react';
 import type { LayoutProps } from '../CertificateArt';
-import { AWARD_PATH, Credential, tier, view } from './parts';
+import { AWARD_PATH, Credential, PaperLogo, tier, view } from './parts';
 
 const R = 38; // radius the ring text sits on, in the medal's 100 unit box
 
-export function SealBadge({ tweaks, data }: LayoutProps) {
+export function SealBadge({ tweaks, data, logo }: LayoutProps) {
   const v = view(data);
   const id = 'cta-ring-' + useId().replace(/:/g, '');
   // Shrink the ring text so it fits about 80% of the circle (about 0.64 em per character, Poppins 600).
@@ -33,6 +33,7 @@ export function SealBadge({ tweaks, data }: LayoutProps) {
       </svg>
       <div className="cta-sb-name" data-t={tier(v.name, [18, 28, 44])}>{v.name}</div>
       <div className="cta-sb-date">{v.date}</div>
+      {tweaks.showLogo && <PaperLogo logo={logo} />}
       <Credential data={data} />
     </div>
   );

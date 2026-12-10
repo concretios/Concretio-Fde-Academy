@@ -1,12 +1,13 @@
 // Shield badge: a rounded card, a navy to accent header with the award icon and heading, white below with the course and learner.
 import type { LayoutProps } from '../CertificateArt';
-import { AWARD_PATH, Credential, tier, view } from './parts';
+import { AWARD_PATH, Credential, PaperLogo, tier, view } from './parts';
 
-export function Shield({ tweaks, data }: LayoutProps) {
+export function Shield({ tweaks, data, logo }: LayoutProps) {
   const v = view(data);
   return (
     <div className="cta-shield">
       <div className="cta-sh-head">
+        {tweaks.showLogo && <PaperLogo logo={logo} color="#fff" />}
         <svg className="cta-sh-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
           <path d={AWARD_PATH} />
         </svg>
