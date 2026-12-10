@@ -1243,7 +1243,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .nav a.navmore:hover { color: var(--side-strong); }
 @media (prefers-reduced-motion: reduce) { .navbody { animation: none; } .navtoggle svg { transition: none; } }
 /* On the icon rail the groups have no header; a thin line keeps them apart. */
-.app.collapsed .navgroup.fold + .navgroup.fold { border-top: 1px solid var(--border); padding-top: 6px; }
+.app.collapsed .navgroup.fold + .navgroup.fold { border-top: 1px solid var(--side-line); padding-top: 6px; }
 
 /* Course editor, who can take it: a searchable list of people to tick. */
 .asg-form { gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); }
