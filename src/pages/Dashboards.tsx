@@ -99,7 +99,6 @@ function PersonDrawer({ person, courses, onClose }: { person: Person; courses: C
       <div className="admdfoot">
         <a className="btn sm" href={`mailto:${person.email}`}><Icon name="mail" size={14} />Email {person.name.split(' ')[0]}</a>
         <span className="admspacer" />
-        <a className="btn sm ghost" href={`#/admin?u=${encodeURIComponent(person.id)}`}>FDE detail</a>
       </div>
     </Modal>
   );
@@ -305,9 +304,9 @@ export function AdminHome() {
   const fdeIn = live.filter((p) => p.course.fde!.started);
   const fdeQuiz = live.flatMap((p) => p.quizzes.filter((x) => x.what.startsWith('FDE')));
   const health = [
-    { key: 'fde', title: 'FDE Program', href: '#/admin', status: 'published' as const, enrolled: fdeIn.length, completed: fdeIn.filter((p) => p.p.final?.passed).length, avgScore: fdeQuiz.length ? Math.round(fdeQuiz.reduce((a, x) => a + x.best / (x.total || 1), 0) / fdeQuiz.length * 100) : null, pass: fdeQuiz.length ? pctOf(fdeQuiz.filter((x) => x.passed).length, fdeQuiz.length) : null },
+    { key: 'fde', title: 'FDE Program (built-in)', href: null as string | null, status: 'published' as const, enrolled: fdeIn.length, completed: fdeIn.filter((p) => p.p.final?.passed).length, avgScore: fdeQuiz.length ? Math.round(fdeQuiz.reduce((a, x) => a + x.best / (x.total || 1), 0) / fdeQuiz.length * 100) : null, pass: fdeQuiz.length ? pctOf(fdeQuiz.filter((x) => x.passed).length, fdeQuiz.length) : null },
     ...o.courses.filter((c) => c.status !== 'archived' || c.enrolled > 0).map((c) => ({ key: c.id, title: shortTitle(c.title), href: href('courses', c.slug), status: c.status, enrolled: c.enrolled, completed: c.completed, avgScore: c.avgScore, pass: c.quizTakers ? pctOf(c.quizPassed, c.quizTakers) : null })),
-  ];
+  ].filter((c) => c.key !== 'fde' || c.enrolled > 0); // the old built-in program shows only while someone has started it
   const teamStats = o.teams.map((t) => {
     const mine = live.filter((p) => p.managerId === t.id);
     const st = mine.filter((p) => p.state !== 'notstarted');
@@ -354,7 +353,7 @@ export function AdminHome() {
             <tbody>
               {health.map((c) => (
                 <tr key={c.key}>
-                  <td><a href={c.href}><b>{c.title}</b></a>{c.status !== 'published' && <> <Badge tone={c.status === 'draft' ? 'warn' : undefined}>{c.status === 'draft' ? 'Draft' : 'Archived'}</Badge></>}</td>
+                  <td>{c.href ? <a href={c.href}><b>{c.title}</b></a> : <b>{c.title}</b>}{c.status !== 'published' && <> <Badge tone={c.status === 'draft' ? 'warn' : undefined}>{c.status === 'draft' ? 'Draft' : 'Archived'}</Badge></>}</td>
                   <td>{c.enrolled}</td>
                   <td className="mcell"><Progress value={pctOf(c.completed, c.enrolled)} tone="ok" /><span>{c.completed} ({pctOf(c.completed, c.enrolled)}%)</span></td>
                   <td>{c.avgScore === null ? <span className="muted">-</span> : `${c.avgScore}%`}</td>
