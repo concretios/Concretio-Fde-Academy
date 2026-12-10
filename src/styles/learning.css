@@ -1,3 +1,58 @@
 /* Area stylesheet: learning.
    Owner: the learning page agent (Phase B, Task 6-8). Page-specific CSS for that area moves here; shared tokens,
    the shell and the table system stay in src/styles.css, which is imported first. */
+
+/* ---------- Shared bits of the learning pages ---------- */
+.num { font-variant-numeric: tabular-nums; }
+.lf-doc { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.lf-doc > .page-head { margin-bottom: 0; }
+.lf-doc > .callout, .lf-doc > .card { margin: 0; }
+.lf-badges { gap: var(--space-2); margin-top: calc(-1 * var(--space-3)); }
+.lf-details { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
+.lf-details > summary { cursor: pointer; font-weight: 600; }
+.lf-details[open] > summary { margin-bottom: var(--space-2); }
+.lf-self { display: flex; flex-direction: column; gap: var(--space-3); }
+.lf-self > p { margin: 0; }
+.lf-self textarea { width: 100%; }
+
+/* Toolbar: summary strip on the left, filter chips on the right. */
+.lf-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-4); }
+.lf-summary { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font-size: var(--fs-meta); color: var(--muted); }
+.lf-summary b { font-family: var(--head); font-size: 1.0625rem; font-weight: 600; color: var(--text); }
+
+/* Filter chips: the pressed chip carries the selection (blue means selected). */
+.lf-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.lf-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 34px; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: 99px; background: var(--surface); color: var(--text-2); font: inherit; font-size: var(--fs-meta); font-weight: 600; cursor: pointer; transition: background var(--fast), border-color var(--fast), color var(--fast); }
+.lf-chip:hover { background: var(--hover); }
+.lf-chip:active { transform: none; filter: brightness(.97); }
+.lf-chip[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.lf-chip-n { min-width: 20px; padding: 0 6px; border-radius: 99px; background: var(--surface3); color: var(--text-2); font-size: var(--fs-label); text-align: center; font-variant-numeric: tabular-nums; }
+.lf-chip[aria-pressed='true'] .lf-chip-n { background: var(--surface); color: var(--accent-ink); }
+
+/* Small meta chip on a card (minutes, counts). */
+.lf-metachip { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 99px; background: var(--surface2); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-label); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ---------- Assignments list ---------- */
+.lf-acards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.lf-acard .tcard-desc { min-height: calc(2 * 1.5em); }
+.lf-acard .tcard-title { min-height: calc(2 * 1.35em); }
+.lf-acard-prog { margin-top: auto; }
+.lf-acard-prog > span { flex: none; white-space: nowrap; }
+.lf-acard-foot { display: flex; align-items: center; gap: var(--space-1); color: var(--link); }
+.lf-acard-foot .icon, .lf-acard-foot svg { transition: transform var(--fast); }
+.lf-acard:hover .lf-acard-foot svg { transform: translateX(2px); }
+.lf-acard:hover .t-link { color: var(--link-hover); text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .lf-acard-foot svg { transition: none; } .lf-acard:hover .lf-acard-foot svg { transform: none; } }
+/* Module groups share rows: a module with one or two assignments takes one or two columns, so no row is left two-thirds empty. */
+.lf-agroups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--space-6) var(--space-4); align-items: start; }
+.lf-agroup { min-width: 0; align-self: stretch; grid-template-rows: auto 1fr; }
+.lf-agroup[data-span='2'] { grid-column: span 2; }
+.lf-agroup[data-span='3'] { grid-column: 1 / -1; }
+.lf-agroup .dsec-head { flex-wrap: nowrap; min-width: 0; }
+.lf-agroup .dsec-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-agroup .dsec-head > span { flex: none; }
+@media (max-width: 700px) { .lf-agroup[data-span] { grid-column: 1 / -1; } }
+
+/* The IconButton tooltip class (.tip in styles.css) also matches .callout.tip (lesson and assignment tip callouts):
+   it shrinks them to 240 px with white text. Undo it here until the shared tooltip class is renamed (shared-file request). */
+.callout.tip { z-index: auto; max-width: none; padding: 12px 16px 12px 19px; border-radius: var(--radius); background: var(--ok-soft); color: var(--text); font-size: inherit; font-weight: inherit; line-height: inherit; box-shadow: none; pointer-events: auto; }

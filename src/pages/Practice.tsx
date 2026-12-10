@@ -9,7 +9,7 @@ import { href } from '../lib/router';
 import { requiredSfItems } from '../lib/sfPath';
 import { actions, useProgress } from '../lib/store';
 import { Icon } from '../ui/icons';
-import { Badge, Button, Card, Crumbs, CopyButton, LinkButton, PageHead, Progress, Rich } from '../ui';
+import { Badge, Button, Card, Crumbs, CopyButton, EmptyState, LinkButton, PageHead, Progress, Rich } from '../ui';
 
 const CATS: Record<string, string> = { all: 'All', command: 'Commands', workflow: 'Workflows', prompt: 'Prompts', security: 'Security', approach: 'Approach' };
 
@@ -88,6 +88,7 @@ function mentorSummary(a: { title: string; checklist: string[] }, moduleNo: numb
 
 export function AssignmentsPage({ id }: { id?: string }) {
   const p = useProgress();
+  const [filter, setFilter] = useState<AFilter>('all');
   const f = id ? assignmentById(id) : undefined;
   if (id && !f) return <><PageHead title="Assignment not found" /><LinkButton href={href('assignments')}>Back to assignments</LinkButton></>;
   if (f) {
@@ -96,37 +97,38 @@ export function AssignmentsPage({ id }: { id?: string }) {
     const all = st.checked.length === a.checklist.length;
     const hasEvidence = st.notes.trim().length >= MIN_EVIDENCE;
     return (
-      <>
-        <Crumbs items={[{ label: 'FDE Program', href: href('fde') }, { label: 'Assignments', href: href('assignments') }, { label: a.title }]} />
-        <PageHead kicker="Practical assignment" title={a.title} back={{ href: href('assignments'), label: 'Back to assignments' }} />
-        <div className="row" style={{ marginBottom: 12 }}>
+      <div className="lf-doc">
+        <PageHead kicker="Practical assignment" title={a.title} trail={[{ label: 'FDE Program', href: href('fde') }, { label: 'Assignments', href: href('assignments') }]} />
+        <div className="row lf-badges">
           {a.minutes && <Badge>About {a.minutes} min</Badge>}
           <Badge tone="accent">Module {m.number}: {m.title}</Badge>
         </div>
         {a.starter && (
-          <div className="callout tip" style={{ marginBottom: 12 }}>
+          <div className="callout tip">
             <div className="ct">Starter project provided</div>
             <p style={{ margin: '4px 0' }}>Open the <a href={`${REPO_URL}/tree/main/${a.starter}`} target="_blank" rel="noreferrer"><code>{a.starter}</code> folder on GitHub</a>. Copy it out of the repo before you start, and read its README first.</p>
             <p className="small muted" style={{ margin: 0 }}>To get it: <code>git clone {REPO_URL}.git</code>, then copy the folder somewhere of your own. It needs Node 18 or newer and has no packages to install.</p>
           </div>
         )}
         <Card><Rich md={a.brief} /></Card>
-        <div className="block"><h3>Steps</h3><Rich md={a.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')} /></div>
-        {a.example && <details className="block"><summary><b>See an example of a good result</b></summary><Rich md={a.example} /></details>}
+        <section className="dsec"><h2 className="t-section">Steps</h2><Rich md={a.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')} /></section>
+        {a.example && <details className="lf-details"><summary>See an example of a good result</summary><Rich md={a.example} /></details>}
         <div className="callout info"><div className="ct">Deliverable</div>{a.deliverable}</div>
-        {a.hint && <details className="block"><summary><b>Need a hint?</b></summary><Rich md={a.hint} /></details>}
-        <div className="block card">
-          <h3>Self-assessment</h3>
-          <p className="muted small">Tick each criterion only when you can honestly show it in your work. To finish, paste your deliverable or a link to it in the notes below. That is the evidence a mentor reads.</p>
-          {a.checklist.map((c, i) => (
-            <label key={i} className="checkrow">
-              <input type="checkbox" checked={st.checked.includes(i)} onChange={() => actions.toggleCheck(a.id, i)} />
-              <span>{c}</span>
-            </label>
-          ))}
-          <h3 style={{ marginTop: 14 }}>Your notes</h3>
+        {a.hint && <details className="lf-details"><summary>Need a hint?</summary><Rich md={a.hint} /></details>}
+        <div className="card lf-self">
+          <h2 className="t-section">Self-assessment</h2>
+          <p className="t-meta">Tick each criterion only when you can honestly show it in your work. To finish, paste your deliverable or a link to it in the notes below. That is the evidence a mentor reads.</p>
+          <div>
+            {a.checklist.map((c, i) => (
+              <label key={i} className="checkrow">
+                <input type="checkbox" checked={st.checked.includes(i)} onChange={() => actions.toggleCheck(a.id, i)} />
+                <span>{c}</span>
+              </label>
+            ))}
+          </div>
+          <h2 className="t-section">Your notes</h2>
           <textarea value={st.notes} aria-label="Your deliverable and notes" placeholder="Paste your deliverable, or a link to it (repo, document, gist). Add the prompts you used and what you learned." onChange={(e) => actions.setNotes(a.id, e.target.value)} />
-          <div className="row" style={{ marginTop: 12 }}>
+          <div className="row">
             {st.done
               ? <><Badge tone="ok">Completed</Badge><Button onClick={() => actions.completeAssignment(a.id, a.title, false)}>Reopen</Button></>
               : <Button variant="primary" disabled={!all || !hasEvidence} onClick={() => actions.completeAssignment(a.id, a.title, true)}>Mark assignment complete</Button>}
@@ -135,29 +137,74 @@ export function AssignmentsPage({ id }: { id?: string }) {
             <CopyButton className="btn sm" text={mentorSummary(a, m.number, st)} label="Copy summary for your mentor" />
           </div>
         </div>
-      </>
+      </div>
     );
   }
-  const done = allAssignments.filter((x) => p.assignments[x.assignment.id]?.done).length;
+  const statusOf = (aid: string): AStatus => { const st = p.assignments[aid]; return st?.done ? 'done' : st?.checked.length ? 'progress' : 'new'; };
+  const done = allAssignments.filter((x) => statusOf(x.assignment.id) === 'done').length;
+  const inProgress = allAssignments.filter((x) => statusOf(x.assignment.id) === 'progress').length;
+  const shown = allAssignments.filter((x) => filter === 'all' || statusOf(x.assignment.id) === filter);
+  const groups = modules
+    .map((m) => ({ m, all: allAssignments.filter((x) => x.module.id === m.id), items: shown.filter((x) => x.module.id === m.id) }))
+    .filter((g) => g.items.length > 0);
+  const count = (k: AFilter) => (k === 'all' ? allAssignments.length : allAssignments.filter((x) => statusOf(x.assignment.id) === k).length);
   return (
-    <>
+    <div className="stack page-gap">
       <PageHead kicker="Assignments" title="Build real things">Small, practical challenges after each module. {done}/{allAssignments.length} complete.</PageHead>
-      <div className="grid c2">
-        {allAssignments.map(({ assignment: a, module: m }) => {
-          const st = p.assignments[a.id];
-          return (
-            <Card key={a.id} onClick={() => { window.location.hash = href('assignments', a.id); }}>
-              <div className="row spread"><span className="kicker">Module {m.number}</span>{st?.done ? <Badge tone="ok">Done</Badge> : st?.checked.length ? <Badge tone="warn">In progress</Badge> : <Badge>Not started</Badge>}</div>
-              <h3>{a.title}</h3>
-              <div className="small muted">{a.minutes ? `About ${a.minutes} min. ` : ''}{a.deliverable}</div>
-              <div style={{ marginTop: 8 }}><Progress value={st ? Math.round((st.checked.length / a.checklist.length) * 100) : 0} /></div>
-            </Card>
-          );
-        })}
+      <div className="lf-toolbar">
+        <div className="lf-summary" aria-label="Summary">
+          <span><b className="num">{done}</b> of <b className="num">{allAssignments.length}</b> done</span>
+          <span><b className="num">{inProgress}</b> in progress</span>
+        </div>
+        <div className="lf-chips" role="group" aria-label="Filter by status">
+          {A_FILTERS.map(([k, label]) => (
+            <button key={k} type="button" className="lf-chip" aria-pressed={filter === k} onClick={() => setFilter(k)}>{label}<span className="lf-chip-n">{count(k)}</span></button>
+          ))}
+        </div>
       </div>
-    </>
+      {groups.length === 0 && <EmptyState title="No assignments match this filter." />}
+      <div className="lf-agroups">
+      {groups.map(({ m, all, items }) => (
+        <section key={m.id} className="dsec lf-agroup" data-span={Math.min(items.length, 3)} aria-labelledby={`am-${m.id}`}>
+          <div className="dsec-head">
+            <h2 id={`am-${m.id}`} className="t-section" title={`Module ${m.number}: ${m.title}`}>Module {m.number}: {m.title}</h2>
+            <span className="t-meta num">{all.filter((x) => statusOf(x.assignment.id) === 'done').length}/{all.length} done</span>
+          </div>
+          <ul className="tcards lf-acards">
+            {items.map(({ assignment: a }) => {
+              const st = p.assignments[a.id];
+              const s = statusOf(a.id);
+              const ticked = st?.checked.length ?? 0;
+              return (
+                <li key={a.id}>
+                  <a className="tcard lf-acard" href={href('assignments', a.id)}>
+                    <div className="tcard-top">
+                      <span className="tcard-ic tone-blue" aria-hidden><Icon name="pencil" size={18} /></span>
+                      {s === 'done' ? <Badge tone="ok">Done</Badge> : s === 'progress' ? <Badge tone="info">In progress</Badge> : <Badge>Not started</Badge>}
+                    </div>
+                    <h3 className="tcard-title" title={a.title}>{a.title}</h3>
+                    {a.minutes ? <div className="tcard-meta"><span className="lf-metachip">About {a.minutes} min</span></div> : null}
+                    <p className="tcard-desc" title={a.deliverable}>{a.deliverable}</p>
+                    <div className="tcard-prog lf-acard-prog">
+                      <Progress value={Math.round((ticked / a.checklist.length) * 100)} tone={s === 'done' ? 'ok' : undefined} />
+                      <span className="num">{ticked} of {a.checklist.length} criteria</span>
+                    </div>
+                    <div className="lf-acard-foot"><span className="t-link">{s === 'done' ? 'Review' : s === 'progress' ? 'Continue' : 'Start'}</span><Icon name="arrow" size={16} /></div>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+      </div>
+    </div>
   );
 }
+
+type AStatus = 'new' | 'progress' | 'done';
+type AFilter = 'all' | AStatus;
+const A_FILTERS: [AFilter, string][] = [['all', 'All'], ['new', 'Not started'], ['progress', 'In progress'], ['done', 'Done']];
 
 const LEVEL_OF: Record<string, string> = { Foundation: 'Beginner', Core: 'Intermediate', Advanced: 'Advanced', Professional: 'Advanced' };
 const FORMATS: [string, string][] = [['all', 'Everything'], ['watch', 'Watch or take a course'], ['read', 'Read']];
