@@ -11,7 +11,8 @@ import { courseContents, coursePct, fdeLastAt, shortTitle, type CourseCard } fro
 import { href } from '../lib/router';
 import { nextAction, overall } from '../lib/stats';
 import { actions, useProgress } from '../lib/store';
-import { Badge, Button, Crumbs, LinkButton, PageHead, Progress, Rich } from '../ui';
+import { Badge, Button, EmptyState, LinkButton, PageHead, Progress, Rich, Skeleton, StatCard } from '../ui';
+import { allAssignments, allExercises, allLessons } from '../content';
 import { Icon } from '../ui/icons';
 import { CourseCertificate, type MyCertificate } from './Certificates';
 import { YouTubePlayer } from '../components/YouTubePlayer';
@@ -24,11 +25,11 @@ export type { CourseCard };
 const STATUS_TONE = { draft: 'warn', published: 'ok', archived: undefined } as const;
 const STATUS_LABEL = { draft: 'Draft', published: 'Published', archived: 'Archived' } as const;
 
-function Problem({ error, what, back = { href: '#/', label: 'Back to Home' } }: { error: string; what: string; back?: { href: string; label: string } }) {
+function Problem({ error, what, link = { href: '#/', label: 'Back to Home' } }: { error: string; what: string; link?: { href: string; label: string } }) {
   return (
     <div className="card stack">
       <b>{error === 'not-found' ? `This ${what} does not exist or is not published yet.` : error}</b>
-      <div><LinkButton href={back.href} size="sm">{back.label}</LinkButton></div>
+      <div><LinkButton href={link.href} size="sm">{link.label}</LinkButton></div>
     </div>
   );
 }
@@ -64,26 +65,33 @@ export const greeting = (name?: string) => {
 
 interface MyDue { courseId: string; due: string; done: boolean }
 
-function CourseTile({ c, pct, i, due, today }: { c: CourseCard; pct: number; i: number; due?: string; today: string }) {
+/** One course in the grid. Every card has the same slots (chip and badges, title, summary, contents, progress, action), so a row lines up. */
+function CourseTile({ c, pct, started, due, today }: { c: CourseCard; pct: number; started: boolean; due?: string; today: string }) {
   const d = due && pct < 100 ? dueLabel(due, today) : null;
+  const title = c.builtin ? 'FDE Program' : shortTitle(c.title);
   return (
-    <a className="card click coursecard" href={c.builtin ? '#/fde' : href('courses', c.slug)} style={{ ['--i' as string]: i }}>
-      <div className="row cc-top">
-        <span className="cc-icon" aria-hidden="true"><Icon name={c.builtin ? 'award' : 'book'} /></span>
-        {c.status !== 'published' && <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
-        {pct === 100 && <Badge tone="ok">Done</Badge>}
-        {c.assigned && pct < 100 && !d && <Badge tone="accent">Assigned to you</Badge>}
-        {d && <Badge tone={d.tone}>{d.text}</Badge>}
-      </div>
-      <h3>{c.builtin ? 'FDE Program' : shortTitle(c.title)}</h3>
-      {c.summary && <p className="muted cc-sum">{c.summary}</p>}
-      <div className="cc-meta muted">
-        {c.builtin ? '9 modules, playground, assignments and a final' : courseContents(c)}
-      </div>
-      <div className="cc-prog"><Progress value={pct} tone={pct === 100 ? 'ok' : undefined} /><span>{pct === 100 ? 'Done' : pct ? `${pct}%` : 'Not started'}</span></div>
-    </a>
+    <li>
+      <a className="tcard lc-course" href={c.builtin ? '#/fde' : href('courses', c.slug)}>
+        <div className="tcard-top">
+          <span className={`tcard-ic ${c.builtin ? 'tone-blue' : 'tone-navy'}`} aria-hidden="true"><Icon name={c.builtin ? 'award' : 'book'} /></span>
+          <span className="lc-badges">
+            {c.status !== 'published' && <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
+            {pct === 100 && <Badge tone="ok">Done</Badge>}
+            {c.assigned && pct < 100 && !d && <Badge tone="accent">Assigned to you</Badge>}
+            {d && <Badge tone={d.tone}>{d.text}</Badge>}
+          </span>
+        </div>
+        <h3 className="tcard-title" title={title}>{title}</h3>
+        <p className="tcard-desc" title={c.summary || undefined}>{c.summary}</p>
+        <div className="tcard-meta"><span>{c.builtin ? '9 modules, playground, assignments and a final' : courseContents(c)}</span></div>
+        <div className="tcard-prog"><Progress value={pct} tone={pct === 100 ? 'ok' : undefined} /><span className="lc-pct">{pct === 100 ? 'Done' : pct ? `${pct}%` : 'Not started'}</span></div>
+        <div className="tcard-foot"><span className="t-link lc-go">{pct === 100 ? 'Review' : started ? 'Continue' : 'Start'}<Icon name="arrow" size={16} /></span></div>
+      </a>
+    </li>
   );
 }
+
+type Filter = 'all' | 'progress' | 'fresh' | 'done' | 'draft' | 'archived';
 
 /* ---------------- Catalog: the learner's home, and My learning for managers and admins ---------------- */
 export function CatalogPage({ home = false }: { home?: boolean }) {
@@ -95,6 +103,7 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
   const dueOf = new Map(dues.state === 'ok' ? dues.data.map((x) => [x.courseId, x.due]) : []);
   const today = utcDay(Date.now());
   const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
   const fde = overall(p).pct;
 
   // With no API (static hosting), the FDE course still works from this browser.
@@ -132,43 +141,110 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
       };
     }
   }
-  let k = 0;
-  const section = (title: string, items: CourseCard[], note?: string) => items.length > 0 && (
-    <section className="dsec">
-      <div className="dsec-head"><h2>{title} <span className="count">{items.length}</span></h2>{note && <span className="muted small">{note}</span>}</div>
-      <div className="grid c3">{items.map((c) => <CourseTile key={c.id} c={c} pct={mine(c)} i={k++} due={dueOf.get(c.id)} today={today} />)}</div>
+  // One grid, in progress first, then not started, then completed (the order the sidebar uses). The chips filter it.
+  const ordered = [...inProgress, ...fresh, ...done];
+  const groups: { id: Filter; label: string; items: CourseCard[] }[] = [
+    { id: 'all', label: 'All', items: ordered },
+    { id: 'progress', label: 'In progress', items: inProgress },
+    { id: 'fresh', label: 'Not started', items: fresh },
+    { id: 'done', label: 'Completed', items: done },
+    ...(admin ? [
+      { id: 'draft' as const, label: 'Draft', items: ordered.filter((c) => c.status === 'draft') },
+      { id: 'archived' as const, label: 'Archived', items: ordered.filter((c) => c.status === 'archived') },
+    ] : []),
+  ];
+  const cur = groups.find((g) => g.id === filter) ?? groups[0]!;
+  const started = (c: CourseCard) => inProgress.includes(c);
+
+  const continueCard = hero && (
+    <a className="continuecard lc-continue" href={hero.href}>
+      <span className="cc-eyebrow">{inProgress.length ? 'Continue where you left off' : 'Suggested first course'}</span>
+      <span className="cc-title">{hero.title}</span>
+      <span className="cc-step">{hero.step}</span>
+      <span className="cc-foot">
+        <span className="cc-bar"><Progress value={hero.pct} /></span>
+        <span className="cc-pct">{hero.pct}%</span>
+        <span className="btn primary">{hero.cta}<Icon name="arrow" size={16} /></span>
+      </span>
+    </a>
+  );
+
+  const courses = (
+    <section className="lc-catalog" aria-label="Courses">
+      {list.length > 0 && (
+        <div className="lc-toolbar">
+          <input className="input catq" type="search" placeholder="Search courses" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search courses" />
+          <div className="lc-chips" role="group" aria-label="Show">
+            {groups.map((g) => (
+              <button key={g.id} type="button" className="lc-chip" aria-pressed={cur.id === g.id} disabled={g.id !== 'all' && g.items.length === 0 && cur.id !== g.id} onClick={() => setFilter(g.id)}>
+                {g.label}<span className="count">{g.items.length}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {admin && <p className="t-meta lc-note">Admins also see drafts and archived courses.</p>}
+      {res.state === 'loading' && <ul className="tcards">{[0, 1, 2].map((i) => <li key={i} className="tcard"><Skeleton lines={4} /></li>)}</ul>}
+      {cur.items.length > 0 && (
+        <ul className="tcards">{cur.items.map((c) => <CourseTile key={c.id} c={c} pct={mine(c)} started={started(c)} due={dueOf.get(c.id)} today={today} />)}</ul>
+      )}
+      {res.state === 'ok' && (shown.length === 0 || cur.items.length === 0) && <EmptyState title={`No course matches "${q}".`} />}
     </section>
+  );
+
+  // Home: the continue card leads the main column; progress numbers and the FDE path sit in a right rail from 1200 px.
+  const fdeOn = list.some((c) => c.builtin);
+  const rail = home && (
+    <aside className="lc-rail" aria-label="Your progress">
+      <div className="lc-stats">
+        <StatCard label="In progress" value={inProgress.length} tone="blue" icon="play" />
+        <StatCard label="Completed" value={done.length} tone="green" icon="check" />
+        <StatCard label="Not started yet" value={fresh.length} tone="navy" icon="book" />
+      </div>
+      {fdeOn && <FdeSteps />}
+    </aside>
   );
 
   return (
     <div className="stack page-gap">
-      <PageHead kicker={home ? 'Concretio Academy' : 'My learning'} title={home ? greeting(auth.user?.name) : 'My courses'} back={home ? undefined : { href: href(), label: 'Home' }}>
+      <PageHead kicker={home ? 'Concretio Academy' : 'My learning'} title={home ? greeting(auth.user?.name) : 'My courses'}>
         {home ? 'Pick up where you left off, or start something new.' : 'Every course open to you, with your progress.'}
       </PageHead>
       {res.state === 'error' && <p className="muted">Could not load the full list: {res.error} Showing the FDE Program only.</p>}
-      {hero && (
-        <a className="continuecard" href={hero.href}>
-          <span className="cc-eyebrow">{inProgress.length ? 'Continue where you left off' : 'Suggested first course'}</span>
-          <span className="cc-title">{hero.title}</span>
-          <span className="cc-step">{hero.step}</span>
-          <span className="cc-foot">
-            <span className="cc-bar"><Progress value={hero.pct} /></span>
-            <span className="cc-pct">{hero.pct}%</span>
-            <span className="btn primary">{hero.cta}<Icon name="arrow" size={16} /></span>
-          </span>
-        </a>
-      )}
-      {(list.length > 6 || n) && (
-        <div className="row">
-          <input className="input catq" type="search" placeholder="Search courses" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search courses" />
+      {home ? (
+        <div className="lc-home">
+          <div className="lc-main">{continueCard}{courses}</div>
+          {rail}
         </div>
-      )}
-      {res.state === 'loading' && <div className="grid c3"><div className="card skel" /><div className="card skel" /><div className="card skel" /></div>}
-      {section('In progress', inProgress)}
-      {section(inProgress.length || done.length ? 'Not started yet' : 'Courses', fresh, admin ? 'Admins also see drafts and archived courses.' : undefined)}
-      {section('Completed', done)}
-      {res.state === 'ok' && shown.length === 0 && <p className="muted">No course matches "{q}".</p>}
+      ) : <>{continueCard}{courses}</>}
     </div>
+  );
+}
+
+/** The FDE Program in three steps (Learn, Practice, Prove), the same numbers as its Overview. */
+function FdeSteps() {
+  const p = useProgress();
+  const o = overall(p);
+  const next = nextAction(p);
+  const steps = [
+    ['Learn', '#/path', `${o.lessons}/${allLessons.length} lessons done`, o.lessons === allLessons.length],
+    ['Practice', '#/playground', `${o.exercises}/${allExercises.length} exercises, ${o.assigns}/${allAssignments.length} assignments`, o.assigns === allAssignments.length && o.exercises === allExercises.length],
+    ['Prove', '#/final', p.final?.passed ? 'Final assessment passed' : 'Final assessment pending', !!p.final?.passed],
+  ] as const;
+  return (
+    <section className="card lc-steps" aria-labelledby="lc-steps-h">
+      <div><h2 id="lc-steps-h" className="t-section">Your journey</h2><span className="t-meta">FDE Program</span></div>
+      <ol>
+        {steps.map(([label, to, sub, ok], i) => (
+          <li key={label} className={ok ? 'done' : next.step === label ? 'now' : ''}>
+            <a href={to}>
+              <span className="lc-step-n" aria-hidden="true">{ok ? <Icon name="check" size={14} /> : i + 1}</span>
+              <span className="lc-step-t"><b>{label}</b><span className="t-meta">{sub}</span></span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -178,7 +254,7 @@ export function CoursePage({ slug, part, sub }: { slug: string; part?: string; s
   // replace, not assign: Back from the FDE Program must not land on this redirect again.
   useEffect(() => { if (slug === 'fde') window.location.replace('#/fde'); }, [slug]);
   if (res.state === 'loading') return <p className="muted">Loading the course...</p>;
-  if (res.state === 'error') return <Problem error={res.error} what="course" back={{ href: href('courses'), label: 'Back to courses' }} />;
+  if (res.state === 'error') return <Problem error={res.error} what="course" link={{ href: href('courses'), label: 'Back to courses' }} />;
   const c = res.data;
   if (!c.body) return null; // FDE: redirected above
   if (part === 'lesson' && sub) return <LessonView c={c} lessonId={sub} />;
@@ -187,13 +263,11 @@ export function CoursePage({ slug, part, sub }: { slug: string; part?: string; s
   return <CourseHome c={c} />;
 }
 
-/** Courses / <course> / <page>. The course link is dropped on the course home itself. */
-function CourseCrumbs({ c, here }: { c: Course; here?: string }) {
-  return <Crumbs items={[{ label: 'Courses', href: href('courses') }, { label: c.title, href: href('courses', c.slug) }, ...(here ? [{ label: here }] : [])]} />;
-}
+/** The trail above a course page: Courses, then the course itself on its lesson and quiz pages. */
+const courseTrail = (c: Course, inside: boolean) => [{ label: 'Courses', href: href('courses') }, ...(inside ? [{ label: c.title, href: href('courses', c.slug) }] : [])];
 
-/** An admin looking at a draft is previewing it: the way back goes to the editor. Everyone else, and published courses, get no extra link. */
-const editorBack = (c: Course, admin: boolean) => (admin && c.status === 'draft' ? { href: href('build', c.slug), label: 'Back to editor' } : undefined);
+/** An admin looking at a draft is previewing it: the way to the editor sits with the page actions. Everyone else, and published courses, get no extra link. */
+const editorLink = (c: Course, admin: boolean) => (admin && c.status === 'draft' ? <LinkButton size="sm" href={href('build', c.slug)}><Icon name="pencil" size={15} />Back to editor</LinkButton> : undefined);
 
 function CourseHome({ c }: { c: Course }) {
   const p = useProgress();
@@ -207,9 +281,8 @@ function CourseHome({ c }: { c: Course }) {
   const done = completion(c, cp);
   return (
     <div className="stack">
-      <CourseCrumbs c={c} />
-      <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title} back={editorBack(c, admin)}>{c.summary}</PageHead>
-      {admin && <div className="row"><LinkButton size="sm" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit course</LinkButton></div>}
+      <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title} trail={courseTrail(c, false)}
+        actions={admin && <LinkButton size="sm" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit course</LinkButton>}>{c.summary}</PageHead>
       {c.status === 'archived' && <div className="card notice">This course is archived. You can still read it, but the quiz is closed.</div>}
       {c.status === 'draft' && <div className="card notice">Draft: only admins can see this course.</div>}
       <div className="card stack">
@@ -257,7 +330,7 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
   const auth = useAuth();
   const lessons = c.body!.lessons;
   const i = lessons.findIndex((l) => l.id === lessonId);
-  if (i < 0) return <Problem error="not-found" what="lesson" back={{ href: href('courses', c.slug), label: 'Back to the course' }} />;
+  if (i < 0) return <Problem error="not-found" what="lesson" link={{ href: href('courses', c.slug), label: 'Back to the course' }} />;
   const l = lessons[i]!;
   const k = kindOf(l);
   const cp = p.courses[c.id];
@@ -267,8 +340,7 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
   const kicker = k === 'quiz' ? 'Quiz' : k === 'assignment' ? 'Assignment' : `Lesson ${i + 1}`;
   return (
     <div className="stack">
-      <CourseCrumbs c={c} here={l.title} />
-      <PageHead kicker={kicker} title={l.title} back={editorBack(c, roleOf(auth.user) === 'admin')} />
+      <PageHead kicker={kicker} title={l.title} trail={courseTrail(c, true)} actions={editorLink(c, roleOf(auth.user) === 'admin')} />
       {l.video && <YouTubePlayer url={l.video} title={l.title} />}
       {k === 'lesson' && (l.body.trim() || !l.video) && <article className="card">{l.body.trim() ? <Rich md={l.body} /> : <p className="muted">This lesson has no text yet.</p>}</article>}
       {k !== 'lesson' && l.body.trim() && <article className="card">{<Rich md={l.body} />}</article>}
@@ -375,12 +447,12 @@ function QuizView({ c }: { c: Course }) {
   const p = useProgress();
   const admin = roleOf(useAuth().user) === 'admin';
   const quiz = c.body!.quiz;
-  if (!quiz.length) return <Problem error="This course has no quiz." what="quiz" back={{ href: href('courses', c.slug), label: 'Back to the course' }} />;
+  if (!quiz.length) return <Problem error="This course has no quiz." what="quiz" link={{ href: href('courses', c.slug), label: 'Back to the course' }} />;
   const last = c.body!.lessons[c.body!.lessons.length - 1];
   return (
     <div className="stack">
-      <CourseCrumbs c={c} here="Quiz" />
-      <PageHead kicker="Quiz" title={c.title} back={editorBack(c, admin) ?? (last ? { href: href('courses', c.slug, 'lesson', last.id), label: 'Back to last lesson' } : undefined)} />
+      <PageHead kicker="Quiz" title={c.title} trail={courseTrail(c, true)}
+        actions={editorLink(c, admin) ?? (last ? <LinkButton size="sm" href={href('courses', c.slug, 'lesson', last.id)}><Icon name="chevronLeft" size={15} />Back to last lesson</LinkButton> : undefined)} />
       <QuizBox questions={quiz} passMark={c.body!.passMark} open={c.status === 'published'} closedText={`This course is ${c.status}, so the quiz is closed.`}
         url={`/api/courses/${encodeURIComponent(c.slug)}/quiz`} best={p.courses[c.id]?.quiz}
         onGraded={(j) => { if (j.progress?.quiz) actions.setCourseQuiz(c.id, j.progress.quiz, c.title, j.score, j.total); }}
@@ -482,7 +554,7 @@ export function ProfilePage() {
   const mine = courses.state === 'ok' ? courses.data.filter((c) => c.builtin || p.courses[c.id]) : [];
   return (
     <div className="stack">
-      <PageHead kicker="My profile" title={u.name} back={{ href: href(), label: 'Home' }} />
+      <PageHead kicker="My profile" title={u.name} />
       <div className="grid c2 profgrid">
         <div className="card stack profcard">
           <div className="row"><span className="avatar big" aria-hidden="true">{(u.name || u.email)[0]!.toUpperCase()}</span><div><b>{u.name}</b><div className="muted">{u.email}</div></div></div>

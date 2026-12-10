@@ -1,3 +1,59 @@
 /* Area stylesheet: learner-core.
    Owner: the learner-core page agent (Phase B, Task 6-8). Page-specific CSS for that area moves here; shared tokens,
    the shell and the table system stay in src/styles.css, which is imported first. */
+
+/* ---------- My learning and the learner Home (CatalogPage) ---------- */
+.lc-catalog { display: grid; gap: var(--space-4); min-width: 0; }
+.lc-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+.lc-toolbar .catq { flex: 1 1 240px; max-width: 360px; }
+.lc-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.lc-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: var(--text-2); font: inherit; font-size: var(--fs-meta); font-weight: 600; cursor: pointer; transition: background var(--fast), border-color var(--fast), color var(--fast); }
+.lc-chip .count { margin-left: 0; vertical-align: 0; }
+.lc-chip:hover:not(:disabled) { background: var(--hover); border-color: var(--border-strong); }
+.lc-chip[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.lc-chip[aria-pressed='true'] .count { background: var(--accent); color: var(--accent-text); }
+.lc-chip:disabled { cursor: not-allowed; color: var(--muted); background: var(--surface2); }
+.lc-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.lc-note { margin: calc(var(--space-2) * -1) 0 0; }
+
+/* Course cards: equal slots, so titles, summaries, progress bars and actions line up across a row. */
+.lc-course .tcard-desc { min-height: calc(2 * 1.5em); }
+.lc-course .tcard-meta { margin-top: auto; } /* meta, progress and action sit at the foot, so they line up across a row */
+.lc-course .tcard-foot { margin-top: 0; }
+.lc-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
+.lc-pct { min-width: 76px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lc-go { display: inline-flex; align-items: center; gap: 6px; }
+.lc-go svg { transition: transform var(--fast); }
+.lc-course:hover .lc-go svg { transform: translateX(3px); }
+@media (prefers-reduced-motion: reduce) { .lc-course:hover .lc-go svg { transform: none; } }
+.tcards > li > .tcard { height: 100%; }
+
+/* Home: main column plus a right rail from 1200 px; one column below. */
+.lc-home { display: grid; gap: var(--space-6); align-items: start; }
+.lc-main { display: grid; gap: var(--space-6); min-width: 0; }
+.lc-rail { display: grid; gap: var(--space-4); min-width: 0; }
+.lc-stats { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
+@media (min-width: 1200px) {
+  .lc-home { grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-5); }
+  .lc-rail { position: sticky; top: var(--space-5); }
+  .lc-stats { grid-template-columns: minmax(0, 1fr); }
+  .lc-stats .kpi { grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: var(--space-3); align-items: center; padding: 16px; }
+  .lc-stats .kpi .kpi-ic { grid-row: 1 / 3; position: static; }
+  .lc-stats .kpi .kpi-label, .lc-stats .kpi .kpi-value { grid-column: 2; min-height: 0; padding-right: 0; }
+  .lc-stats .kpi .kpi-sub { display: none; }
+}
+.lc-continue { animation: none; }
+
+/* The FDE path as a three step stepper. */
+.lc-steps { display: grid; gap: var(--space-3); padding: 20px; }
+.lc-steps ol { list-style: none; margin: 0; padding: 0; display: grid; }
+.lc-steps li { position: relative; }
+.lc-steps li:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: 38px; bottom: -6px; width: 2px; background: var(--border); border-radius: 2px; }
+.lc-steps li.done:not(:last-child)::after { background: var(--ok); }
+.lc-steps a { display: flex; gap: var(--space-3); align-items: flex-start; padding: 8px 6px; margin: 0 -6px; border-radius: var(--radius-sm); color: var(--text); text-decoration: none; }
+.lc-steps a:hover { background: var(--hover); }
+.lc-step-n { flex: none; width: 28px; height: 28px; border-radius: 99px; display: grid; place-items: center; font-size: var(--fs-meta); font-weight: 600; background: var(--surface3); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.lc-steps li.now .lc-step-n { background: var(--accent); color: var(--accent-text); }
+.lc-steps li.done .lc-step-n { background: var(--ok-soft); color: var(--ok); }
+.lc-step-t { display: grid; gap: 2px; min-width: 0; }
+.lc-step-t b { font-weight: 600; }
