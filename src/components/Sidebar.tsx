@@ -130,8 +130,8 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
     <aside ref={asideRef} className={`sidebar ${open ? 'open' : ''}`} aria-label="Main navigation" onMouseEnter={() => onPeek?.(true)} onMouseLeave={() => onPeek?.(false)}>
       <div className="brand">
         <a href="#/" className="brandlink" aria-label="Concretio Academy, home">
-          <img className="logo-full" src={LOGO_FULL} alt="Concretio" height={24} />
-          <img className="logo-mark" src={LOGO_MARK} alt="Concretio" width={28} height={28} />
+          <img className="logo-full" src={LOGO_FULL} alt="Concretio" height={32} />
+          <img className="logo-mark" src={LOGO_MARK} alt="Concretio" width={32} height={32} />
         </a>
         <button className="iconbtn collapse-btn" onClick={onToggleCollapsed}
           aria-label={collapsed || peeking ? 'Lock the sidebar open' : 'Unlock: collapse the sidebar, open it on hover'}
@@ -140,6 +140,7 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
         </button>
       </div>
 
+      <div className="product lbl">Academy</div>
       <button className="searchbtn" onClick={() => setSearchOpen(true)} title={`Search (${modKey} K)`}>
         <Icon name="search" /><span className="lbl">Search</span><kbd className="lbl">{modKey} K</kbd>
       </button>

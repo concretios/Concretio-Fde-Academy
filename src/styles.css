@@ -91,7 +91,7 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 ::selection { background: rgba(21, 101, 192, .25); }
 
 /* ---------- layout ---------- */
-.app { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-height: 100vh; }
+.app { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns var(--mid) var(--ease); } /* the page glides when the menu folds or opens */
 .app.collapsed { grid-template-columns: 72px minmax(0, 1fr); }
 .skip { position: absolute; left: 8px; top: -60px; z-index: 400; padding: 10px 16px; border-radius: 9px; background: var(--accent); color: var(--accent-text); font-weight: 600; text-decoration: none; }
 .skip:focus { top: 8px; }
@@ -109,13 +109,13 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 
 /* ---------- sidebar: the same menu on every page ---------- */
 .sidebar { position: sticky; top: 0; height: 100vh; background: var(--side-bg); color: var(--side-text); border-right: 1px solid var(--side-line); padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; contain: layout paint; }
-.brand { display: flex; align-items: center; gap: 8px; padding: 0 0 0 8px; min-height: 32px; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 0 0 8px; min-height: 40px; }
 .brand .collapse-btn { margin-left: auto; }
 .brandlink { display: flex; align-items: center; border-radius: 8px; }
-.logo-full { display: block; height: 24px; width: auto; }
+.logo-full { display: block; height: 32px; width: auto; }
 /* the Concretio logo is white and the sidebar is navy in both themes: no filter */
-.logo-mark { display: none; width: 28px; height: 28px; border-radius: 8px; }
-.product { padding: 2px 0 0; font-size: .6875rem; letter-spacing: .16em; white-space: nowrap; text-transform: uppercase; color: var(--side-accent); font-weight: 600; }
+.logo-mark { display: none; width: 32px; height: 32px; border-radius: 8px; }
+.product { padding: 6px 0 0 8px; font-size: .8125rem; letter-spacing: .14em; white-space: nowrap; text-transform: uppercase; color: var(--side-accent); font-weight: 600; }
 .iconbtn { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--side-muted); cursor: pointer; transition: background var(--fast), color var(--fast); text-decoration: none; }
 .iconbtn:hover { background: var(--side-hover); color: var(--text); }
 .sidebar .iconbtn:hover, .mobilebar .iconbtn:hover { color: var(--side-strong); }
@@ -134,6 +134,7 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
     linear-gradient(var(--side-line), var(--side-line)) top / 100% 1px no-repeat scroll,
     linear-gradient(var(--side-line), var(--side-line)) bottom / 100% 1px no-repeat scroll; }
 .navgroup { display: grid; gap: 0; margin-bottom: 8px; }
+.navgroup:not(.fold) { gap: 4px; } /* room between the menu options */
 .nav > .navgroup:last-child { margin-bottom: 0; }
 .navhead { padding: 6px 12px 4px; font-size: .75rem; letter-spacing: .14em; text-transform: uppercase; color: var(--side-muted); font-weight: 600; }
 .nav a { position: relative; display: flex; align-items: center; gap: 11px; height: 36px; flex: none; padding: 0 12px; border-radius: 9px; color: var(--side-text); text-decoration: none; font-weight: 450; font-size: .875rem; transition: background var(--fast), color var(--fast); }
@@ -160,10 +161,20 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 .app.collapsed .sidebar .lbl, .app.collapsed .navhead, .app.collapsed .product, .app.collapsed .logo-full { display: none; }
 .app.collapsed .logo-mark { display: block; }
 .app.collapsed .brand { flex-direction: column; gap: 8px; padding: 0; }
-.app.collapsed .nav a, .app.collapsed .searchbtn, .app.collapsed .account { justify-content: center; padding: 0; height: 36px; }
+/* Icons keep the same side of their row in both states (padding = (rail width - icon) / 2), so folding never makes them jump to the middle first. */
+.app.collapsed .nav a, .app.collapsed .searchbtn, .app.collapsed .account { height: 36px; }
+.app.collapsed .nav a { padding: 0 17px; }
+.app.collapsed .searchbtn { padding: 0 16px; }
+.app.collapsed .account { padding: 4px 10px; }
 .app.collapsed .nav { margin: 6px -10px 0; padding: 0 10px; }
 .app.collapsed .nav a.active::before { left: -10px; }
 .app.collapsed .navgroup + .navgroup { border-top: 1px solid var(--side-line); padding-top: 4px; }
+/* Folding and opening the sidebar: padding glides with the width, and what reappears fades in instead of popping. */
+.nav a { transition: background var(--fast), color var(--fast), padding var(--mid) var(--ease); }
+.searchbtn { transition: background var(--fast), color var(--fast), border-color var(--fast), padding var(--mid) var(--ease); }
+.account { transition: background var(--fast), padding var(--mid) var(--ease); }
+.sidebar .lbl, .sidebar .navhead, .sidebar .product, .logo-full, .logo-mark { animation: fade-in var(--mid) ease both; }
+@media (prefers-reduced-motion: reduce) { .app, .sidebar, .nav a, .searchbtn, .account { transition: none; } .sidebar .lbl, .sidebar .navhead, .sidebar .product, .logo-full, .logo-mark { animation: none; } }
 .app.collapsed .footbtns { flex-direction: column; align-items: center; }
 .mobilebar { display: none; }
 @media (max-width: 979px) {
@@ -1073,7 +1084,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 
 /* ---------- unlocked sidebar: a rail that opens over the page on hover ---------- */
 .app.rail { grid-template-columns: 72px minmax(0, 1fr); }
-.app.rail .sidebar { width: 72px; z-index: 45; transition: width var(--mid) var(--ease), box-shadow var(--mid) ease; }
+.app.rail .sidebar { width: 100%; z-index: 45; transition: width var(--mid) var(--ease), box-shadow var(--mid) ease, padding var(--mid) var(--ease); } /* 100% of the 72 px rail column, so the width animates to the 256 px peek and follows the column when folding */
 .app.peek .sidebar { width: 256px; box-shadow: var(--shadow-lg); }
 .app.peek .sidebar .lbl, .app.peek .sidebar .navhead, .app.peek .sidebar .product { animation: fade-in .2s ease both; }
 @media (max-width: 979px) {
@@ -1303,7 +1314,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .mycert-name svg { flex: none; margin-top: 3px; color: var(--accent-ink); }
 
 /* Folding menu groups (Courses, Manage): a header with a count and a chevron, like Hire. */
-.navgroup.fold { margin-bottom: 8px; }
+.navgroup.fold { margin-bottom: 12px; }
 .navtoggle { display: flex; align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--side-muted); font: inherit; font-size: .75rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; text-align: left; }
 .navtoggle:hover { background: var(--side-hover); color: var(--side-strong); }
 /* The group that holds the page you are on is marked too, so the parent shows where the highlighted link lives. */
@@ -1315,7 +1326,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .navcount { min-width: 20px; height: 18px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 99px; background: var(--side-hover); color: var(--side-text); font-size: .75rem; letter-spacing: 0; }
 .navtoggle svg { flex: none; transition: transform var(--fast); transform: rotate(-90deg); }
 .navgroup.fold.open .navtoggle svg { transform: none; }
-.navbody { display: grid; gap: 0; margin-top: 0; animation: nav-open var(--mid) var(--ease); }
+.navbody { display: grid; gap: 4px; margin-top: 0; animation: nav-open var(--mid) var(--ease); }
 @keyframes nav-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .nav a .navdone { margin-left: auto; flex: none; display: grid; place-items: center; color: var(--side-ok); }
 .nav a.navmore { color: var(--side-muted); font-size: .82rem; }
