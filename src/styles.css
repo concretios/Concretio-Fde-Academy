@@ -668,13 +668,6 @@ th { font-weight: 600; }
 .admchip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
 .admlink { border: 0; background: transparent; padding: 0; font: inherit; color: var(--link); text-decoration: underline; cursor: pointer; }
 .admempty { padding: 24px; text-align: center; border: 1px dashed var(--border); border-radius: 12px; color: var(--muted); }
-.admtablewrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
-.admtable { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.admtable th { background: var(--surface2); font-size: .8rem; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; padding: 10px 12px; white-space: nowrap; }
-.admtable td { padding: 10px 12px; vertical-align: middle; border-bottom: 1px solid var(--border); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
-.admtable tr:last-child td { border-bottom: 0; }
-.admtable th:nth-child(1) { width: 27%; } .admtable th:nth-child(2) { width: 12%; } .admtable th:nth-child(3) { width: 14%; }
-.admtable th:nth-child(4) { width: 11%; } .admtable th:nth-child(5) { width: 17%; } .admtable th:nth-child(6) { width: 8%; } .admtable th:nth-child(7) { width: 11%; }
 /* Members and roles page */
 .mbrtabs { display: flex; gap: 6px; margin: 4px 0 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
 .mbrtab { flex: none; white-space: nowrap; }
@@ -682,8 +675,6 @@ th { font-weight: 600; }
 .mbrtab:hover { color: var(--text); }
 .mbrtab.on { color: var(--text); border-color: var(--border); background: var(--surface); }
 .mbrcount { font-size: .75rem; background: var(--accent-soft); color: var(--accent-ink); border-radius: 99px; padding: 1px 7px; }
-.mbrtable th:nth-child(1) { width: 46%; } .mbrtable th:nth-child(2) { width: 20%; } .mbrtable th:nth-child(3) { width: 18%; } .mbrtable th:nth-child(4) { width: 16%; }
-.mbrtable td { padding-top: 12px; padding-bottom: 12px; }
 .mbrwho { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .mbrwho > span:last-child { min-width: 0; }
 .mbrwho b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -692,13 +683,6 @@ th { font-weight: 600; }
 .mbrrole { width: 100%; max-width: 200px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .mbrold { color: var(--warn); }
 .mbryes { color: var(--ok); font-weight: 600; }
-.roletable th:nth-child(1) { width: 52%; } .roletable th:nth-child(n+2) { width: 16%; }
-/* five column tables: members (with status) and pending invites */
-.mbrtable:not(.teamtable):not(.roletable) th:nth-child(1) { width: 36%; }
-.mbrtable:not(.teamtable):not(.roletable) th:nth-child(2) { width: 16%; }
-.mbrtable:not(.teamtable):not(.roletable) th:nth-child(3) { width: 16%; }
-.mbrtable:not(.teamtable):not(.roletable) th:nth-child(4) { width: 17%; }
-.mbrtable:not(.teamtable):not(.roletable) th:nth-child(5) { width: 15%; }
 .mbrhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; padding-right: 56px; }
 .mbrhead > :first-child { flex: 1 1 420px; }
 .mbrstatus { display: inline-flex; align-items: center; gap: 6px; font-size: .86rem; }
@@ -779,15 +763,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 @keyframes adm-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes adm-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes adm-slide { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (max-width: 1180px) {
-  .admtable th:nth-child(4), .admtable td:nth-child(4), .admtable th:nth-child(6), .admtable td:nth-child(6) { display: none; }
-  .admtable th:nth-child(1) { width: 34%; }
-}
 @media (max-width: 820px) {
-  .admtable th:nth-child(3), .admtable td:nth-child(3), .admtable th:nth-child(5), .admtable td:nth-child(5) { display: none; }
-  .admtable th:nth-child(1) { width: 50%; } .admtable th:nth-child(2) { width: 25%; } .admtable th:nth-child(7) { width: 25%; }
-  .admtable th, .admtable td { padding-left: 8px; padding-right: 8px; }
-  .admtable th { font-size: .75rem; letter-spacing: 0; }
   .admbar select, .admbar input[type='text'] { flex: 1 1 140px; width: auto; min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .admtile, .admrow, .admpct .progress > i { animation: none; } .admchip, .admrow { transition: none; } }
@@ -1074,24 +1050,9 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .feed li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 10px; border-radius: 8px; font-size: .88rem; }
 .feed li + li { border-top: 1px solid var(--border); border-radius: 0; }
 .feed time { flex: none; color: var(--muted); font-size: .76rem; }
-.matrixwrap { overflow-x: auto; overscroll-behavior-x: contain; }
-.matrix { width: 100%; border-collapse: collapse; font-size: .88rem; }
-.matrix th { position: sticky; top: 0; background: var(--surface2); color: var(--text-2); font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 9px 14px; white-space: nowrap; border-bottom: 1px solid var(--border); }
-.matrix td { padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; white-space: nowrap; }
-.matrix td:first-child { font-weight: 400; white-space: normal; min-width: 180px; }
 /* The first column (who or what) stays put while the other columns scroll inside the wrapper. */
-.matrix th:first-child, .matrix td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
-.matrix th:first-child { background: var(--surface2); z-index: 2; }
-.matrix tbody tr:hover td:first-child { background: var(--surface2); }
-.matrix tr:last-child td { border-bottom: 0; }
-.matrix tbody tr { transition: background var(--fast); }
-.matrix tbody tr[tabindex] { cursor: pointer; }
-.matrix tbody tr:hover { background: var(--surface2); }
 .matrix a { color: var(--text); text-decoration: none; }
 .matrix a:hover { color: var(--link); text-decoration: underline; }
-.mcell { min-width: 140px; }
-.mcell .progress { margin-bottom: 4px; max-width: 160px; }
-.mcell > span { font-size: .8rem; color: var(--muted); display: flex; gap: 6px; align-items: center; }
 .mcell i { font-style: normal; font-size: .75rem; font-weight: 600; padding: 0 6px; border-radius: 99px; }
 .mcell i.qok { color: var(--ok); background: var(--ok-soft); }
 .mcell i.qbad { color: var(--bad); background: var(--bad-soft); }
@@ -1282,12 +1243,6 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .ins-step { display: grid; grid-template-columns: 80px minmax(0, 1fr) 30px 38px; align-items: center; gap: 8px; font-size: .86rem; animation: adm-rise var(--mid) var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms); }
 .ins-step b { text-align: right; font-variant-numeric: tabular-nums; }
 .ins-who { flex-wrap: nowrap; gap: 10px; }
-.ins-table td .progress { min-width: 60px; }
-/* Few rows must not scroll sideways: let course headings wrap and tighten the cells so 3 or 4 courses fit the 1024px page. */
-.ins-table th { white-space: normal; vertical-align: bottom; }
-.ins-table th, .ins-table td { padding-inline: 10px; }
-.ins-table td:first-child { min-width: 170px; }
-.ins-table .mcell { min-width: 96px; }
 @media (max-width: 600px) { .ins-bars { gap: 3px; height: 140px; padding: 12px 10px 6px; } .ins-list li { grid-template-columns: minmax(0, 1fr) auto; } .ins-list .ins-meter { display: none; } }
 @media (prefers-reduced-motion: reduce) { .ins-bar i, .ins-step { animation: none; } }
 
@@ -1305,40 +1260,8 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .duegrid select:focus-visible, .duegrid input:focus-visible, .duefind:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .duebar { flex-wrap: wrap; gap: 10px; align-items: center; }
 .duefind { max-width: 260px; }
-.duetable .c-person { width: 30%; }
-.duetable .c-day { width: 150px; }
-.duetable .c-state { width: 150px; }
-.duetable .c-act { width: 90px; }
-.duetable td { overflow-wrap: anywhere; vertical-align: top; }
-.admtable.duetable th, .admtable.duetable th:nth-child(n) { width: auto; }
-.admtable.duetable td:nth-child(n) { display: table-cell; }
 @media (max-width: 640px) {
   .duefind { max-width: none; }
-  .duetable colgroup, .duetable thead { display: none; }
-  .duetable, .duetable tbody, .duetable tr, .duetable td { display: block; width: auto; }
-  .duetable tr { padding: 12px 14px; border-bottom: 1px solid var(--border); display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
-  .duetable tr:last-child { border-bottom: 0; }
-  .duetable td { padding: 0; border: 0; }
-  .admtable.duetable td:nth-child(n) { display: block; }
-  .duetable td:nth-child(1), .duetable td:nth-child(2) { grid-column: 1 / -1; }
-  .duetable td:nth-child(5) { grid-column: 1 / -1; }
-}
-
-/* Members, invites and teams on a phone: one card per row, every cell kept and named, so Unlock, Send reset link,
-   Disable, Cancel invite and Reports to stay reachable. The roles table keeps all four columns at every width. */
-.admtable.roletable th:nth-child(n), .admtable.roletable td:nth-child(n) { display: table-cell; }
-@media (max-width: 820px) {
-  .admtable.mbrtable:not(.roletable) thead { display: none; }
-  .admtable.mbrtable:not(.roletable), .admtable.mbrtable:not(.roletable) tbody { display: block; width: 100%; }
-  .admtable.mbrtable:not(.roletable) tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
-  .admtable.mbrtable:not(.roletable) tr:last-child { border-bottom: 0; }
-  .admtable.mbrtable:not(.roletable) td:nth-child(n) { display: block; padding: 0; border: 0; min-width: 0; }
-  .admtable.mbrtable:not(.roletable) td:first-child { grid-column: 1 / -1; }
-  .admtable.mbrtable:not(.roletable) td[data-label]::before { content: attr(data-label); display: block; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 3px; }
-  .admtable.mbrtable td[data-label="Status"], .admtable.mbrtable td[data-label="Actions"] { grid-column: 1 / -1; }
-  .admtable.mbrtable:not(.roletable) .mbrrole { width: 100%; max-width: 220px; }
-  .admtable.mbrtable .mbracts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; }
-  .admtable.mbrtable .mbract { opacity: 1; }
 }
 
 /* Profile: the three cards share a row height; keep their content at the top instead of spreading it out. */
@@ -1601,3 +1524,93 @@ a.tcard:hover, button.tcard:hover { border-color: var(--border-strong); backgrou
 .t-number { font-family: var(--head); font-size: var(--fs-number); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
 .t-link { color: var(--link); font-weight: 600; text-decoration: none; }
 .t-link:hover { color: var(--link-hover); text-decoration: underline; }
+
+/* =====================================================================================================
+   Table system: one spec for both table families, .admtable (in .admtablewrap) and .matrix (in .matrixwrap).
+   Every page inherits it; no markup needed. Conventions page tasks use (all optional, CSS-only hooks):
+   - th.num / td.num            numbers, durations, percentages, dates: right aligned, tabular numerals, no wrap.
+   - th.end / td.end            status pill or actions column at the end: right aligned, no wrap.
+   - td[data-label="..."]       the label each cell shows in the phone card layout (below 640 px).
+   - table.compact              44 px rows instead of 52 px.
+   - tr.sel / tr[aria-selected="true"]   selected row; tr[tabindex] rows get a pointer and a focus ring.
+   - .tablewrap-scroll on the wrapper   caps its height so the sticky header engages.
+   Heuristics further down give today's tables the same alignment until their page adds .num / .end.
+   ===================================================================================================== */
+.admtablewrap, .matrixwrap { overflow-x: auto; overscroll-behavior-x: contain; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.panel .matrixwrap, .panel .admtablewrap { border: 0; border-radius: 0 0 var(--radius) var(--radius); box-shadow: none; } /* the panel is already the card */
+.tablewrap-scroll { max-height: min(70dvh, 720px); overflow-y: auto; }
+:is(.admtable, .matrix) { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: auto; font-size: .875rem; }
+:is(.admtable, .matrix) th {
+  position: sticky; top: 0; z-index: 1; background: var(--surface2); color: var(--muted);
+  font-family: var(--sans); font-size: .75rem; font-weight: 600; letter-spacing: .04em; text-transform: none;
+  text-align: left; vertical-align: middle; white-space: nowrap; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border);
+}
+:is(.admtable, .matrix) td { height: 52px; padding: var(--space-3) var(--space-4); vertical-align: middle; font-weight: 400; border-bottom: 1px solid var(--border); background: var(--surface); }
+:is(.admtable, .matrix).compact td { height: 44px; padding-block: var(--space-2); }
+:is(.admtable, .matrix) tbody tr:last-child td { border-bottom: 0; }
+:is(.admtable, .matrix) tbody tr { transition: background var(--fast); }
+:is(.admtable, .matrix) tbody tr:hover td { background: var(--hover); }
+:is(.admtable, .matrix) tbody :is(tr.sel, tr[aria-selected='true']) td { background: var(--selected); }
+:is(.admtable, .matrix) tbody tr[tabindex] { cursor: pointer; }
+:is(.admtable, .matrix) tbody tr:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+:is(.admtable, .matrix) tbody tr:focus-visible td { background: var(--hover); }
+:is(.admtable, .matrix) td a:focus-visible { outline-offset: 1px; }
+/* Column widths come from content; each column keeps a floor so nothing is crushed, the wrapper scrolls instead. */
+:is(.admtable, .matrix) th { min-width: 88px; }
+:is(.admtable, .matrix) th:first-child { min-width: 200px; }
+/* First column: the name. Never wraps; long names and emails end in an ellipsis. Sticky on the wide .matrix. */
+:is(.admtable, .matrix) td:first-child { white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+:is(.admtable, .matrix) td:first-child > :is(div, .small) { overflow: hidden; text-overflow: ellipsis; }
+:is(.admtable, .matrix) td:first-child b { font-weight: 600; }
+.matrix th:first-child, .matrix td:first-child { position: sticky; left: 0; z-index: 1; }
+.matrix th:first-child { z-index: 2; }
+/* Alignment: numbers right with tabular numerals, status and actions right at the end, header matching its column. */
+:is(.admtable, .matrix) :is(th, td).num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+:is(.admtable, .matrix) :is(th, td).end { text-align: right; white-space: nowrap; }
+:is(.admtable, .matrix) td { font-variant-numeric: tabular-nums; }
+/* Progress cells: one size (6 px tall, 96 px wide) with the percent next to it. */
+:is(.admtable, .matrix) :is(td.mcell, td.admpct) { white-space: nowrap; }
+:is(.admtable, .matrix) :is(.mcell, .admpct) .progress { display: inline-block; vertical-align: middle; width: 96px; height: 6px; margin: 0 var(--space-2) 0 0; }
+:is(.admtable, .matrix) :is(.mcell, .admpct) .progress > i { min-width: 6px; }
+:is(.admtable, .matrix) :is(.mcell, .admpct) > span { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+:is(.admtable, .matrix) .admpct > span.small { display: inline; }
+:is(.admtable, .matrix) .admpct > span.muted:only-child { white-space: normal; }
+
+/* Heuristics for today's tables (until their page adds .num / .end). Kept in one place so they are easy to retire. */
+.matrix.health :is(th, td):is(:nth-child(2), :nth-child(4), :nth-child(5)),
+.matrix.teams :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(5)),
+.matrix.ins-table :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4), :last-child),
+.matrix:not(.health):not(.teams):not(.ins-table) :is(th, td):last-child:not(:first-child),
+.admtable:not(.mbrtable):not(.duetable) :is(th, td):last-child,
+.admtable.mbrtable:not(.teamtable):not(.roletable) :is(th, td):is(:nth-child(4), :nth-child(5)),
+.admtable.teamtable :is(th, td):nth-child(4),
+.admtable.duetable:has(td.dueday) :is(th, td):nth-child(3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.admtable.roletable :is(th, td):not(:first-child) { text-align: center; }
+.admtable.duetable :is(th, td):is(:nth-child(4), :nth-child(5)) { text-align: right; white-space: nowrap; width: 1%; }
+.admtable.mbrtable .mbrrole { min-width: 140px; }
+.admtable.mbrtable td[data-label='Status'] { min-width: 180px; }
+
+/* Phone: every row becomes a labelled card. Applies to every .admtable (except the small roles grid) and to any
+   .matrix whose cells carry data-label; an unlabelled .matrix keeps scrolling inside its wrapper, first column pinned. */
+@media (max-width: 639px) {
+  :is(.admtable:not(.roletable), .matrix:has(td[data-label])) :is(thead, colgroup) { display: none; }
+  :is(.admtable:not(.roletable), .matrix:has(td[data-label])), :is(.admtable:not(.roletable), .matrix:has(td[data-label])) tbody { display: block; width: 100%; }
+  :is(.admtable:not(.roletable), .matrix:has(td[data-label])) tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+  :is(.admtable:not(.roletable), .matrix:has(td[data-label])) tbody tr:last-child { border-bottom: 0; }
+  :is(.admtable:not(.roletable), .matrix:has(td[data-label])) tbody tr:hover td { background: transparent; }
+  :is(.admtable:not(.roletable), .matrix:has(td[data-label])) tbody tr:hover { background: var(--hover); }
+  :is(.admtable:not(.roletable), .matrix:has(td[data-label])) td { display: block; height: auto; padding: 0; border: 0; min-width: 0; max-width: none; background: transparent; text-align: left !important; white-space: normal; position: static; }
+  :is(.admtable:not(.roletable), .matrix:has(td[data-label])) td:first-child { grid-column: 1 / -1; white-space: nowrap; }
+  :is(.admtable:not(.roletable), .matrix:has(td[data-label])) td:empty { display: none; }
+  :is(.admtable:not(.roletable), .matrix:has(td[data-label])) td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: .75rem; font-weight: 600; letter-spacing: .04em; color: var(--muted); }
+  /* Status and actions span the card so every action stays visible and reachable. */
+  :is(.admtable:not(.roletable), .matrix:has(td[data-label])) :is(td.end, td[data-label='Status'], td[data-label='Actions'], td:has(> .admlink:only-child), td:has(.mbracts)) { grid-column: 1 / -1; }
+  .admtable .mbracts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: 6px; }
+  .admtable .mbract { opacity: 1; margin-left: 0; }
+  .admtable.mbrtable .mbrrole { width: 100%; max-width: 220px; }
+  .admtable :is(.admpct, .mcell) .progress { width: 96px; }
+  /* Unlabelled matrix: scrolls inside its wrapper; a narrower pinned first column leaves room for the data. */
+  .matrix th:first-child { min-width: 150px; }
+  .matrix td:first-child { max-width: 180px; }
+  :is(.admtable, .matrix) :is(th, td) { padding: var(--space-2) var(--space-3); }
+}
