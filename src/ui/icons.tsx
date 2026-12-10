@@ -11,8 +11,8 @@ const PATHS: Record<string, string> = {
   award: 'M12 14a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11z M8.8 13.2L7.5 21l4.5-2.5 4.5 2.5-1.3-7.8',
   chart: 'M5 20v-6 M12 20V5 M19 20V10',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-4-4',
-  chevronsLeft: 'M12 7l-5 5 5 5 M19 7l-5 5 5 5',
-  chevronsRight: 'M5 7l5 5-5 5 M12 7l5 5-5 5',
+  chevronsLeft: 'M11 7l-5 5 5 5 M18 7l-5 5 5 5', // x 6..18: centred on 12 (was 7..19)
+  chevronsRight: 'M6 7l5 5-5 5 M13 7l5 5-5 5', // x 6..18: centred on 12 (was 5..17)
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4',
   moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
   keyboard: 'M3 6h18v12H3z M7 10h.01 M11 10h.01 M15 10h.01 M7 14h10',
@@ -21,7 +21,7 @@ const PATHS: Record<string, string> = {
   menu: 'M4 7h16 M4 12h16 M4 17h16',
   home: 'M4 11l8-7 8 7 M6 9.5V20h4.5v-5.5h3V20H18V9.5',
   check: 'M5 12.5l4.5 4.5L19 7.5',
-  bell:'M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z M10 20.5a2.2 2.2 0 0 0 4 0',
+  bell:'M6 15V10a6 6 0 1 1 12 0v5l1.5 2h-15z M10 19.5a2.2 2.2 0 0 0 4 0', // lifted 1 unit: the clapper made it sit low in its button
   mail: 'M4 6h16v12H4z M4 7l8 6 8-6',
   more: 'M6 12h.01 M12 12h.01 M18 12h.01',
   chevronLeft: 'M15 6l-6 6 6 6',
