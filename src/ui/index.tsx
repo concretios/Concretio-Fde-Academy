@@ -79,7 +79,8 @@ const trailLabel = (label: string) => { const t = label.replace(/^back to\s+/i, 
 /** The top of a page. `trail` lists the ancestors (links, in order); the current page is the title, so it is not in the trail. Top-level pages have no trail.
  *  Below 640 px the trail shows only the last ancestor as a single "Parent" link. `back` is the old single link, kept as a one-item trail. */
 export function PageHead({ kicker, title, back, trail, children, actions }: { kicker?: string; title: string; back?: { href: string; label: string }; trail?: { label: string; href?: string }[]; children?: ReactNode; actions?: ReactNode }) {
-  const items = trail ?? (back ? [{ label: trailLabel(back.label), href: back.href }] : []);
+  // Home is the sidebar's first item, so it is never a trail item: a page that only led back to Home shows no trail.
+  const items = (trail ?? (back ? [{ label: trailLabel(back.label), href: back.href }] : [])).filter((it) => it.label.toLowerCase() !== 'home');
   const up = [...items].reverse().find((it) => it.href);
   return (
     <div className="page-head">
