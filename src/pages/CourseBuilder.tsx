@@ -8,7 +8,7 @@ import { useApi } from '../lib/api';
 import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
-import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
+import { oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
 import { Badge, Button, EmptyState, IconButton, LinkButton, PageHead, Rich, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
@@ -49,11 +49,13 @@ function CourseList() {
   const [qs, setQs] = useHashQuery(); // the stat-card filter lives in the URL (#/build?f=draft)
   const f = oneOf<Filter>(qs, 'f', ['all', 'published', 'draft', 'archived'], 'all');
   const setF = (v: Filter) => setQs({ f: orNull(v, 'all') });
+  const [q, setQ] = useQueryText('q'); // the search text lives in the URL too (#/build?q=security)
   const [note] = useState(listFlash);
   useEffect(() => { listFlash = null; }, []);
   const all = res.state === 'ok' ? res.data : [];
   const count = (s: CourseStatus) => all.filter((c) => c.status === s).length;
-  const shown = all.filter((c) => f === 'all' || c.status === f);
+  const needle = q.trim().toLowerCase();
+  const shown = all.filter((c) => (f === 'all' || c.status === f) && (!needle || `${c.title} ${c.summary}`.toLowerCase().includes(needle)));
   // The numbers double as the filter: click one to see only those courses.
   const stats: { k: Filter; label: string; n: number; icon: IconName; tone: string }[] = [
     { k: 'all', label: 'Total courses', n: all.length, icon: 'layers', tone: 'accent' },
@@ -73,13 +75,14 @@ function CourseList() {
         ))}
       </div>
       <div className="row bld-top">
+        <input className="input catq" type="search" placeholder="Search courses" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search courses by title or summary" />
         <span className="muted small grow">{f === 'all' ? 'Every course' : `${STATUS_LABEL[f as CourseStatus]} courses`}{res.state === 'ok' ? `, ${shown.length}` : ''}</span>
         <LinkButton variant="primary" href={href('build', 'new')}><Icon name="plus" size={16} />New course</LinkButton>
       </div>
       {note && <div className="card bld-msg ok" role="status">{note}</div>}
       {res.state === 'loading' && <div className="bld-grid">{[0, 1, 2].map((i) => <Skeleton key={i} className="card bld-skel" lines={4} />)}</div>}
       {res.state === 'error' && <div className="card notice">{res.error}</div>}
-      {res.state === 'ok' && shown.length === 0 && <EmptyState title={`No ${f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses yet.`} />}
+      {res.state === 'ok' && shown.length === 0 && <EmptyState title={needle ? `No ${f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses match "${q.trim()}".` : `No ${f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses yet.`} />}
       <ul className="bld-grid">
         {shown.map((c, i) => <BuilderCard key={c.id} c={c} i={i} />)}
       </ul>

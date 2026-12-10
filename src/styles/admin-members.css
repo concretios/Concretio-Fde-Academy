@@ -73,9 +73,9 @@
 }
 
 /* ---------- Table width: one frame for all three tabs. Tabs, intro, toolbar, table card and pager share one width, the whole
-   content column up to 1200 px, so the table lines up with the page head and the tab underline and no void is left at the right. ---------- */
+   content column up to 2000 px, so the table lines up with the page head and the tab underline and no void is left at the right. ---------- */
 @media (min-width: 1100px) {
-  .admwide { --mbr-w: 1200px; }
+  .admwide { --mbr-w: 2000px; }
   .admwide .mbrbar, .admwide .admtablewrap:has(.mbrgrid), .admwide .admtablewrap:has(.mbrgrid) + .tpager, .admwide .mbrtabs ~ p.muted { max-width: var(--mbr-w); }
   .admwide .mbrtabs { max-width: var(--mbr-w); }
   .admwide .admtablewrap .admtable.mbrgrid.roletable :is(th, td):not(:first-child) { text-align: center; }

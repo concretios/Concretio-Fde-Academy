@@ -177,3 +177,6 @@
 
 /* Course builder list: the initial sits at the cover's right edge so the status badge never covers it. */
 .bld-card .bld-cover-plain { place-items: center end; padding-inline-end: var(--space-5); }
+
+/* Course builder list: the search box is a normal field, not the full row. */
+.bld-top .catq { flex: 0 1 320px; max-width: 320px; }
