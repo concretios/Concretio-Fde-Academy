@@ -4,6 +4,9 @@ import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { App } from './App';
 import './styles.css';
+import './styles/learner-core.css';
+import './styles/learning.css';
+import './styles/admin.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
