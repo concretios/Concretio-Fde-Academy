@@ -32,6 +32,8 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1186.0",
     "@aws-sdk/s3-request-presigner": "3.1186.0",
+    "@radix-ui/react-tabs": "1.2.4",
+    "@radix-ui/react-tooltip": "1.4.4",
     "bcryptjs": "2.4.3",
     "express": "4.19.2",
     "jose": "5.9.6",
