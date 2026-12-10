@@ -1594,6 +1594,14 @@ a.tcard:hover, button.tcard:hover { border-color: var(--border-strong); backgrou
 .admtable.mbrtable:not(.teamtable):not(.roletable) :is(th, td):is(:nth-child(4), :nth-child(5)),
 .admtable.teamtable :is(th, td):nth-child(4),
 .admtable.duetable:has(td.dueday) :is(th, td):nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
+.matrix.health td:is(:nth-child(2), :nth-child(4), :nth-child(5)),
+.matrix.teams td:is(:nth-child(2), :nth-child(3), :nth-child(5)),
+.matrix.ins-table td:is(:nth-child(2), :nth-child(3), :nth-child(4), :last-child),
+.matrix:not(.health):not(.teams):not(.ins-table) td:last-child:not(:first-child),
+.admtable:not(.mbrtable):not(.duetable) td:last-child,
+.admtable.mbrtable:not(.teamtable):not(.roletable) td:is(:nth-child(4), :nth-child(5)),
+.admtable.teamtable td:nth-child(4),
+.admtable.duetable:has(td.dueday) td:nth-child(3) { white-space: nowrap; } /* values stay on one line (rows keep 52 px); their headers may wrap */
 .admtable.roletable :is(th, td):not(:first-child) { text-align: center; }
 .admtable.duetable :is(th, td):is(:nth-child(4), :nth-child(5)) { text-align: right; white-space: nowrap; width: 1%; }
 .admtable.mbrtable .mbrrole { min-width: 140px; }
