@@ -238,7 +238,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const role = roleOf(u);
     const base = linkBase(req);
     return mail(u.email, 'Welcome to Concretio Academy', {
-      heading: `Welcome, ${u.name.split(' ')[0] || 'there'}`,
+      heading: `Welcome, ${u.name.split(/\s+/)[0].replace(/[^\p{L}'-]/gu, '').slice(0, 30) || 'there'}`, // letters only: a name is typed by whoever signed up, so no link or text rides along in a branded mail
       preheader: 'Your Concretio Academy account is ready.',
       lines: [WELCOME_MAIL[role]],
       facts: [['Signed in as', u.email], ['Role', ROLE_NAME[role]]],
@@ -801,7 +801,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   const tellReviewer = async (c: Course, text: string, exceptId: string, mailing?: { learner: string; step: string; again: boolean; base: string | null }) => {
     if (c.reviewerId && c.reviewerId !== exceptId) await notify([{ userId: c.reviewerId, text, link: '#/reviews' }]);
     else if (!c.reviewerId) await notifyAdmins(text, '#/reviews', exceptId);
-    if (!mailing) return;
+    // One email per learner and step an hour; the bell still tells the reviewer about every hand-in.
+    if (!mailing || limited(`handinmail:${c.id}:${mailing.step}:${exceptId}`, 1, 3600000)) return;
     const store = await getStore();
     const to = c.reviewerId
       ? (c.reviewerId !== exceptId ? [await store.findById(c.reviewerId)] : [])
