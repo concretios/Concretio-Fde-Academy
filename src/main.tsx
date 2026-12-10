@@ -9,6 +9,7 @@ import './styles/learning.css';
 import './styles/admin.css';
 import './styles/admin-members.css';
 import './styles/admin-insights.css';
+import './styles/card-hover.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
