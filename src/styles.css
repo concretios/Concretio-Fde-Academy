@@ -31,7 +31,7 @@
   /* Spacing scale (4 px base). Gaps, paddings and rows use these steps only. */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 40px; --space-8: 48px;
   --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 6px 16px rgba(15, 23, 42, .06);
-  --shadow-lg: 0 12px 40px rgba(20, 28, 45, .16);
+  --shadow-lg: 0 2px 6px rgba(20, 28, 45, .08), 0 12px 40px rgba(20, 28, 45, .16); /* overlays: a tight contact shadow under the wide one */
   /* Type roles: pages use these (or the .t-* classes), never ad-hoc sizes. */
   --fs-page: 1.75rem; --fs-section: 1rem; --fs-card: 1rem; --fs-body: .9375rem; --fs-meta: .8125rem; --fs-label: .75rem; --fs-number: 2rem; --fs-desc: .875rem;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -61,7 +61,7 @@
   --info: #7fb0ee; --info-soft: #15253b; --code-bg: #0a0f17; --code-text: #e2e8f2;
   --focus: #6ea8ff;
   --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .16);
-  --shadow-lg: 0 16px 48px rgba(0, 0, 0, .5);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, .35), 0 16px 48px rgba(0, 0, 0, .5);
   --side-bg: #0a0f17; --side-text: #c6cfdc; --side-muted: #8592a6; --side-hover: rgba(255, 255, 255, .06); --side-line: rgba(255, 255, 255, .08);
   --side-active-bg: rgba(91, 157, 255, .14); --side-active-text: #f8fafc;
   --side-strong: #e5eaf1; --side-accent: #5b9dff; --side-ok: #4fbf86; --side-field: rgba(255, 255, 255, .04); --disabled: #5d6a7e;
@@ -720,7 +720,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .notifbtn { position: relative; width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); display: grid; place-items: center; cursor: pointer; }
 .mobilebar .notifbtn { background: transparent; border-color: transparent; color: var(--side-strong); }
 .notifdot { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--bad); color: var(--surface); font-size: .75rem; font-weight: 700; display: grid; place-items: center; }
-.notifpanel { position: absolute; right: 0; top: 46px; width: min(360px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); z-index: 40; }
+.notifpanel { position: absolute; right: 0; top: 46px; width: min(360px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); z-index: 40; }
 .notifhead { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); }
 .notifempty { padding: 18px 14px; margin: 0; color: var(--muted); font-size: .9rem; }
 .notiflist { list-style: none; margin: 0; padding: 0; }
@@ -819,7 +819,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 /* Profile menu at the foot of the sidebar */
 .profbtn { width: 100%; background: none; font: inherit; text-align: left; cursor: pointer; }
 .profchev { margin-left: auto; color: var(--side-muted); font-size: .8rem; }
-.profmenu { position: fixed; z-index: var(--z-popover); width: min(260px, calc(100vw - 16px)); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; display: grid; gap: 2px; }
+.profmenu { position: fixed; z-index: var(--z-popover); width: min(260px, calc(100vw - 16px)); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 6px; display: grid; gap: 2px; }
 .profhead { padding: 10px 10px 12px; border-bottom: 1px solid var(--border); margin-bottom: 4px; display: grid; gap: 2px; }
 .profhead b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profhead small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1686,3 +1686,12 @@ h1, h2, h3, h4, .t-page, .t-section, .t-card, .tcard-title, .cc-title, .bld-card
   .trail a::before { inset: -8px 0; }                     /* a one line link, 12 px above the pill */
   .lf-ahead::before { inset: -10px -14px; }               /* the whole module header row, inside the card's padding */
 }
+
+/* =====================================================================================================
+   Polish: image outlines and popover depth
+   A cover image gets a neutral 1 px inset edge (black in light, white in dark, 10% alpha; never tinted) so a pale or dark cover
+   does not melt into the card. Drawn as an overlay that follows the cover's rounded corners. Logos, icons and SVG are left alone;
+   lesson images already carry a border. Popovers (bell panel, profile menu) take the overlay shadow like the other menus.
+   ===================================================================================================== */
+.bld-cover:has(img)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); pointer-events: none; }
+:root[data-theme='dark'] .bld-cover:has(img)::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
