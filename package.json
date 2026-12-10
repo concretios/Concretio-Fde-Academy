@@ -22,6 +22,7 @@
     "test:sf-path": "tsx scripts/check-sf-path.ts",
     "test:ui-helpers": "tsx scripts/check-hash-query.ts",
     "test:contrast": "tsx scripts/check-contrast.ts",
+    "test:cert-templates": "tsx scripts/check-cert-templates.ts",
     "dev:staging": "concurrently -n web,api -c cyan,magenta \"vite\" \"tsx watch --env-file=.env.staging server/index.ts\"",
     "admin:recover": "tsx scripts/admin-recover.ts",
     "media:setup": "tsx scripts/media-setup.ts",
