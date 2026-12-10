@@ -12,6 +12,7 @@ import { Badge, Button, EmptyState, PageHead, PagedList, Skeleton } from '../ui'
 import { ask } from '../ui/confirm';
 import { CloseButton, Modal } from '../ui/Modal';
 import type { CourseCard } from './Courses';
+import { Avatar } from './Dashboards';
 import type { MyCertificate } from './Certificates';
 import { CertTemplateEditor } from './CertTemplateEditor';
 import '../styles/cert-templates.css';
@@ -92,20 +93,24 @@ function IssuedTab() {
         render={(g) => (
           <div className="card lf-person">
             <div className="lf-person-head">
-              <div className="lf-cert-main">
+              <Avatar name={g.name} />
+              <div className="lf-person-who">
                 <b className="t-card" title={g.name}>{g.name}</b>
-                {g.email && <span className="t-meta">{g.email}</span>}
+                {g.email && <span className="t-meta" title={g.email}>{g.email}</span>}
               </div>
               <Badge tone={g.revoked ? 'warn' : 'accent'}>{plural(g.certs.length, 'certificate')}{g.revoked ? `, ${g.revoked} revoked` : ''}</Badge>
             </div>
-            <ul className="lf-person-certs" aria-label={`Certificates of ${g.name}`}>
+            <ul className="lf-tiles" aria-label={`Certificates of ${g.name}`}>
               {g.certs.map((c) => (
-                <li key={c.id} className="lf-person-row">
-                  <div className="lf-cert-main">
-                    <div className="lf-cert-title"><b>{c.course}</b><Badge tone={c.status === 'valid' ? 'ok' : 'warn'}>{c.status === 'valid' ? 'Valid' : 'Revoked'}</Badge></div>
-                    <span className="t-meta">Issued {longDate(c.issuedAt)}{c.revokedAt ? `, revoked ${longDate(c.revokedAt)}${c.revokedBy ? ` by ${c.revokedBy}` : ''}` : ''}. <span className="certcode">{c.id}</span></span>
+                <li key={c.id} className={`lf-tile${c.status === 'revoked' ? ' is-revoked' : ''}`}>
+                  <b className="lf-tile-course clamp-2" title={c.course}>{c.course}</b>
+                  <div className="lf-tile-meta">
+                    <Badge tone={c.status === 'valid' ? 'ok' : 'warn'}>{c.status === 'valid' ? 'Valid' : 'Revoked'}</Badge>
+                    <span className="t-meta">Issued {longDate(c.issuedAt)}</span>
+                    {c.revokedAt && <span className="t-meta">Revoked {longDate(c.revokedAt)}{c.revokedBy ? ` by ${c.revokedBy}` : ''}</span>}
+                    <span className="certcode">{c.id}</span>
                   </div>
-                  <div className="lf-cert-acts">
+                  <div className="lf-tile-acts">
                     <a className="btn sm" href={href('verify', c.id)} target="_blank" rel="noopener noreferrer" aria-label={`Verify page of ${c.course} certificate of ${g.name}`}>Verify page</a>
                     <Button size="sm" disabled={busy === c.id} aria-label={`${c.status === 'valid' ? 'Revoke' : 'Reinstate'} ${c.course} certificate of ${g.name}`} onClick={() => void flip(c)}>{c.status === 'valid' ? 'Revoke' : 'Reinstate'}</Button>
                   </div>

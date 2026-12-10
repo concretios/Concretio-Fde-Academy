@@ -153,8 +153,33 @@
 .matrix.ins-table .ins-who small { font-size: .78rem; }
 .matrix.ins-table th { white-space: nowrap; }
 .matrix.ins-table td.mcell .progress { width: 64px; }
-/* The leaderboard keeps the person in the first column (sticky, truncating) and puts the rank in front of the avatar. */
-.ins-who .lb-rank { flex: none; width: 32px; display: flex; justify-content: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Leaderboard: one card row per person. A narrow list stacks rank and person, the progress bar, then the counts; from 720 px
+   of list width everything sits on one line. The only blue is rank 1 (shared by ties). */
+.lb-body { container: lb / inline-size; padding: var(--space-3) var(--space-4) var(--space-4); }
+.lb-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); transition: background var(--fast); }
+.lb-row:hover { background: var(--hover); }
+.lb-rank { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border); color: var(--text-2); font-weight: 700; font-variant-numeric: tabular-nums; }
+.lb-rank.is-first { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); }
+.lb-who { display: flex; align-items: center; gap: var(--space-3); min-width: 0; color: var(--text); }
+.lb-who > span:last-child { display: grid; min-width: 0; }
+.lb-who b, .lb-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-who b { font-weight: 600; }
+.lb-who small { color: var(--muted); font-size: var(--fs-meta); }
+.lb-progress { grid-column: 1 / -1; display: grid; gap: var(--space-1); }
+.lb-cap { font-size: var(--fs-label); color: var(--muted); }
+.lb-bar { display: flex; align-items: center; gap: var(--space-2); }
+.lb-bar .progress { flex: 1; min-width: 0; }
+.lb-bar b { min-width: 3.5ch; text-align: right; font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
+.lb-stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.lb-stats > div { display: flex; flex-direction: column-reverse; gap: 2px; }
+.lb-stats dd { margin: 0; font-weight: 600; font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
+.lb-stats dt { font-size: var(--fs-label); color: var(--muted); }
+@container lb (min-width: 720px) { .lb-stats dt { white-space: nowrap; } }
+@container lb (min-width: 720px) {
+  .lb-row { grid-template-columns: 40px minmax(0, 1.3fr) minmax(140px, 1fr) auto; gap: var(--space-4); }
+  .lb-progress { grid-column: auto; }
+  .lb-stats { grid-column: auto; grid-template-columns: 116px 96px 104px; gap: var(--space-3); padding-top: 0; border-top: 0; text-align: right; }
+}
 .bc-x span.mon { font-size: .6875rem; letter-spacing: -.01em; }
 
 /* ---------- Due dates and Activity ---------- */

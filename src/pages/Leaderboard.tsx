@@ -3,10 +3,10 @@
 import { useMemo } from 'react';
 import { useApi } from '../lib/api';
 import { useQueryText } from '../lib/hashQuery';
-import { rankPeople } from '../lib/leaderboard';
+import { rankPeople, type LeaderRow as LeaderRowData } from '../lib/leaderboard';
 import { summarize, type CohortRow, type CourseCard } from '../lib/people';
-import { Badge, Button, EmptyState, Progress, Skeleton, StatCard } from '../ui';
-import { Avatar, Panel, useTablePage } from './Dashboards';
+import { Button, EmptyState, PagedList, Progress, Skeleton, StatCard } from '../ui';
+import { Avatar, Panel } from './Dashboards';
 
 export function LeaderboardView({ admin }: { admin: boolean }) {
   const cohort = useApi('/api/admin/cohort', (j) => (j.learners ?? []) as CohortRow[]);
@@ -30,34 +30,28 @@ export function LeaderboardView({ admin }: { admin: boolean }) {
       </div>
       <Panel title="Leaderboard">
         <div className="ins-pad"><input className="input catq" type="search" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" /></div>
-        {rows.length === 0 ? <EmptyState title={admin ? 'Nobody to rank yet.' : 'Nobody reports to you yet. An admin sets this on Members and roles.'} /> : shown.length === 0 ? <EmptyState title="No people match this search." action={<Button size="sm" onClick={() => setQ('')}>Clear search</Button>} /> : <LeaderTable shown={shown} total={total} />}
+        {rows.length === 0 ? <EmptyState title={admin ? 'Nobody to rank yet.' : 'Nobody reports to you yet. An admin sets this on Members and roles.'} /> : shown.length === 0 ? <EmptyState title="No people match this search." action={<Button size="sm" onClick={() => setQ('')}>Clear search</Button>} /> : (
+          <div className="lb-body">
+            <PagedList label="Leaderboard" items={shown} pageSize={15} getKey={(r) => r.id} render={(r) => <LeaderRow r={r} total={total} />} />
+          </div>
+        )}
       </Panel>
     </>
   );
 }
 
-/** One line per person, 15 rows then a pager. Rank 1 is marked; the rest are plain numbers. */
-function LeaderTable({ shown, total }: { shown: ReturnType<typeof rankPeople>; total: number }) {
-  const pg = useTablePage(shown, 15);
+/** One person: rank, who, average progress, and three counts. Rank 1 (shared by ties) is the only blue one. */
+function LeaderRow({ r, total }: { r: LeaderRowData; total: number }) {
   return (
-    <>
-      <div className={`matrixwrap${pg.wrap}`}>
-        <table className="matrix ins-table compact">
-          <thead><tr><th>Rank and person</th><th className="num">Courses completed</th><th className="num">Lessons done</th><th className="num">Quizzes passed</th><th>Average progress</th></tr></thead>
-          <tbody ref={pg.body}>
-            {pg.rows.map((r) => (
-              <tr key={r.id}>
-                <td><span className="pwho ins-who"><span className="lb-rank">{r.rank === 1 ? <Badge tone="accent">1</Badge> : r.rank}</span><Avatar name={r.name} /><span><b title={r.name}>{r.name}</b><small title={r.email}>{r.email}</small></span></span></td>
-                <td className="num" data-label="Courses completed">{r.completed} of {total}</td>
-                <td className="num" data-label="Lessons done">{r.lessonsDone}</td>
-                <td className="num" data-label="Quizzes passed">{r.quizzesPassed}</td>
-                <td className="mcell" data-label="Average progress"><Progress value={r.avg} tone={r.avg >= 100 ? 'ok' : undefined} /><span>{r.avg}%</span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {pg.foot}
-    </>
+    <div className="lb-row">
+      <span className={`lb-rank${r.rank === 1 ? ' is-first' : ''}`}><span className="sr-only">Rank </span>{r.rank}</span>
+      <span className="pwho lb-who"><Avatar name={r.name} /><span><b title={r.name}>{r.name}</b><small title={r.email}>{r.email}</small></span></span>
+      <div className="lb-progress"><span className="lb-cap">Average progress</span><span className="lb-bar"><Progress value={r.avg} tone={r.avg >= 100 ? 'ok' : undefined} /><b>{r.avg}%</b></span></div>
+      <dl className="lb-stats">
+        <div><dt>Courses completed</dt><dd>{r.completed} of {total}</dd></div>
+        <div><dt>Lessons done</dt><dd>{r.lessonsDone}</dd></div>
+        <div><dt>Quizzes passed</dt><dd>{r.quizzesPassed}</dd></div>
+      </dl>
+    </div>
   );
 }
