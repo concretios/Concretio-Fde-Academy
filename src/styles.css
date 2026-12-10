@@ -7,22 +7,22 @@
 :root {
   color-scheme: light;
   /* Figure/ground: a cool, slightly deeper page so white cards visibly lift off it. */
-  --bg: #eaeff7; --surface: #ffffff; --surface2: #f4f6fb; --surface3: #e4e9f1;
-  --border: #e1e6ef; --border-strong: #c9d1de;
-  --text: #0f172a; --text-2: #334155; --muted: #5a6578; --faint: #8a94a3;
-  --accent: #2563eb; --accent-hover: #1d4fd8; --accent-soft: #e8f0ff; --accent-text: #ffffff; --accent-ink: #1d4fd8;
-  --accent-edge: #1e3a8a; --accent-2: #0ea5a4; /* primary button bottom edge; progress gradient end (blue to teal) */
+  --bg: #eceef1; --surface: #ffffff; --surface2: #f6f7f9; --surface3: #e3e6ea;
+  --border: #e0e3e8; --border-strong: #c8ced6;
+  --text: #0f172a; --text-2: #3a4452; --muted: #5c6573; --faint: #8b929c;
+  --accent: #1565c0; --accent-hover: #0f52a0; --accent-soft: #e8f1fb; --accent-text: #ffffff; --accent-ink: #0f52a0;
+  --accent-edge: #0b3d78; --accent-2: #1b8be0; /* primary button bottom edge; progress gradient end (blue to teal) */
   /* Links share the accent family, underlined on hover (and always inside running text). */
-  --link: var(--accent-ink); --link-hover: #1e3a8a;
-  --teal: #0f766e; --teal-soft: #dcf3f1; /* chip tone for the third KPI tile (average progress) */
+  --link: var(--accent-ink); --link-hover: #0b3d78;
+  --teal: #35566f; --teal-soft: #e1e9ef; /* chip tone for the third KPI tile (average progress) */
   /* Supporting chip tones: blue = --info, green = --ok, amber = --warn, navy below. Chip strength only. */
-  --navy-soft: #e3e8f2; --navy-ink: #0f172a;
+  --navy-soft: #e4e7ec; --navy-ink: #0f172a;
   /* Home hero band: navy gradient with a blue glow, white title, muted subtitle, blue pill. */
-  --hero-from: #0f172a; --hero-to: #1a2d55; --hero-text: #ffffff; --hero-muted: #8b98ae; --hero-btn: #ffffff; --hero-btn-hover: #e8f0ff; --hero-btn-text: #0f172a; /* the band's primary action: white on navy, since blue on navy is under 3:1 */
-  --btn-line: #75829b; /* secondary button border: a softened navy, 3:1 on white and on --bg */
+  --hero-from: #0f172a; --hero-to: #172a4a; --hero-text: #ffffff; --hero-muted: #8b98ae; --hero-btn: #ffffff; --hero-btn-hover: #e8f1fb; --hero-btn-text: #0f172a; /* the band's primary action: white on navy, since blue on navy is under 3:1 */
+  --btn-line: #757f8f; /* secondary button border: a softened navy, 3:1 on white and on --bg */
   --ok: #1a7648; --ok-soft: #e0f3e8; --bad: #b3261e; --on-bad: #fff; --bad-soft: #fbe4e2; --warn: #8f5e00; --warn-soft: #fcf1d6;
-  --info: #1a66b8; --info-soft: #e3eefa; --code-bg: #141b29; --code-text: #e2e8f2;
-  --focus: #2563eb;
+  --info: #0f52a0; --info-soft: #e8f1fb; --code-bg: #141b29; --code-text: #e2e8f2;
+  --focus: #1565c0;
   /* States: every interactive part reads these, so both themes stay in step */
   --focus-ring: var(--focus); --hover: var(--surface2); --selected: var(--accent-soft); --disabled: #8a94a3; --disabled-bg: var(--surface2);
   /* Layering: nothing paints above a modal; toasts sit on top of everything */
@@ -47,18 +47,18 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0a0f18; --surface: #151d2a; --surface2: #1b2434; --surface3: #273245;
-  --border: #253144; --border-strong: #3a4963;
-  --text: #e5eaf1; --text-2: #c3ccd9; --muted: #9ba6b7; --faint: #6f7b8e;
-  --accent: #2563eb; --accent-hover: #1d4fd8; --accent-soft: rgba(59, 130, 246, .16); --accent-text: #ffffff; --accent-ink: #8db4ff;
-  --accent-edge: #1e3a8a; --accent-2: #14b8a6;
-  --link: var(--accent-ink); --link-hover: #b5ceff;
-  --teal: #5eead4; --teal-soft: #12302e;
-  --navy-soft: #22304a; --navy-ink: #d5deeb;
-  --hero-from: #13213d; --hero-to: #1b3360; --hero-text: #ffffff; --hero-muted: #a9b5c8;
-  --btn-line: #62749a;
+  --bg: #0c0e12; --surface: #16191f; --surface2: #1d2128; --surface3: #2a2f38;
+  --border: #272c35; --border-strong: #3d4451;
+  --text: #e8eaee; --text-2: #c5cad2; --muted: #9ea5b0; --faint: #727a86;
+  --accent: #1565c0; --accent-hover: #0f52a0; --accent-soft: rgba(66, 140, 230, .16); --accent-text: #ffffff; --accent-ink: #86b9f2;
+  --accent-edge: #0b3d78; --accent-2: #3da0ee;
+  --link: var(--accent-ink); --link-hover: #b6d6f8;
+  --teal: #9ec5de; --teal-soft: #1a2a36;
+  --navy-soft: #232a38; --navy-ink: #d5deeb;
+  --hero-from: #111827; --hero-to: #172a4a; --hero-text: #ffffff; --hero-muted: #a9b5c8;
+  --btn-line: #6a7686;
   --ok: #4fbf86; --ok-soft: #132c22; --bad: #f08479; --on-bad: #141922; --bad-soft: #351b1a; --warn: #e6b34b; --warn-soft: #302610;
-  --info: #7fb0ee; --info-soft: #15253b; --code-bg: #0a0f17; --code-text: #e2e8f2;
+  --info: #86b9f2; --info-soft: #14202f; --code-bg: #0a0f17; --code-text: #e2e8f2;
   --focus: #6ea8ff;
   --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .16);
   --shadow-lg: 0 2px 6px rgba(0, 0, 0, .35), 0 16px 48px rgba(0, 0, 0, .5);
@@ -85,7 +85,7 @@ a:not([class]) { text-decoration: underline; text-decoration-thickness: 1px; }
 button { font: inherit; color: inherit; cursor: pointer; }
 code { font-family: var(--mono); font-size: .88em; background: var(--surface2); padding: .1em .4em; border-radius: 5px; border: 1px solid var(--border); }
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-::selection { background: rgba(37, 99, 235, .25); }
+::selection { background: rgba(21, 101, 192, .25); }
 
 /* ---------- layout ---------- */
 .app { display: grid; grid-template-columns: 256px minmax(0, 1fr); min-height: 100vh; }
