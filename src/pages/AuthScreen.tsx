@@ -59,9 +59,11 @@ function Foot() { return <footer className="authx-foot">Concretio Academy</foote
 
 /** The first page for anyone who is not signed in. The whole academy sits behind it. */
 export function AuthScreen() {
-  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>(() => { try { return localStorage.getItem(SEEN_KEY) === '1' ? 'login' : 'signup'; } catch { return 'signup'; } });
+  // An invite email links to #/?invite=<email>: open on Create account with that email filled in.
+  const [invited] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('invite')?.trim().toLowerCase() ?? '');
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>(() => { if (invited) return 'signup'; try { return localStorage.getItem(SEEN_KEY) === '1' ? 'login' : 'signup'; } catch { return 'signup'; } });
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(invited);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   // A refused Google sign in (wrong domain, cancelled) comes back with the reason in the address.
@@ -120,7 +122,7 @@ export function AuthScreen() {
             ) : (
               <>
                 <h2 className="authx-title">{mode === 'signup' ? 'Create your account' : 'Welcome back'}</h2>
-                <p className="authx-lead">{mode === 'signup' ? 'Use your Concretio work email. Your progress is saved to your account and follows you to any device.' : 'Sign in to pick up where you left off.'}</p>
+                <p className="authx-lead">{mode === 'signup' ? (invited ? `You were invited with ${invited}. Create your account with that email, or use Continue with Google with the same address.` : 'Use your Concretio work email. Your progress is saved to your account and follows you to any device.') : 'Sign in to pick up where you left off.'}</p>
                 {googleOn && (
                   <>
                     <a className="btn authx-google" href="/api/auth/google">Continue with Google</a>

@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
 import { Button, EmptyState, IconButton, PageHead, SearchSelect, Skeleton } from '../ui';
+import { Icon } from '../ui/icons';
+import { CloseButton, Modal } from '../ui/Modal';
+import '../styles/cert-templates.css';
 import { oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
 import { ask } from '../ui/confirm';
 import { useTablePage } from './Dashboards';
 
 interface Person { id: string; name: string; email: string; joined: number; lastActive: number; role: Role; managerId: string | null; disabled: boolean; lockedUntil: number | null; password: boolean }
 type Tab = 'members' | 'teams' | 'roles';
+interface Invite { email: string; role: Role; managerId: string | null; manager: string | null; invitedBy: string | null; at: number }
+interface InviteResult { invited: string[]; skipped: { email: string; why: string }[]; emailed: boolean }
 
 const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', manager: 'Manager', learner: 'Learner' };
 const DAY = 86_400_000;
@@ -20,6 +25,26 @@ function lastSeen(t: number): { text: string; old: boolean } {
   if (d.toDateString() === now.toDateString()) return { text: `Today, ${time}`, old: false };
   if (d.toDateString() === new Date(now.getTime() - DAY).toDateString()) return { text: 'Yesterday', old: false };
   return { text: dateOf(t), old: Date.now() - t > 14 * DAY };
+}
+
+async function post<T>(url: string, body: unknown): Promise<{ data: T | null; error: string | null }> {
+  try {
+    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? { data: j as T, error: null } : { data: null, error: j.error || 'Could not send' };
+  } catch {
+    return { data: null, error: 'The server is not reachable' };
+  }
+}
+const splitEmails = (t: string) => [...new Set(t.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))];
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** What the admin is told after sending: who got an invite, and why anyone was left out. */
+function resultText(r: InviteResult): string {
+  const parts: string[] = [];
+  if (r.invited.length) parts.push(`Invited ${r.invited.length === 1 ? r.invited[0] : plural(r.invited.length, 'person', 'people')}.`);
+  if (r.skipped.length) parts.push(`Not invited: ${r.skipped.map((x) => `${x.email} (${x.why.toLowerCase()})`).join(', ')}.`);
+  if (r.invited.length && !r.emailed) parts.push('Email is not set up on this server, so no email went out; they still get this role when they sign up with that address.');
+  return parts.join(' ');
 }
 
 async function send(method: string, url: string, body?: unknown): Promise<string | null> {
@@ -46,10 +71,69 @@ const CAPS: [string, boolean, boolean, boolean][] = [
   ['Review and grade assignment submissions', true, false, false],
   ['Create groups and manage their members', true, false, false],
   ['Revoke and reinstate certificates', true, false, false],
+  ['Invite members with their role and manager set', true, false, false],
   ['Change roles and set who reports to whom', true, false, false],
   ['Disable and enable members, send reset links, unlock', true, false, false],
   ['Read the activity log', true, false, false],
 ];
+
+/** Invite members: emails, the role they get and, optionally, who they report to. Nothing is created until they join. */
+function InviteModal({ managers, onClose, onSent }: { managers: Person[]; onClose: () => void; onSent: (r: InviteResult) => void }) {
+  const [text, setText] = useState('');
+  const [role, setRole] = useState<Role>('learner');
+  const [managerId, setManagerId] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const first = useRef<HTMLTextAreaElement>(null);
+  const emails = splitEmails(text);
+  const bad = emails.filter((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+  const submit = async () => {
+    if (bad.length) { setErr(`Check ${bad.length === 1 ? 'this address' : 'these addresses'}: ${bad.join(', ')}`); return; }
+    setBusy(true); setErr('');
+    const { data, error } = await post<InviteResult>('/api/admin/invites', { emails, role, managerId: managerId || null });
+    setBusy(false);
+    if (error || !data) { setErr(error ?? 'Could not send'); return; }
+    if (!data.invited.length) { setErr(resultText(data)); return; } // nobody invited: keep the dialog open to fix the list
+    onSent(data);
+  };
+  return (
+    <Modal open onClose={onClose} label="Invite members" kind="dialog" className="ctt-modal ctt-assign" initialFocus={first}>
+      <div className="ctt-mhead">
+        <div><h2>Invite members</h2><p className="t-meta">Each person gets an email with a link to join. Their role and manager are set the moment they create their account.</p></div>
+        <CloseButton onClick={onClose} />
+      </div>
+      <div className="ctt-mbody inv-body">
+        <label className="inv-field">
+          <span>Work emails</span>
+          <textarea ref={first} className="input inv-emails" rows={4} value={text} onChange={(e) => { setText(e.target.value); setErr(''); }} placeholder="name@concret.io, another@concret.io" aria-describedby="inv-hint" />
+          <small id="inv-hint" className="t-meta">One per line, or separated by commas. Up to 50 at a time.</small>
+        </label>
+        <div className="inv-row">
+          <label className="inv-field">
+            <span>Role</span>
+            <select className="input" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+              <option value="learner">Learner</option><option value="manager">Manager</option><option value="admin">Admin</option>
+            </select>
+          </label>
+          <div className="inv-field">
+            <span>Reports to (optional)</span>
+            <SearchSelect
+              className="mbrrole" value={managerId} onChange={setManagerId} aria-label="Reports to"
+              options={[{ value: '', label: 'No manager' }, ...managers.map((m) => ({ value: m.id, label: `${m.name}${m.role === 'admin' ? ' (admin)' : ''}`, hint: m.email }))]}
+            />
+          </div>
+        </div>
+        {role === 'admin' && <p className="small warnText">Admins manage every member, course and setting, and can see all progress.</p>}
+      </div>
+      <div className="ctt-mfoot">
+        {err && <p className="ctt-err" role="alert">{err}</p>}
+        <span className="t-meta ctt-grow" role="status">{emails.length ? plural(emails.length, 'person', 'people') : 'No emails yet'}</span>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" loading={busy} disabled={busy || !emails.length} onClick={() => void submit()}><Icon name="send" size={16} />Send {emails.length > 1 ? 'invites' : 'invite'}</Button>
+      </div>
+    </Modal>
+  );
+}
 
 // Admins manage members here: roles on the Members tab, who reports to whom on the Teams tab.
 // The server checks every change again; this page only offers what an admin may do.
@@ -66,11 +150,19 @@ export function UsersPage() {
   const setTab = (t: Tab) => setQs({ tab: orNull(t, 'members') });
   const setRoleFilter = (v: 'all' | Role) => setQs({ role: orNull(v, 'all') });
 
+  const [invites, setInvites] = useState<Invite[]>([]);
+  const [inviting, setInviting] = useState(false);
+  const loadInvites = () => {
+    fetch('/api/admin/invites', { credentials: 'same-origin' })
+      .then(async (r) => { const j = await r.json(); if (r.ok) setInvites(j.invites ?? []); })
+      .catch(() => { /* the members list still works without it */ });
+  };
   const load = () => {
     setErr('');
     fetch('/api/admin/users', { credentials: 'same-origin' })
       .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Failed'); setPeople(j.users); })
       .catch((e) => setErr(e.message));
+    loadInvites();
   };
   useEffect(() => { if (auth.status === 'user') load(); }, [auth.status]);
 
@@ -127,6 +219,17 @@ export function UsersPage() {
     setNote({ text: e ?? `${p.name} is unlocked and can sign in again.`, bad: !!e });
     if (!e) setPeople((all) => all && all.map((x) => (x.id === p.id ? { ...x, lockedUntil: null } : x)));
   };
+  const resend = async (i: Invite) => {
+    const { data, error } = await post<InviteResult>('/api/admin/invites', { emails: [i.email], role: i.role, managerId: i.managerId });
+    setNote({ text: error ?? (data ? (data.invited.length ? `The invite was emailed to ${i.email} again.${data.emailed ? '' : ' Email is not set up on this server, so nothing went out.'}` : resultText(data)) : ''), bad: !!error || !data?.invited.length });
+    loadInvites();
+  };
+  const cancelInvite = async (i: Invite) => {
+    if (!(await ask({ title: `Cancel the invite for ${i.email}?`, body: 'The link in their email stops giving them a role. They can still join as a learner if their email domain is allowed.', confirmLabel: 'Cancel invite', tone: 'danger' }))) return;
+    const e = await send('DELETE', `/api/admin/invites/${encodeURIComponent(i.email)}`);
+    setNote({ text: e ?? `The invite for ${i.email} is cancelled.`, bad: !!e });
+    if (!e) setInvites((all) => all.filter((x) => x.email !== i.email));
+  };
   const who = (p: Person) => (
     <div className="mbrwho">
       <span className="mbravatar" aria-hidden="true">{initials(p.name)}</span>
@@ -152,7 +255,7 @@ export function UsersPage() {
   return (
     <div className="admwide">
       <div className="mbrhead">
-        <PageHead kicker="Manage" title={title}>Who is on the platform and what they can do. Anyone with a work email on an allowed domain joins as a learner the first time they sign in; change their role or manager here. Changes apply at once, with no restart.</PageHead>
+        <PageHead kicker="Manage" title={title} actions={<Button variant="primary" onClick={() => setInviting(true)}><Icon name="send" size={16} />Invite members</Button>}>Who is on the platform and what they can do. Invite people with their role and manager set in advance, or let anyone with a work email on an allowed domain join as a learner and change their role here. Changes apply at once, with no restart.</PageHead>
       </div>
 
       <div className="mbrtabs" role="tablist">
@@ -163,7 +266,26 @@ export function UsersPage() {
 
       {note && <p className={`small ${note.bad ? 'warnText' : 'muted'}`} role="status">{note.text}</p>}
 
+      {inviting && <InviteModal managers={managers} onClose={() => setInviting(false)} onSent={(r) => { setInviting(false); setNote({ text: resultText(r), bad: false }); setTab('members'); loadInvites(); }} />}
+
       {tab === 'members' && (<>
+        {invites.length > 0 && (
+          <section className="inv-pending" aria-label="Pending invites">
+            <h2 className="inv-title">Pending invites <span className="mbrcount">{invites.length}</span></h2>
+            <ul className="inv-list">
+              {invites.map((i) => (
+                <li key={i.email}>
+                  <span className="mbravatar inv-avatar" aria-hidden="true"><Icon name="mail" size={16} /></span>
+                  <span className="inv-who"><b title={i.email}>{i.email}</b><small>{ROLE_LABEL[i.role]}{i.manager ? `, reports to ${i.manager}` : ''} · invited {dateOf(i.at)}{i.invitedBy ? ` by ${i.invitedBy}` : ''}</small></span>
+                  <span className="mbracts">
+                    <IconButton icon="send" label={`Send the invite to ${i.email} again`} onClick={() => void resend(i)} />
+                    <IconButton icon="x" label={`Cancel the invite for ${i.email}`} tone="danger" onClick={() => void cancelInvite(i)} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {filters}
         {shown.length === 0 ? <EmptyState title="No one matches this search." /> : (<>
           <div className={`admtablewrap${pg.wrap}`}>

@@ -32,6 +32,7 @@ const people: Record<string, { sub: string; email: string; emailVerified: boolea
   oldImpostor: { sub: 'g-impostor', email: 'old@concret.io', emailVerified: true, name: 'Someone Else' },
   outsider: { sub: 'g-out', email: 'x@gmail.com', emailVerified: true, name: 'Outsider' },
   unverified: { sub: 'g-unv', email: 'unv@concret.io', emailVerified: false, name: 'Unverified' },
+  gina: { sub: 'g-gina', email: 'gina@concret.io', emailVerified: true, name: 'Gina Google' },
 };
 let lastAuthUrl = '';
 const fakeGoogle = {
@@ -223,8 +224,41 @@ try {
   check('admins hear when a new member joins', (await boss.call('GET', '/api/notifications')).j?.notifications?.some((x: { text: string; link: string }) => x.text.includes('New Bie') && x.link === '#/users'));
   check('a learner does not get admin notices', !(await pw.call('GET', '/api/notifications')).j?.notifications?.some((x: { text: string }) => x.text.includes('New Bie')));
 
-  // ---- joining: no invites; anyone on an allowed domain joins as a learner, then an admin sets role and manager ----
-  check('there is no invite list any more', (await boss.call('GET', '/api/admin/invites')).s === 404 && (await boss.call('POST', '/api/admin/invites', { email: 'x1@concret.io', role: 'learner' })).s === 404);
+  // ---- invites: an admin invites people with a role and manager; the invite applies when they join ----
+  check('invites are for admins only', (await lea.call('GET', '/api/admin/invites')).s === 403 && (await lea.call('POST', '/api/admin/invites', { emails: ['x1@concret.io'] })).s === 403 && (await pw.call('POST', '/api/admin/invites', { emails: ['x1@concret.io'] })).s === 403);
+  check('an invite needs at least one email', (await boss.call('POST', '/api/admin/invites', { emails: [] })).s === 400);
+  check('an invite refuses a bad role', (await boss.call('POST', '/api/admin/invites', { emails: ['x1@concret.io'], role: 'owner' })).s === 400);
+  check('an invite refuses a learner as manager', (await boss.call('POST', '/api/admin/invites', { emails: ['x1@concret.io'], managerId: patId })).s === 400);
+  check('an invite refuses more than 50 at once', (await boss.call('POST', '/api/admin/invites', { emails: Array.from({ length: 51 }, (_, i) => `many${i}@concret.io`) })).s === 400);
+  const sentInv = await boss.call('POST', '/api/admin/invites', { emails: ['Ana.Invite@concret.io', 'ana.invite@concret.io', 'gina@concret.io', 'pat@concret.io', 'out@gmail.com', 'not-an-email'], role: 'manager', managerId: leaId });
+  check('an invite goes to new, allowed emails only, once each', sentInv.s === 201 && JSON.stringify(sentInv.j?.invited) === JSON.stringify(['ana.invite@concret.io', 'gina@concret.io']) && sentInv.j?.skipped?.length === 3, JSON.stringify(sentInv.j));
+  check('an invite says why someone was left out', ['Already a member', 'Only @concret.io can join', 'Not a valid email address'].every((w) => sentInv.j?.skipped?.some((x: { why: string }) => x.why === w)), JSON.stringify(sentInv.j?.skipped));
+  await settle();
+  const anaMail = mailTo('ana.invite@concret.io', /invited you/);
+  check('the invite email names the role, the manager and the join link', !!anaMail && /as a manager, reporting to Lea Learner/.test(anaMail.text) && anaMail.text.includes('/#/?invite=ana.invite%40concret.io'), anaMail?.text);
+  const pending = (await boss.call('GET', '/api/admin/invites')).j?.invites ?? [];
+  check('pending invites list role, manager and who invited', pending.length === 2 && pending.every((i: { role: string; manager: string; invitedBy: string }) => i.role === 'manager' && i.manager === 'Lea Learner' && i.invitedBy === 'Boss'), JSON.stringify(pending));
+  check('inviting again updates the invite', (await boss.call('POST', '/api/admin/invites', { emails: 'ana.invite@concret.io', role: 'learner', managerId: leaId })).s === 201 && (await boss.call('GET', '/api/admin/invites')).j?.invites?.find((i: { email: string }) => i.email === 'ana.invite@concret.io')?.role === 'learner');
+  const ana = new Client();
+  check('an invited person signs up with a password', (await ana.call('POST', '/api/auth/signup', { email: 'ana.invite@concret.io', password: 'longenough1', name: 'Ana Invite' })).s === 201);
+  const anaMe = (await ana.call('GET', '/api/auth/me')).j?.user;
+  check('the invite gives them their role and manager', anaMe?.role === 'learner' && anaMe?.managerId === leaId, JSON.stringify(anaMe));
+  const gina = new Client(); await gina.google('gina');
+  const ginaMe = (await gina.call('GET', '/api/auth/me')).j?.user;
+  check('an invited person joining with Google gets the role too', ginaMe?.role === 'manager' && ginaMe?.managerId === leaId, JSON.stringify(ginaMe));
+  check('a used invite leaves the pending list', ((await boss.call('GET', '/api/admin/invites')).j?.invites ?? []).length === 0);
+  check('the inviter hears when an invite is accepted', (await boss.call('GET', '/api/notifications')).j?.notifications?.some((x: { text: string }) => x.text.includes('Gina Google accepted your invite and joined as Manager')));
+  check('the manager sees the invited people at once', ((await lea.call('GET', '/api/admin/cohort')).j?.learners ?? []).filter((x: { email: string }) => x.email === 'ana.invite@concret.io' || x.email === 'gina@concret.io').length === 2);
+  await boss.call('POST', '/api/admin/invites', { emails: ['cancel.me@concret.io'] });
+  check('an invite can be cancelled', (await boss.call('DELETE', '/api/admin/invites/cancel.me%40concret.io')).s === 200 && (await boss.call('DELETE', '/api/admin/invites/cancel.me%40concret.io')).s === 404);
+  const cm = new Client(); await cm.call('POST', '/api/auth/signup', { email: 'cancel.me@concret.io', password: 'longenough1', name: 'Cancel Me' });
+  check('after a cancel, they join as a learner with no manager', (await cm.call('GET', '/api/auth/me')).j?.user?.role === 'learner' && !(await cm.call('GET', '/api/auth/me')).j?.user?.managerId);
+  // Leave the people the rest of the test counts as they were: Ana, Gina and Cancel Me are disabled, and Lea has no reports.
+  const ids = ((await boss.call('GET', '/api/admin/users')).j?.users ?? []).filter((x: { email: string }) => ['ana.invite@concret.io', 'gina@concret.io', 'cancel.me@concret.io'].includes(x.email)).map((x: { id: string }) => x.id);
+  for (const id of ids) { await boss.call('PATCH', `/api/admin/users/${id}/manager`, { managerId: null }); await boss.call('PATCH', `/api/admin/users/${id}/status`, { disabled: true }); }
+  clearRateLimits(); // the invite checks used three of the ten sign ups an address may make in 15 minutes
+
+  // ---- joining without an invite: anyone on an allowed domain joins as a learner, then an admin sets role and manager ----
   const inv = new Client();
   check('someone on an allowed domain joins without an invite', (await inv.call('POST', '/api/auth/signup', { email: 'Invited@concret.io', password: 'longenough1', name: 'Ivy Invited' })).s === 201);
   const ivyId = (await inv.call('GET', '/api/auth/me')).j?.user?.id as string;
