@@ -1634,3 +1634,14 @@ a.tcard:hover, button.tcard:hover { border-color: var(--border-strong); backgrou
   .matrix td:first-child { max-width: 180px; white-space: normal; } /* course titles wrap; person names keep their own ellipsis (.pwho) */
   :is(.admtable, .matrix) :is(th, td) { padding: var(--space-2) var(--space-3); }
 }
+
+/* =====================================================================================================
+   Polish: text rhythm
+   balance on headings and short titles (no orphan last word); pretty on short descriptions and captions;
+   tabular numerals on every number that updates or lines up. Not on lesson prose (.rich, .lf-lbody), code or pre.
+   ===================================================================================================== */
+h1, h2, h3, h4, .t-page, .t-section, .t-card, .tcard-title, .cc-title, .bld-card-title, .lc-tiertitle, .cb-name b { text-wrap: balance; }
+.tcard-desc, .cc-sum, .bld-card-sum, .page-head p, .empty-state p, .panel-empty, .notifempty, .admempty, .field-error, .confirm .cbody, .kpi-sub, .catnote, .insight, .callout,
+.rich-media figcaption, .lf-caption, .lf-sfnote, .lc-callout p, .ins-note, .obtext small, .levelbtn small { text-wrap: pretty; }
+.rich h3.rich-h, .rich h4.rich-h { text-wrap: balance; } /* a lesson sub-heading is short; the paragraphs under it are not touched */
+.cc-prog span, .tcard-prog, .jpct, .tlpct, .treepct, .ring > div, .navcount, .notifdot, .mbrcount, .cb-name small, .lf-summary b, .wallbar, .stat b, .obstats b, .ll-s, .ll-n, .jdot, .mod .num, .treestat b, .admdgrid b { font-variant-numeric: tabular-nums; }
