@@ -1,19 +1,16 @@
 // Course catalog (the learner's home), course home, lesson reader, course quiz and the profile page.
-// The FDE Program is course 1: its card opens its own dashboard (#/fde), so nothing inside it changes.
 import { dueLabel } from '../../shared/due';
 import { utcDay } from '../../shared/insights';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { FDE_COURSE, kindOf, type Course, type CourseLesson, type CourseQuestion, type Picked } from '../../shared/courses';
+import { kindOf, type Course, type CourseLesson, type CourseQuestion, type Picked } from '../../shared/courses';
 import type { CourseProgress, CourseQuizResult } from '../../shared/progress';
 import { useApi } from '../lib/api';
 import { roleOf, signOut, useAuth, type AuthUser } from '../lib/auth';
 import { ask } from '../ui/confirm';
-import { courseContents, coursePct, fdeLastAt, shortTitle, type CourseCard } from '../lib/people';
+import { courseContents, coursePct, shortTitle, type CourseCard } from '../lib/people';
 import { href } from '../lib/router';
-import { nextAction, overall } from '../lib/stats';
 import { actions, useProgress } from '../lib/store';
 import { Badge, Button, EmptyState, LinkButton, PageHead, Progress, Rich, Skeleton, StatCard } from '../ui';
-import { allAssignments, allExercises, allLessons } from '../content';
 import { Icon } from '../ui/icons';
 import { CourseCertificate, type MyCertificate } from './Certificates';
 import { YouTubePlayer } from '../components/YouTubePlayer';
@@ -57,7 +54,6 @@ export function useMenuCourses(enabled: boolean): CourseCard[] {
   return list;
 }
 
-const FDE_FALLBACK: CourseCard = { id: 'fde', slug: 'fde', title: 'FDE Program', summary: 'AI assisted engineering with Claude Code.', status: 'published', builtin: true, lessons: null, questions: null, updatedAt: 0, publishedAt: 0 };
 export const greeting = (name?: string) => {
   const h = new Date().getHours();
   const first = name?.split(' ')[0];
@@ -69,12 +65,12 @@ interface MyDue { courseId: string; due: string; done: boolean }
 /** One course in the grid. Every card has the same slots (chip and badges, title, summary, contents, progress, action), so a row lines up. */
 function CourseTile({ c, pct, started, due, today }: { c: CourseCard; pct: number; started: boolean; due?: string; today: string }) {
   const d = due && pct < 100 ? dueLabel(due, today) : null;
-  const title = c.builtin ? 'FDE Program' : shortTitle(c.title);
+  const title = shortTitle(c.title);
   return (
     <li>
-      <a className="tcard lc-course" href={c.builtin ? '#/fde' : href('courses', c.slug)}>
+      <a className="tcard lc-course" href={href('courses', c.slug)}>
         <div className="tcard-top">
-          <span className={`tcard-ic ${c.builtin ? 'tone-blue' : 'tone-navy'}`} aria-hidden="true"><Icon name={c.builtin ? 'award' : 'book'} /></span>
+          <span className="tcard-ic tone-navy" aria-hidden="true"><Icon name="book" /></span>
           <span className="lc-badges">
             {c.status !== 'published' && <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
             {pct === 100 && <Badge tone="ok">Done</Badge>}
@@ -84,7 +80,7 @@ function CourseTile({ c, pct, started, due, today }: { c: CourseCard; pct: numbe
         </div>
         <h3 className="tcard-title" title={title}>{title}</h3>
         <p className="tcard-desc" title={c.summary || undefined}>{c.summary}</p>
-        <div className="tcard-meta"><span>{c.builtin ? '9 modules, playground, assignments and a final' : courseContents(c)}</span></div>
+        <div className="tcard-meta"><span>{courseContents(c)}</span></div>
         <div className="tcard-prog"><Progress value={pct} tone={pct === 100 ? 'ok' : undefined} /><span className="lc-pct">{pct === 100 ? 'Done' : pct ? `${pct}%` : 'Not started'}</span></div>
         <div className="tcard-foot"><span className="t-link lc-go">{pct === 100 ? 'Review' : started ? 'Continue' : 'Start'}<Icon name="arrow" size={16} /></span></div>
       </a>
@@ -105,13 +101,10 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
   const today = utcDay(Date.now());
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const fde = overall(p).pct;
 
-  // With no API (static hosting), the FDE course still works from this browser.
-  const list: CourseCard[] = res.state === 'ok' ? res.data.filter((c) => c.open !== false) : [FDE_FALLBACK];
-  const mine = (c: CourseCard) => (c.builtin ? fde : coursePct(c, p.courses[c.id]));
+  const list: CourseCard[] = res.state === 'ok' ? res.data.filter((c) => c.open !== false) : [];
+  const mine = (c: CourseCard) => coursePct(c, p.courses[c.id]);
   const lastAt = (c: CourseCard) => {
-    if (c.builtin) return fdeLastAt(p);
     const cp = p.courses[c.id];
     return cp ? Math.max(0, cp.quiz?.at ?? 0, ...Object.values(cp.lessons)) : 0;
   };
@@ -132,19 +125,14 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
   let hero: { title: string; step: string; href: string; pct: number; cta: string } | null = null;
   if (pick && !n) {
     const pct = mine(pick);
-    if (pick.builtin) {
-      const nx = nextAction(p);
-      hero = { title: 'FDE Program', step: p.profile.done ? `${nx.verb}: ${nx.target}` : 'Answer three short questions and get your plan', href: p.profile.done ? nx.href : '#/fde', pct, cta: pct || p.profile.done ? 'Continue' : 'Start' };
-    } else {
-      const cp = p.courses[pick.id];
-      const lessonsDone = cp ? Object.keys(cp.lessons).length : 0;
-      const total = pick.lessons ?? 0;
-      hero = {
-        title: shortTitle(pick.title), href: href('courses', pick.slug), pct,
-        step: lessonsDone >= total && pick.questions ? (cp?.quiz ? `Quiz: best ${cp.quiz.best} of ${cp.quiz.total}, not passed yet` : 'All lessons done. Take the quiz.') : `${lessonsDone} of ${total} lesson${total === 1 ? '' : 's'} done`,
-        cta: lessonsDone ? 'Continue' : 'Start',
-      };
-    }
+    const cp = p.courses[pick.id];
+    const lessonsDone = cp ? Object.keys(cp.lessons).length : 0;
+    const total = pick.lessons ?? 0;
+    hero = {
+      title: shortTitle(pick.title), href: href('courses', pick.slug), pct,
+      step: lessonsDone >= total && pick.questions ? (cp?.quiz ? `Quiz: best ${cp.quiz.best} of ${cp.quiz.total}, not passed yet` : 'All lessons done. Take the quiz.') : `${lessonsDone} of ${total} lesson${total === 1 ? '' : 's'} done`,
+      cta: lessonsDone ? 'Continue' : 'Start',
+    };
   }
   // One grid, in progress first, then not started, then completed (the order the sidebar uses). The chips filter it.
   const ordered = [...inProgress, ...fresh, ...done];
@@ -197,8 +185,7 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
     </section>
   );
 
-  // Home: the continue card leads the main column; progress numbers and the FDE path sit in a right rail from 1200 px.
-  const fdeOn = list.some((c) => c.builtin);
+  // Home: the continue card leads the main column; progress numbers sit in a right rail from 1200 px.
   const rail = home && (
     <aside className="lc-rail" aria-label="Your progress">
       <div className="lc-stats">
@@ -206,7 +193,6 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
         <StatCard label="Completed" value={railDone} tone="green" icon="check" />
         <StatCard label="Not started yet" value={railFresh} tone="navy" icon="book" />
       </div>
-      {fdeOn && <FdeSteps />}
     </aside>
   );
 
@@ -215,7 +201,7 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
       <PageHead kicker="Concretio Academy" title={home ? greeting(auth.user?.name) : 'My learning'}>
         {home ? 'Pick up where you left off, or start something new.' : 'Every course open to you, with your progress.'}
       </PageHead>
-      {res.state === 'error' && <p className="muted">Could not load the full list: {res.error} Showing the FDE Program only.</p>}
+      {res.state === 'error' && <p className="muted">Could not load the full list: {res.error}</p>}
       {home ? (
         <div className="lc-home">
           <div className="lc-main">{continueCard}{courses}</div>
@@ -226,42 +212,13 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
   );
 }
 
-/** The FDE Program in three steps (Learn, Practice, Prove), the same numbers as its Overview. */
-function FdeSteps() {
-  const p = useProgress();
-  const o = overall(p);
-  const next = nextAction(p);
-  const steps = [
-    ['Learn', '#/path', `${o.lessons}/${allLessons.length} lessons done`, o.lessons === allLessons.length],
-    ['Practice', '#/playground', `${o.exercises}/${allExercises.length} exercises, ${o.assigns}/${allAssignments.length} assignments`, o.assigns === allAssignments.length && o.exercises === allExercises.length],
-    ['Prove', '#/final', p.final?.passed ? 'Final assessment passed' : 'Final assessment pending', !!p.final?.passed],
-  ] as const;
-  return (
-    <section className="card lc-steps" aria-labelledby="lc-steps-h">
-      <div><h2 id="lc-steps-h" className="t-section">Your journey</h2><span className="t-meta">FDE Program</span></div>
-      <ol>
-        {steps.map(([label, to, sub, ok], i) => (
-          <li key={label} className={ok ? 'done' : next.step === label ? 'now' : ''}>
-            <a href={to}>
-              <span className="lc-step-n" aria-hidden="true">{ok ? <Icon name="check" size={14} /> : i + 1}</span>
-              <span className="lc-step-t"><b>{label}</b><span className="t-meta">{sub}</span></span>
-            </a>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
 /* ---------------- One course: home, lesson, quiz ---------------- */
 export function CoursePage({ slug, part, sub }: { slug: string; part?: string; sub?: string }) {
   const res = useApi(`/api/courses/${encodeURIComponent(slug)}`, (j) => j.course as Course);
-  // replace, not assign: Back from the FDE Program must not land on this redirect again.
-  useEffect(() => { if (slug === 'fde') window.location.replace('#/fde'); }, [slug]);
   if (res.state === 'loading') return <div role="status" aria-label="Loading the course"><Skeleton lines={5} /></div>;
   if (res.state === 'error') return <Problem error={res.error} what="course" link={{ href: href('courses'), label: 'Back to courses' }} />;
   const c = res.data;
-  if (!c.body) return null; // FDE: redirected above
+  if (!c.body) return null;
   if (part === 'lesson' && sub) return <LessonView c={c} lessonId={sub} />;
   if (part === 'quiz') return <QuizView c={c} />;
   if (part === 'final') return <FinalView c={c} />;
@@ -618,7 +575,7 @@ export function ProfilePage() {
   if (res.state === 'error') return <div className="card stack"><b>{res.error}</b><div><LinkButton href="#/login" size="sm">Account and sign in</LinkButton></div></div>;
   const { user: u, joined, manager, reports, signIn } = res.data;
   const role = roleOf(u);
-  const started = courses.state === 'ok' ? courses.data.filter((c) => c.builtin || p.courses[c.id]) : [];
+  const started = courses.state === 'ok' ? courses.data.filter((c) => p.courses[c.id]) : [];
   const has = (q: string, ...t: string[]) => !q.trim() || t.some((x) => x.toLowerCase().includes(q.trim().toLowerCase()));
   const mine = started.filter((c) => has(cq, c.title));
   const myCerts = certs.state === 'ok' ? certs.data.filter((c) => has(qc, c.course, c.id)) : [];
@@ -644,9 +601,9 @@ export function ProfilePage() {
           {courses.state === 'loading' && <div role="status" aria-label="Loading"><Skeleton lines={2} /></div>}
           {courses.state === 'ok' && mine.length === 0 && <span className="muted">{started.length === 0 ? 'None yet.' : 'No course matches.'}</span>}
           {mine.map((c) => {
-            const pct = c.builtin ? overall(p).pct : coursePct(c, p.courses[c.id]);
+            const pct = coursePct(c, p.courses[c.id]);
             return (
-              <a key={c.id} className="mycourse" href={c.builtin ? '#/fde' : href('courses', c.slug)}>
+              <a key={c.id} className="mycourse" href={href('courses', c.slug)}>
                 <span>{c.title}</span>
                 <div className="cc-prog"><Progress value={pct} tone={pct === 100 ? 'ok' : undefined} /><span>{pct}%</span></div>
               </a>
@@ -660,12 +617,11 @@ export function ProfilePage() {
           {certs.state === 'ok' && certs.data.length === 0 && <span className="muted">None yet. Finish every lesson of a course and pass its quiz to earn one.</span>}
           {certs.state === 'ok' && certs.data.length > 0 && myCerts.length === 0 && <span className="muted">No certificate matches.</span>}
           {myCerts.map((c) => (
-            <a key={c.id} className="mycourse mycert" href={c.courseId === FDE_COURSE.id ? href('certificate', 'final') : c.slug ? href('courses', c.slug, 'certificate') : href('verify', c.id)}>
+            <a key={c.id} className="mycourse mycert" href={c.slug ? href('courses', c.slug, 'certificate') : href('verify', c.id)}>
               <span className="mycert-name"><Icon name="award" size={16} /> {c.course}</span>
               <span className="row small"><span className="certcode">{c.id}</span>{c.status === 'revoked' && <Badge tone="warn">Revoked</Badge>}</span>
             </a>
           ))}
-          <span className="muted small">Salesforce level certificates are on the FDE progress page.</span>
         </div>
       </div>
     </div>

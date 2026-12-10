@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SearchPalette, ShortcutsHelp, modKey, setSearchOpen } from './components/SearchPalette';
 import { Sidebar, LOGO_FULL } from './components/Sidebar';
-import { TreeOverlay } from './components/Tree';
-import { CourseBar } from './components/CourseBar';
 import { initAuth, roleOf, useAuth } from './lib/auth';
 import { isModalOpen, useFocusTrap, useScrollLock } from './lib/dialog';
 import { href, useRouteState } from './lib/router';
-import { nextAction } from './lib/stats';
 import { useProgress } from './lib/store';
-import { KnowledgePage, LessonPage, PathPage } from './pages/Learn';
 import { UsersPage } from './pages/Users';
 import { ActivityPage } from './pages/Activity';
 import { CatalogPage, CoursePage, ProfilePage } from './pages/Courses';
@@ -22,22 +18,10 @@ import { GroupsPage } from './pages/Groups';
 import { startHeartbeat } from './lib/heartbeat';
 import { AdminHome, TeamPage } from './pages/Dashboards';
 import { NotificationBell } from './components/Notifications';
-import { isFdeRoute } from './lib/fde';
-import { JourneyPage } from './pages/Journey';
 import { AuthScreen, ResetPage } from './pages/AuthScreen';
-import { Onboarding } from './pages/Onboarding';
-import { SetupPage } from './pages/Setup';
-import { TiersPage } from './pages/Tiers';
-import { SalesforcePage } from './pages/Salesforce';
-import { CertificatePage } from './pages/Certificate';
-import { WallPage } from './pages/Wall';
 import { Celebration } from './components/Celebration';
 import { CourseWatch } from './components/CourseWatch';
-import { startAcademyWatch } from './lib/academyMilestones';
 import { LoginPage } from './pages/Login';
-import { Dashboard, ProgressPage } from './pages/Overview';
-import { GlossaryPage, StartPage } from './pages/Start';
-import { AssignmentsPage, FinalPage, PlaygroundPage, ResourcesPage } from './pages/Practice';
 import { Button, ConceptDrawer, LinkButton, PageHead } from './ui';
 import { ConfirmHost } from './ui/confirm';
 import { Icon } from './ui/icons';
@@ -52,6 +36,9 @@ function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable || !!el.closest?.('[role=combobox],[role=textbox],[role=listbox],[role=dialog]'));
 }
+
+/** Links to the old built-in FDE Program (bookmarks, old emails and bells) land on the course list. */
+const RETIRED = new Set(['fde', 'start', 'glossary', 'path', 'journey', 'tiers', 'salesforce', 'wall', 'certificate', 'setup', 'lesson', 'playground', 'knowledge', 'assignments', 'resources', 'final', 'progress']);
 
 /** Routes only some roles may open. Every other route is open to anyone signed in. */
 const ROUTE_ROLES: Record<string, readonly ('admin' | 'manager' | 'learner')[]> = {
@@ -99,17 +86,12 @@ function AppInner() {
     peekTimer.current = setTimeout(() => setPeek(on), on ? 120 : 220);
   }, []);
   const lockToggle = useCallback(() => { clearTimeout(peekTimer.current); setPeek(false); toggleCollapsed(); }, [toggleCollapsed]);
-  const progressRef = useRef(p);
-  progressRef.current = p;
-  // A manager or admin who never answered the FDE setup questions goes Home with the shortcuts, not into the wizard.
-  const homeFirst = useRef(false);
-  homeFirst.current = auth.status === 'user' && roleOf(auth.user) !== 'learner' && !p.profile.done;
-
   useEffect(() => { document.documentElement.dataset.theme = p.theme; }, [p.theme]);
-  useEffect(() => { void initAuth(); startAcademyWatch(); }, []);
+  useEffect(() => { void initAuth(); }, []);
   // Time on lessons is counted only for signed-in people (see lib/heartbeat).
   useEffect(() => { if (auth.status === 'user') startHeartbeat(); }, [auth.status]);
   useEffect(() => setOpen(false), [now.join('/')]);
+  useEffect(() => { if (RETIRED.has(route[0] ?? '') || (route[0] === 'courses' && route[1] === 'fde')) window.location.replace('#/courses'); }, [route[0], route[1]]);
   // The mobile drawer behaves like a modal: the page behind cannot scroll or be reached, Tab stays in the drawer, Esc closes it.
   const drawerRef = useRef<HTMLElement>(null);
   useScrollLock(open);
@@ -126,11 +108,11 @@ function AppInner() {
   const mainRef = useRef<HTMLElement>(null);
   const routeKey = route.join('/');
   useEffect(() => {
-    // Sub-routes share a heading with their parent or sibling (#/insights/team and #/team, #/tiers/1), so they add the route's own label.
+    // Sub-routes share a heading with their parent or sibling (#/insights/team and #/team), so they add the route's own label.
     const set = () => {
       const h = document.querySelector('h1')?.textContent?.trim();
       const [a, b] = route;
-      const t = !h ? '' : !b ? h : a === 'insights' ? `Insights: ${h}` : a === 'playground' ? `Playground: ${b}` : a === 'tiers' ? `${h}: Tier ${b}` : h;
+      const t = !h ? '' : !b ? h : a === 'insights' ? `Insights: ${h}` : h;
       document.title = t ? `${t} | Concretio Academy` : 'Concretio Academy';
     };
     set();
@@ -157,10 +139,10 @@ function AppInner() {
       else if (e.key === '?') { setHelp(true); }
       else if (e.key === '[') { toggleCollapsed(); }
       else if (e.key === 'Escape') { setHelp(false); }
-      else if (e.key.toLowerCase() === 'c') { window.location.hash = homeFirst.current ? '#/' : nextAction(progressRef.current).href; }
+      else if (e.key.toLowerCase() === 'c') { window.location.hash = '#/courses'; }
       else if (e.key.toLowerCase() === 'g') { gPressed.current = Date.now(); }
       else if (Date.now() - gPressed.current < 1200) {
-        const dest: Record<string, string> = { h: '#/', d: homeFirst.current ? '#/' : '#/fde', p: homeFirst.current ? '#/' : '#/path', l: homeFirst.current ? '#/' : '#/playground' };
+        const dest: Record<string, string> = { h: '#/', c: '#/courses', r: '#/reviews' };
         const k = e.key.toLowerCase();
         if (dest[k]) { window.location.hash = dest[k]; gPressed.current = 0; }
       }
@@ -178,10 +160,6 @@ function AppInner() {
   if (auth.status === 'loading' || (auth.status === 'user' && !loaded)) return <div className="splash"><img src={LOGO_FULL} alt="Concretio" height={30} /><div className="spin" aria-label="Loading" /></div>;
   if (auth.status === 'guest') return <AuthScreen />;
   const [a, b, c] = route;
-  // The FDE setup questions (level, goal, time) belong to the FDE Program: asked the first time someone opens it,
-  // never to a new joiner who only takes Onboarding.
-  if (auth.status === 'user' && !p.profile.done && isFdeRoute(a)) return <Onboarding />;
-
   // Each person lands on the home that fits their role: a learner on their courses, a manager on their team,
   // an admin on the health of the academy.
   const role = roleOf(auth.user);
@@ -191,23 +169,7 @@ function AppInner() {
   let page;
   if (allowed && (auth.status !== 'user' || !allowed.includes(role))) page = <NotForYourRole admins={allowed.length === 1} />;
   else if (!a) page = auth.status !== 'user' ? <CatalogPage home /> : role === 'admin' ? <AdminHome /> : role === 'manager' ? <TeamPage home /> : <CatalogPage home />;
-  else if (a === 'fde') page = <Dashboard />;
-  else if (a === 'start') page = <StartPage />;
-  else if (a === 'glossary') page = <GlossaryPage />;
-  else if (a === 'path') page = <PathPage />;
-  else if (a === 'journey') page = <JourneyPage />;
-  else if (a === 'tiers') page = <TiersPage tier={b} />;
-  else if (a === 'salesforce') page = <SalesforcePage />;
-  else if (a === 'wall') page = <WallPage />;
-  else if (a === 'certificate') page = <CertificatePage level={b} />;
-  else if (a === 'setup') page = <SetupPage />;
-  else if (a === 'lesson' && b) page = <LessonPage key={b} id={b} scrollToQuiz={c === 'quiz'} />;
-  else if (a === 'playground') page = <PlaygroundPage id={b} />;
-  else if (a === 'knowledge') page = <KnowledgePage lessonId={b} />;
-  else if (a === 'assignments') page = <AssignmentsPage id={b} />;
-  else if (a === 'resources') page = <ResourcesPage />;
-  else if (a === 'final') page = <FinalPage />;
-  else if (a === 'progress') page = <ProgressPage />;
+  else if (a && RETIRED.has(a)) page = <CatalogPage />; // the effect above moves the address to #/courses
   else if (a === 'reviews') page = <ReviewsPage />;
   else if (a === 'login') page = <LoginPage />;
   else if (a === 'team') page = <TeamPage teamId={b} />;
@@ -215,6 +177,7 @@ function AppInner() {
   else if (a === 'activity') page = <ActivityPage />;
   else if (a === 'due') page = <DueDatesPage />;
   else if (a === 'groups') page = <GroupsPage key={b ?? ''} id={b} />;
+  else if (a === 'courses' && b === 'fde') page = <CatalogPage />;
   else if (a === 'courses' && b) page = <CoursePage key={b} slug={b} part={c} sub={route[3]} />;
   else if (a === 'courses') page = <CatalogPage />;
   else if (a === 'profile') page = <ProfilePage />;
@@ -226,7 +189,6 @@ function AppInner() {
   // The highlight follows the click immediately; the page below catches up without blocking it.
   const activeRoute = now[0];
   const active = activeRoute ?? '';
-  const inFde = isFdeRoute(a);
   return (
     <div className={`app${collapsed ? ' rail' : ''}${collapsed && !peek ? ' collapsed' : ''}${collapsed && peek ? ' peek' : ''}`}>
       {/* A hash link would be read as a route, so the skip link only moves focus. */}
@@ -242,12 +204,10 @@ function AppInner() {
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <main className="main" id="main" tabIndex={-1} ref={mainRef}>
         <NotificationBell className="notif-desk" />
-        {inFde && <CourseBar active={now[0]!} />}
         {/* A short fade when moving between sections; pages inside one section keep their state. */}
-        <div className="page-enter" key={inFde ? 'fde' : a ?? ''}>{page}</div>
+        <div className="page-enter" key={a ?? ''}>{page}</div>
       </main>
       <SearchPalette />
-      <TreeOverlay />
       {help && <ShortcutsHelp onClose={() => setHelp(false)} />}
       <ConceptDrawer />
       <Celebration />

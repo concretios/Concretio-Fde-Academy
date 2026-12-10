@@ -93,16 +93,15 @@ function CourseList() {
 
 /** A course on the builder list: cover picture, title, author, summary, and its numbers. */
 function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
-  const title = c.builtin ? 'FDE Program' : c.title;
-  const open = c.builtin ? '#/fde' : href('build', c.slug);
-  const facts = c.builtin ? 'Nine modules. Content lives in the code.'
-    : `${courseContents(c)}${c.quizzes || c.questions ? '' : ', no quiz'}${c.members ? `, ${c.members} assigned` : ''}`;
+  const title = c.title;
+  const open = href('build', c.slug);
+  const facts = `${courseContents(c)}${c.quizzes || c.questions ? '' : ', no quiz'}${c.members ? `, ${c.members} assigned` : ''}`;
   return (
     <li className="card bld-card" style={{ ['--i' as string]: i }}>
-      <a className="bld-cover" href={open} aria-label={`${c.builtin ? 'Open' : 'Edit'} ${title}`}>
+      <a className="bld-cover" href={open} aria-label={`Edit ${title}`}>
         {c.cover ? <img src={c.cover} alt="" loading="lazy" decoding="async" /> : <span className={`bld-cover-plain t${coverTone(c.id)}`} aria-hidden="true">{title.trim().charAt(0).toUpperCase()}</span>}
         <span className="bld-cover-badges">
-          {c.builtin ? <Badge tone="accent">Built in</Badge> : <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
+          <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>
           {c.access === 'assigned' && <Badge tone="info">Assigned only</Badge>}
         </span>
       </a>
@@ -110,11 +109,11 @@ function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
         <a className="bld-card-title" href={open}>{title}</a>
         {c.author && <span className="bld-card-author">{c.author}</span>}
         {c.summary && <p className="bld-card-sum">{c.summary}</p>}
-        <span className="bld-card-facts muted small">{facts}{c.builtin ? '' : `. Updated ${when(c.updatedAt)}.`}</span>
+        <span className="bld-card-facts muted small">{facts}{`. Updated ${when(c.updatedAt)}.`}</span>
       </div>
       <div className="row bld-card-acts">
-        <LinkButton size="sm" href={c.builtin ? '#/fde' : href('courses', c.slug)}>View</LinkButton>
-        {!c.builtin && <LinkButton size="sm" variant="primary" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit</LinkButton>}
+        <LinkButton size="sm" href={href('courses', c.slug)}>View</LinkButton>
+        <LinkButton size="sm" variant="primary" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit</LinkButton>
       </div>
     </li>
   );
@@ -194,7 +193,6 @@ function CourseEditor({ slug }: { slug: string | null }) {
 
   if (slug && res.state === 'loading') return <div className="stack page-gap"><PageHead kicker="Manage" title="Course builder" /><Skeleton className="adm-skel" lines={6} /></div>;
   if (slug && res.state === 'error') return <div className="card stack"><b>{res.error === 'not-found' ? 'This course does not exist.' : res.error}</b><div><LinkButton href={href('build')} size="sm">All courses</LinkButton></div></div>;
-  if (course?.builtin) return <div className="card stack"><b>The FDE Program is built in and cannot be edited here.</b><div><LinkButton href={href('build')} size="sm">All courses</LinkButton></div></div>;
 
   const status: CourseStatus = course?.status ?? 'draft';
   const set = (patch: Partial<Draft>) => { setD((x) => ({ ...x, ...patch })); setMsg(null); };

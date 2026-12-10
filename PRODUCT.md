@@ -12,7 +12,7 @@ web
 
 Three signed-in roles (`src/lib/auth.ts`: `learner`, `manager`, `admin`) plus a guest who can only sign in, reset a password or check a certificate.
 
-- **Learner.** Takes courses on their own time: reads lessons, answers quizzes and exercises, earns a certificate, follows progress and due dates. Home is their course catalog; the FDE Program has its own setup, path and dashboard.
+- **Learner.** Takes courses on their own time: reads lessons, answers quizzes and exercises, earns a certificate, follows progress and due dates. Home is their course catalog.
 - **Manager.** Leads a team of direct reports. Wants to see who needs a nudge, how each person is doing per course, and to set due dates for the team. Home is the team dashboard. Also takes courses, under "My learning".
 - **Admin.** Runs the academy. Builds, publishes and archives courses, assigns who can take them, manages members, roles, groups and certificates, and reads the activity log. Home is the academy health dashboard.
 
@@ -20,7 +20,7 @@ What users say today: the UI is poorly designed and not layout friendly. That is
 
 ## Product Purpose
 
-Concretio Academy (FDE Academy) is Concretio's learning platform. Learners take courses, managers follow their team, admins build courses and run the academy. The built-in FDE Program (course 1) turns developers into confident AI-assisted engineers with Claude Code. Admins add their own courses in the in-app builder (text, pictures, video, audio, documents, YouTube, a quiz, a certificate). Success is people finishing what they started, managers seeing it without chasing, and admins changing the academy without help.
+Concretio Academy (FDE Academy) is Concretio's learning platform. Learners take courses, managers follow their team, admins build courses and run the academy. The FDE programs (Claude AI and Salesforce) are ordinary courses. Admins add their own courses in the in-app builder (text, pictures, video, audio, documents, YouTube, a quiz, a certificate). Success is people finishing what they started, managers seeing it without chasing, and admins changing the academy without help.
 
 ## Operating Context
 

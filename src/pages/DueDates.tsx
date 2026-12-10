@@ -28,7 +28,7 @@ export function DueDatesPage() {
   const admin = roleOf(auth.user) === 'admin';
   const me = auth.user?.id ?? '';
   const people = useApi('/api/admin/cohort', (j) => (j.learners ?? []) as CohortRow[]);
-  const courses = useApi('/api/courses', (j) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.builtin || c.status === 'published'));
+  const courses = useApi('/api/courses', (j) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.status === 'published'));
   const groups = useApi(admin ? '/api/admin/groups' : null, (j) => (j.groups ?? []) as GroupRow[]);
   const [groupId, setGroupId] = useState('');
   const list = useApi('/api/due', (j) => ({ due: (j.due ?? []) as DueRow[], today: (j.today as string) ?? utcDay(Date.now()) }));
@@ -85,9 +85,9 @@ export function DueDatesPage() {
     if (await ask({ title: `Remove the due date of ${title}?`, body: `Applies to ${withDue} ${withDue === 1 ? 'person' : 'people'} who ${withDue === 1 ? 'has' : 'have'} a due date now.`, confirmLabel: 'Remove due date', tone: 'danger' })) void save(null);
   };
   const removeOne = async (r: DueRow) => {
-    if (!(await ask({ title: `Remove the due date of ${r.courseId === 'fde' ? 'FDE Program' : r.courseTitle} for ${r.name}?`, confirmLabel: 'Remove due date', tone: 'danger' }))) return;
+    if (!(await ask({ title: `Remove the due date of ${r.courseTitle} for ${r.name}?`, confirmLabel: 'Remove due date', tone: 'danger' }))) return;
     const res = await post({ courseId: r.courseId, due: null, target: { kind: 'user', id: r.userId } });
-    setNote(res.error ? { text: res.error, bad: true } : { text: `Removed the due date of ${r.courseId === 'fde' ? 'FDE Program' : r.courseTitle} for ${r.name}.`, bad: false });
+    setNote(res.error ? { text: res.error, bad: true } : { text: `Removed the due date of ${r.courseTitle} for ${r.name}.`, bad: false });
     if (!res.error) list.reload();
   };
 
@@ -103,7 +103,7 @@ export function DueDatesPage() {
           <label>Course
             <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
               <option value="">Pick a course</option>
-              {courseList.map((c) => <option key={c.id} value={c.id}>{c.builtin ? 'FDE Program' : c.title}</option>)}
+              {courseList.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
             </select>
           </label>
           <label>For
@@ -176,7 +176,7 @@ function DueTable({ rows, today, removeOne }: { rows: DueRow[]; today: string; r
           <tbody ref={pg.body}>
             {pg.rows.map((r) => {
               const l = dueLabel(r.due, today);
-              const course = r.courseId === 'fde' ? 'FDE Program' : r.courseTitle;
+              const course = r.courseTitle;
               return (
                 <tr key={r.userId + r.courseId}>
                   <td><b title={r.name}>{r.name}</b><div className="small muted" title={r.email}>{r.email}</div></td>

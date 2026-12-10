@@ -6,8 +6,6 @@ import { Icon, type IconName } from '../ui/icons';
 import { modKey, setSearchOpen } from './SearchPalette';
 import { ProfileMenu } from './ProfileMenu';
 import { useMenuCourses } from '../pages/Courses';
-import { isFdeRoute } from '../lib/fde';
-import { overall } from '../lib/stats';
 import { coursePct } from '../lib/people';
 
 const BASE = import.meta.env.BASE_URL;
@@ -78,7 +76,7 @@ function NavGroup({ id, title, count, rail, holdsActive, children }: { id: strin
   );
 }
 
-// The menu is the same on every page. A course never expands inside it: the FDE Program has its own bar on its pages.
+// The menu is the same on every page. A course never expands inside it.
 // What changes is the role: a learner sees Home and courses, a manager adds the team, an admin adds the admin pages.
 function linksFor(role: Role, active: string, sub?: string): { home: Link[]; manage: Link[] } {
   const home: Link[] = [{ to: '#/', label: 'Home', icon: 'home', title: role === 'admin' ? 'Admin dashboard' : role === 'manager' ? 'Team dashboard' : 'Home: your courses', on: active === '' }];
@@ -103,19 +101,16 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
   const dark = p.theme === 'dark';
   const role = roleOf(auth.user);
   const signedIn = auth.status === 'user' && !!auth.user;
-  const inFde = isFdeRoute(active);
-  const listed = useMenuCourses(signedIn);
-  const courses = listed.length ? listed : [{ id: 'fde', slug: 'fde', title: 'FDE Program', builtin: true, status: 'published' } as (typeof listed)[number]];
+  const courses = useMenuCourses(signedIn);
   const { home, manage } = linksFor(role, active, activeSub);
   const reviews = useReviewSummary(signedIn, active);
   if (reviews.reviewer) home.push({ to: '#/reviews', label: reviews.pending ? `Reviews (${reviews.pending})` : 'Reviews', icon: 'check', title: 'Hand-ins and final assessments waiting for your review', on: active === 'reviews' });
   const rail = collapsed && !peeking && !open;
   // In progress first, then not started, then finished; the course you are on always shows, even past the limit.
-  const fdePct = overall(p).pct;
-  const pctOf = (c: (typeof courses)[number]) => (c.builtin ? fdePct : coursePct(c, p.courses[c.id]));
-  const started = (c: (typeof courses)[number]) => (c.builtin ? fdePct > 0 || p.profile.done : !!p.courses[c.id]);
+  const pctOf = (c: (typeof courses)[number]) => coursePct(c, p.courses[c.id]);
+  const started = (c: (typeof courses)[number]) => !!p.courses[c.id];
   const rank = (c: (typeof courses)[number]) => { const v = pctOf(c); return v >= 100 ? 2 : started(c) ? 0 : 1; };
-  const isOn = (c: (typeof courses)[number]) => (c.builtin ? inFde : active === 'courses' && activeSub === c.slug);
+  const isOn = (c: (typeof courses)[number]) => active === 'courses' && activeSub === c.slug;
   const ordered = courses.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map((x) => x.c);
   const shown = ordered.slice(0, MENU_COURSES);
   const current = ordered.find(isOn);
@@ -147,13 +142,13 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
 
       <nav className="nav" aria-label="Pages">
         <div className="navgroup">{home.map(link)}</div>
-        <NavGroup id="courses" title="Courses" count={courses.length} rail={rail} holdsActive={!!current}>
+        {courses.length > 0 && <NavGroup id="courses" title="Courses" count={courses.length} rail={rail} holdsActive={!!current}>
           {shown.map((c) => {
             const on = isOn(c);
             const v = pctOf(c);
             return (
-              <a key={c.id} href={c.builtin ? '#/fde' : href('courses', c.slug)} className={on ? 'active' : ''} title={`${c.title}${v ? `, ${v}% done` : ''}`} aria-current={on ? 'page' : undefined}>
-                <Icon name={c.builtin ? 'award' : 'book'} /><span className="lbl">{c.builtin ? 'FDE Program' : shortTitle(c.title)}</span>
+              <a key={c.id} href={href('courses', c.slug)} className={on ? 'active' : ''} title={`${c.title}${v ? `, ${v}% done` : ''}`} aria-current={on ? 'page' : undefined}>
+                <Icon name="book" /><span className="lbl">{shortTitle(c.title)}</span>
                 {v >= 100 && <span className="navdone lbl" aria-label="finished"><Icon name="check" size={13} /></span>}
               </a>
             );
@@ -163,7 +158,7 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
               <Icon name="more" /><span className="lbl">View all {courses.length} courses</span>
             </a>
           )}
-        </NavGroup>
+        </NavGroup>}
         {manage.length > 0 && (
           <NavGroup id="manage" title={role === 'admin' ? 'Manage' : 'My team'} count={manage.length} rail={rail} holdsActive={manage.some((l) => l.on)}>
             {manage.map(link)}

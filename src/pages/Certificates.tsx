@@ -24,7 +24,7 @@ type Claim = { state: 'loading' } | { state: 'ok'; cert: MyCertificate; created:
 type View = 'certificate' | 'badge';
 const VIEWS: [View, string][] = [['certificate', 'Certificate'], ['badge', 'Badge']];
 
-/** exit: where the back button goes; the course home by default (the FDE Program passes its final assessment page). */
+/** exit: where the back button goes; the course home by default. */
 export function CourseCertificate({ c, exit }: { c: Course; exit?: { href: string; label: string } }) {
   const backTo = exit ?? { href: href('courses', c.slug), label: 'Back to the course' };
   const [res, setRes] = useState<Claim>({ state: 'loading' });

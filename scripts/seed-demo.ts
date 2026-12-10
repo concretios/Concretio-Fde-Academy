@@ -19,18 +19,11 @@ if (why) { console.error(`Refusing to seed demo data: ${why}`); process.exit(2);
 
 const { getStore } = await import('../server/store.js');
 const { emptyProgress } = await import('../shared/progress.js');
-const { SF_LEVELS, sfItems } = await import('../shared/sfProgram.js');
 const { validateCourseInput } = await import('../shared/courses.js');
 type ProgressData = import('../shared/progress.js').ProgressData;
 type Role = import('../server/store.js').Role;
 type Course = import('../shared/courses.js').Course;
 type LearnEvent = import('../shared/insights.js').LearnEvent;
-
-// The FDE content is written for the Vite bundle (import.meta.glob), so load each module file directly.
-const mods = (await Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => import(`../src/content/modules/m${n}.ts`))))
-  .map((f) => f.module as import('../src/content/types').Module).sort((a, b) => a.number - b.number);
-const lessons = mods.flatMap((m) => m.lessons.map((l) => ({ m, l })));
-const exercisesOf = (l: (typeof lessons)[number]['l']) => l.blocks.flatMap((b) => (b.type === 'exercise' ? [b.exercise.id] : []));
 
 const DAY = 86_400_000;
 const NOW = Date.now();
@@ -39,36 +32,36 @@ const DEMO_COURSE_ID = 'demo-security';
 
 interface Person {
   key: string; name: string; role: Role; manager?: string; joined: number /* days ago */; active: number | null /* days ago, null = never */;
-  fde?: number /* share of FDE lessons done, 0 to 1 */; weak?: boolean /* lower quiz scores */; final?: boolean; sf?: boolean;
+  weak?: boolean /* lower quiz scores */;
   onboarding?: { lessons: number; quiz?: 'pass' | 'fail' }; security?: { lessons: number; quiz?: 'pass' | 'fail' }; disabled?: boolean;
 }
 
 // Three teams and a few people without a manager. Names are invented.
 const PEOPLE: Person[] = [
-  { key: 'dana.mehta', name: 'Dana Mehta', role: 'admin', joined: 120, active: 0, fde: 0.15, onboarding: { lessons: 5, quiz: 'pass' } },
-  { key: 'arjun.rao', name: 'Arjun Rao', role: 'manager', joined: 110, active: 1, fde: 0.5, onboarding: { lessons: 5, quiz: 'pass' } },
-  { key: 'priya.nair', name: 'Priya Nair', role: 'manager', joined: 95, active: 2, fde: 0.3, onboarding: { lessons: 5, quiz: 'pass' }, security: { lessons: 3, quiz: 'pass' } },
+  { key: 'dana.mehta', name: 'Dana Mehta', role: 'admin', joined: 120, active: 0, onboarding: { lessons: 5, quiz: 'pass' } },
+  { key: 'arjun.rao', name: 'Arjun Rao', role: 'manager', joined: 110, active: 1, onboarding: { lessons: 5, quiz: 'pass' } },
+  { key: 'priya.nair', name: 'Priya Nair', role: 'manager', joined: 95, active: 2, onboarding: { lessons: 5, quiz: 'pass' }, security: { lessons: 3, quiz: 'pass' } },
   { key: 'kabir.singh', name: 'Kabir Singh', role: 'manager', joined: 80, active: 0, onboarding: { lessons: 5, quiz: 'pass' } },
   // Arjun: Salesforce delivery
-  { key: 'meera.iyer', name: 'Meera Iyer', role: 'learner', manager: 'arjun.rao', joined: 70, active: 0, fde: 0.85, sf: true, onboarding: { lessons: 5, quiz: 'pass' }, security: { lessons: 3, quiz: 'pass' } },
-  { key: 'rohan.das', name: 'Rohan Das', role: 'learner', manager: 'arjun.rao', joined: 64, active: 3, fde: 0.4, sf: true, onboarding: { lessons: 5, quiz: 'pass' } },
-  { key: 'sana.khan', name: 'Sana Khan', role: 'learner', manager: 'arjun.rao', joined: 60, active: 12, fde: 0.22, weak: true, onboarding: { lessons: 5, quiz: 'pass' }, security: { lessons: 1 } },
-  { key: 'vikram.joshi', name: 'Vikram Joshi', role: 'learner', manager: 'arjun.rao', joined: 90, active: 1, fde: 1, final: true, onboarding: { lessons: 5, quiz: 'pass' }, security: { lessons: 3, quiz: 'pass' } },
+  { key: 'meera.iyer', name: 'Meera Iyer', role: 'learner', manager: 'arjun.rao', joined: 70, active: 0, onboarding: { lessons: 5, quiz: 'pass' }, security: { lessons: 3, quiz: 'pass' } },
+  { key: 'rohan.das', name: 'Rohan Das', role: 'learner', manager: 'arjun.rao', joined: 64, active: 3, onboarding: { lessons: 5, quiz: 'pass' } },
+  { key: 'sana.khan', name: 'Sana Khan', role: 'learner', manager: 'arjun.rao', joined: 60, active: 12, weak: true, onboarding: { lessons: 5, quiz: 'pass' }, security: { lessons: 1 } },
+  { key: 'vikram.joshi', name: 'Vikram Joshi', role: 'learner', manager: 'arjun.rao', joined: 90, active: 1, onboarding: { lessons: 5, quiz: 'pass' }, security: { lessons: 3, quiz: 'pass' } },
   { key: 'ananya.gupta', name: 'Ananya Gupta', role: 'learner', manager: 'arjun.rao', joined: 20, active: 4, onboarding: { lessons: 5, quiz: 'pass' } },
   // Priya: AI products
-  { key: 'ishaan.verma', name: 'Ishaan Verma', role: 'learner', manager: 'priya.nair', joined: 55, active: 0, fde: 0.6, onboarding: { lessons: 5, quiz: 'pass' }, security: { lessons: 2 } },
-  { key: 'neha.kulkarni', name: 'Neha Kulkarni', role: 'learner', manager: 'priya.nair', joined: 40, active: 2, fde: 0.12, weak: true, onboarding: { lessons: 5, quiz: 'fail' } },
-  { key: 'aditya.menon', name: 'Aditya Menon', role: 'learner', manager: 'priya.nair', joined: 35, active: 0, fde: 0.3, onboarding: { lessons: 5, quiz: 'pass' } },
-  { key: 'fatima.sheikh', name: 'Fatima Sheikh', role: 'learner', manager: 'priya.nair', joined: 50, active: 21, fde: 0.08, weak: true, onboarding: { lessons: 3 } },
-  { key: 'karan.malhotra', name: 'Karan Malhotra', role: 'learner', manager: 'priya.nair', joined: 75, active: 1, fde: 0.92, onboarding: { lessons: 5, quiz: 'pass' }, security: { lessons: 3, quiz: 'fail' } },
+  { key: 'ishaan.verma', name: 'Ishaan Verma', role: 'learner', manager: 'priya.nair', joined: 55, active: 0, onboarding: { lessons: 5, quiz: 'pass' }, security: { lessons: 2 } },
+  { key: 'neha.kulkarni', name: 'Neha Kulkarni', role: 'learner', manager: 'priya.nair', joined: 40, active: 2, weak: true, onboarding: { lessons: 5, quiz: 'fail' } },
+  { key: 'aditya.menon', name: 'Aditya Menon', role: 'learner', manager: 'priya.nair', joined: 35, active: 0, onboarding: { lessons: 5, quiz: 'pass' } },
+  { key: 'fatima.sheikh', name: 'Fatima Sheikh', role: 'learner', manager: 'priya.nair', joined: 50, active: 21, weak: true, onboarding: { lessons: 3 } },
+  { key: 'karan.malhotra', name: 'Karan Malhotra', role: 'learner', manager: 'priya.nair', joined: 75, active: 1, onboarding: { lessons: 5, quiz: 'pass' }, security: { lessons: 3, quiz: 'fail' } },
   // Kabir: new joiners
   { key: 'tara.bose', name: 'Tara Bose', role: 'learner', manager: 'kabir.singh', joined: 6, active: 0, onboarding: { lessons: 3 } },
-  { key: 'dev.patel', name: 'Dev Patel', role: 'learner', manager: 'kabir.singh', joined: 9, active: 1, fde: 0.04, onboarding: { lessons: 5, quiz: 'pass' } },
+  { key: 'dev.patel', name: 'Dev Patel', role: 'learner', manager: 'kabir.singh', joined: 9, active: 1, onboarding: { lessons: 5, quiz: 'pass' } },
   { key: 'zoya.ali', name: 'Zoya Ali', role: 'learner', manager: 'kabir.singh', joined: 8, active: null },
   { key: 'nikhil.reddy', name: 'Nikhil Reddy', role: 'learner', manager: 'kabir.singh', joined: 2, active: 2, onboarding: { lessons: 1 } },
   // No manager yet, and one disabled account
-  { key: 'leela.pillai', name: 'Leela Pillai', role: 'learner', joined: 45, active: 9, fde: 0.5, onboarding: { lessons: 5, quiz: 'pass' } },
-  { key: 'omar.siddiqui', name: 'Omar Siddiqui', role: 'learner', manager: 'priya.nair', joined: 100, active: 60, fde: 0.2, disabled: true, onboarding: { lessons: 5, quiz: 'pass' } },
+  { key: 'leela.pillai', name: 'Leela Pillai', role: 'learner', joined: 45, active: 9, onboarding: { lessons: 5, quiz: 'pass' } },
+  { key: 'omar.siddiqui', name: 'Omar Siddiqui', role: 'learner', manager: 'priya.nair', joined: 100, active: 60, disabled: true, onboarding: { lessons: 5, quiz: 'pass' } },
 ];
 const emailOf = (key: string) => `${key}@example.com`;
 
@@ -97,43 +90,12 @@ const DRAFT = {
   body: { passMark: 80, lessons: [{ id: 'intro', title: 'Why a checklist', body: 'Draft text.' }], quiz: [] },
 };
 
-/** A believable FDE progress record: the first share of lessons passed, their exercises solved, finished modules' assignments done. */
-function fdeProgress(p: Person, i: number): ProgressData {
+/** A believable progress record: the active days between joining and the last visit. The course progress is added on top. */
+function baseProgress(p: Person, i: number): ProgressData {
   const d = emptyProgress(i % 3 === 0 ? 'dark' : 'light');
-  if (p.fde === undefined) return d;
+  if (p.active === null) return d;
   const at = (daysAgo: number) => NOW - daysAgo * DAY;
-  const last = p.active ?? 30;
-  d.profile = { goal: p.sf ? 'career' : i % 2 ? 'client' : 'basics', time: i % 3 === 0 ? 'focused' : 'steady', done: true, at: at(p.joined - 1), sf: p.sf ? 'associate' : null, all: false, share: !!p.sf };
-  d.track = 'some';
-  const n = Math.round(lessons.length * p.fde);
-  const span = Math.max(1, p.joined - last);
-  lessons.slice(0, n + (p.fde < 1 && p.fde > 0 ? 1 : 0)).forEach(({ l }, k) => {
-    const t = at(last + Math.round(span * (1 - (k + 1) / (n + 1))));
-    d.lessonsViewed[l.id] = t;
-    if (k >= n) return; // the lesson they are on now: opened, not finished
-    if (!l.quiz.length) { d.lessonsManual[l.id] = true; return; }
-    const total = l.quiz.length;
-    const miss = p.weak ? (k % 2 ? 2 : 1) : k % 4 === 0 ? 1 : 0;
-    const best = Math.max(Math.ceil(total * 0.7), total - miss);
-    d.quiz[l.id] = { best, last: best, total, attempts: p.weak ? 2 : 1, at: t };
-    for (const ex of exercisesOf(l)) if (!p.weak || k % 2 === 0) d.exercises[ex] = { done: true, attempts: 1 + (k % 2) };
-  });
-  // A weak learner also has one failed quiz on the lesson they are stuck on.
-  if (p.weak && n < lessons.length) {
-    const { l } = lessons[n]!;
-    if (l.quiz.length) d.quiz[l.id] = { best: Math.floor(l.quiz.length * 0.4), last: Math.floor(l.quiz.length * 0.4), total: l.quiz.length, attempts: 2, at: at(last) };
-  }
-  for (const m of mods) {
-    const done = m.lessons.every((l) => d.quiz[l.id] ? d.quiz[l.id]!.best / d.quiz[l.id]!.total >= 0.7 : d.lessonsManual[l.id]);
-    if (!done) continue;
-    for (const a of m.assignments) d.assignments[a.id] = { checked: a.checklist.map((_, j) => j), done: true, notes: 'Done in the demo seed.', at: at(last + 1), u: at(last + 1) };
-    for (const l of m.lessons) for (const ex of exercisesOf(l)) d.exercises[ex] = { done: true, attempts: 1 };
-  }
-  if (p.final) d.final = { score: 34, total: 40, passed: true, at: at(last), attempts: 1 };
-  if (p.sf) {
-    const items = sfItems(SF_LEVELS[0]!).filter((x) => x.status === 'Required');
-    items.slice(0, Math.max(1, Math.round(items.length * (p.fde ?? 0) * 0.8))).forEach((x, k) => { d.sf[x.id] = { done: true, u: at(last + k) }; });
-  }
+  const last = p.active;
   // Active days: a few per week between joining and the last visit.
   for (let k = last; k <= p.joined; k += 1 + ((k + i) % 3)) d.days.push(new Date(at(k)).toISOString().slice(0, 10));
   d.days = [...new Set(d.days)].sort();
@@ -191,7 +153,7 @@ for (const [i, p] of PEOPLE.entries()) {
   await store.setRole(id, p.role);
   await store.setManager(id, p.manager ? ids.get(p.manager)! : null);
   await store.setDisabled(id, !!p.disabled);
-  const d = fdeProgress(p, i);
+  const d = baseProgress(p, i);
   const last = p.active ?? 30;
   if (onboarding) courseProgress(d, onboarding, p.onboarding, last, p.weak);
   if (security) courseProgress(d, security, p.security, last, p.weak);
@@ -207,7 +169,6 @@ for (const [i, p] of PEOPLE.entries()) {
   if (p.active === null || p.disabled) continue;
   const id = ids.get(p.key)!;
   const where: [string, string][] = [
-    ...(p.fde ? [['fde', lessons[Math.floor(p.fde * (lessons.length - 1))]!.l.id] as [string, string]] : []),
     ...(onboarding && p.onboarding ? [[onboarding.id, onboarding.body!.lessons[0]!.id] as [string, string]] : []),
     ...(security && p.security ? [[security.id, security.body!.lessons[0]!.id] as [string, string]] : []),
   ];
@@ -240,7 +201,7 @@ const arjun = ids.get('arjun.rao')!, priya = ids.get('priya.nair')!;
 const notesFor = async (userId: string) => new Set((await store.listNotifications(userId, 200)).map((n) => n.id));
 const [an, pn] = [await notesFor(arjun), await notesFor(priya)];
 const notes = [
-  { id: 'demo-note-1', userId: arjun, text: 'Vikram Joshi passed the final assessment of the FDE Program.', link: '#/', at: NOW - DAY, read: false },
+  { id: 'demo-note-1', userId: arjun, text: 'Vikram Joshi passed the quiz of Onboarding (5 of 5).', link: '#/', at: NOW - DAY, read: false },
   { id: 'demo-note-2', userId: arjun, text: 'Meera Iyer passed the quiz of Security basics for client work (4 of 4).', link: '#/', at: NOW - 2 * DAY, read: false },
   { id: 'demo-note-3', userId: priya, text: 'Neha Kulkarni did not pass the Onboarding quiz yet (2 attempts).', link: '#/', at: NOW - 2 * DAY, read: false },
 ].filter((n) => !(n.userId === arjun ? an : pn).has(n.id));

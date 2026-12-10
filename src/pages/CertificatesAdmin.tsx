@@ -199,7 +199,7 @@ function TemplatesTab() {
 /* ---------------- Assign: which courses use this template ---------------- */
 // SearchSelect is a single choice, so this is a checkbox list with a search box.
 function AssignModal({ template, usage, templates, onClose, onSaved }: { template: TemplateDef; usage: Payload['usage']; templates: TemplateDef[]; onClose: () => void; onSaved: () => void }) {
-  const courses = useApi('/api/courses', (j) => ((j.courses ?? []) as CourseCard[]).filter((c) => !c.builtin));
+  const courses = useApi('/api/courses', (j) => (j.courses ?? []) as CourseCard[]);
   const [picked, setPicked] = useState(() => new Set(usage[template.id].map((c) => c.id)));
   const [q, setQ] = useState('');
   const [err, setErr] = useState('');

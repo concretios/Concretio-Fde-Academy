@@ -1,8 +1,8 @@
-import { allAssignments, allExercises, allLessons, conceptMap, modules, resources } from '../content';
+import { conceptMap } from '../content';
 import { href } from './router';
 import type { Role } from './auth';
 
-export type ResultKind = 'Page' | 'Course' | 'Lesson' | 'Concept' | 'Exercise' | 'Assignment' | 'Resource' | 'Module';
+export type ResultKind = 'Page' | 'Course' | 'Lesson' | 'Concept';
 export interface Entry {
   id: string; kind: ResultKind; title: string; sub: string;
   text: string; // lowercase searchable body
@@ -42,7 +42,7 @@ export function loadCourseIndex(force = false): Promise<void> {
       }
       courseEntries = e; courseAt = Date.now();
     })
-    .catch(() => { /* search still works on the FDE content */ })
+    .catch(() => { /* search still finds pages and concepts */ })
     .finally(() => { loading = null; });
   return loading;
 }
@@ -53,21 +53,6 @@ export const PAGES: [string, string, string][] = [
   ['', 'Home', 'Your home: your courses, or your team or admin dashboard'],
   ['courses', 'My learning', 'Every course open to you, with your progress'],
   ['profile', 'My profile', 'Your role, manager and courses'],
-  ['start', 'Start here', 'Pick your level and see how the academy works'],
-  ['fde', 'FDE overview', 'FDE Program: progress, next step and achievements'],
-  ['journey', 'Journey', 'Your step by step tree: done, next and still to do'],
-  ['setup', 'My plan and answers', 'Change your level, goal and weekly time'],
-  ['wall', 'Program wall', 'Who is moving through the Salesforce FDE program and what they have finished'],
-  ['salesforce', 'Salesforce FDE program', 'Levels, courses, superbadges and exams for the Salesforce FDE path'],
-  ['tiers', 'Career tiers', 'The four FDE tiers: outcome, hours, gates and what the academy covers (draft)'],
-  ['path', 'Learning path', 'All modules and their order'],
-  ['playground', 'Playground', 'Hands-on exercises'],
-  ['knowledge', 'Knowledge check', 'Quizzes and scores'],
-  ['assignments', 'Assignments', 'Practical challenges'],
-  ['resources', 'Resources', 'Curated free resources'],
-  ['glossary', 'Glossary', 'Every term in plain language'],
-  ['final', 'Final assessment', 'Theory exam and practical tasks'],
-  ['progress', 'My progress', 'Skills, scores and history'],
 ];
 
 // Pages for managers and admins, in the order they matter to them.
@@ -95,21 +80,13 @@ export function buildIndex(): Entry[] {
   const e: Entry[] = [];
   for (const [k, title, sub] of PAGES) e.push({ id: 'page-' + k, kind: 'Page', title, sub, text: (title + ' ' + sub).toLowerCase(), go: k ? href(k) : '#/' });
   for (const [k, title, sub, roles] of STAFF_PAGES) e.push({ id: 'staff-' + k, kind: 'Page', title, sub, text: (title + ' ' + sub).toLowerCase(), go: href(k), roles });
-  for (const m of modules) e.push({ id: m.id, kind: 'Module', title: `Module ${m.number}: ${m.title}`, sub: m.tagline, text: bodyOf([m.tagline, m.outcomes, m.skills]), go: href('path') });
-  for (const { lesson, module } of allLessons)
-    e.push({ id: lesson.id, kind: 'Lesson', title: lesson.title, sub: `Module ${module.number}, ${lesson.minutes} min`, text: bodyOf([lesson.objectives, lesson.blocks]), go: href('lesson', lesson.id) });
   for (const c of Object.values(conceptMap))
     e.push({ id: 'c-' + c.id, kind: 'Concept', title: c.name, sub: strip(c.what).slice(0, 90), text: bodyOf(c), concept: c.id });
-  for (const { exercise, module } of allExercises)
-    e.push({ id: exercise.id, kind: 'Exercise', title: exercise.title, sub: `Module ${module.number}, ${exercise.category}`, text: bodyOf(exercise.prompt), go: href('playground', exercise.id) });
-  for (const { assignment, module } of allAssignments)
-    e.push({ id: assignment.id, kind: 'Assignment', title: assignment.title, sub: `Module ${module.number}`, text: bodyOf([assignment.brief, assignment.steps]), go: href('assignments', assignment.id) });
-  for (const r of resources) e.push({ id: r.id, kind: 'Resource', title: r.title, sub: `${r.type}, ${r.minutes} min`, text: bodyOf(r.learn), go: href('resources') });
   index = e;
   return e;
 }
 
-const KIND_WEIGHT: Record<ResultKind, number> = { Page: 6, Course: 5, Module: 5, Lesson: 4, Concept: 4, Exercise: 2, Assignment: 2, Resource: 1 };
+const KIND_WEIGHT: Record<ResultKind, number> = { Page: 6, Course: 5, Lesson: 4, Concept: 4 };
 
 export function search(query: string, role: Role = 'learner', limit = 14): Entry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);

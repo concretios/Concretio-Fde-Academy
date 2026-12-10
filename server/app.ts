@@ -5,12 +5,9 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { myInsights, plausibleDay, timeByPerson, utcDay, validateEvents } from '../shared/insights.js';
 import { CREDENTIAL_ALPHABET, CREDENTIAL_ID, completion, normalizeCredential, toPublic, type CertificateRecord } from '../shared/certificates.js';
 import { TEMPLATES, pickTemplate, resolveTweaks, templateById, validateCourseTemplates, validateSettings, type CertSettings, type TemplateId } from '../shared/certTemplates.js';
-import { DAY1_ASSIGNMENT, earnedMilestones, levelPct, reachedLevel } from '../shared/milestones.js';
 import { keepServerQuizzes, mergeProgress, sanitize, type ProgressData } from '../shared/progress.js';
-import { COURSE_ACCESS, COURSE_STATUSES, FDE_COURSE, PROGRAM_SLUGS, accessOf, answersProblem, forLearner, isRight, kindOf, publishProblem, modulesIn, rightOf, slugify, validateCourseInput, type Course, type CourseAccess, type CourseLesson, type CourseStatus, type EnrollmentRecord, type Picked } from '../shared/courses.js';
-import { finalTitle, gradeFinal, nextFinal } from '../shared/fdeFinal.js';
+import { COURSE_ACCESS, COURSE_STATUSES, PROGRAM_SLUGS, accessOf, answersProblem, forLearner, isRight, kindOf, publishProblem, modulesIn, rightOf, slugify, validateCourseInput, type Course, type CourseAccess, type CourseLesson, type CourseStatus, type EnrollmentRecord, type Picked } from '../shared/courses.js';
 import { dueProblem, longDay, stageOf, type DueRecord, type Stage } from '../shared/due.js';
-import { final as fdeFinal } from '../src/content/final.js';
 import { MEDIA_MAX, MEDIA_TYPES, mediaIdsIn, mediaProblem, safeFileName, type MediaRecord } from '../shared/media.js';
 import { FINAL_STEP, readReview, readSubmission, type SubmissionRecord } from '../shared/submissions.js';
 import { mediaSettings, s3Storage, type MediaStorage } from './media.js';
@@ -457,7 +454,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // the same module: finished steps, passed quizzes and accepted hand-ins are copied over. Only into courses they started
   // or were assigned. Returns true when something was added.
   const carryOver = async (store: Store, userId: string, data: ProgressData) => {
-    const courses = (await store.listCourses()).filter((c) => !c.builtin && c.body?.lessons.some((l) => l.moduleId));
+    const courses = (await store.listCourses()).filter((c) => c.body?.lessons.some((l) => l.moduleId));
     if (courses.length < 2) return false;
     const assigned = new Set((await store.listEnrollments({ userIds: [userId] })).map((e) => e.courseId));
     const subs = await store.listSubmissions({ userId });
@@ -516,7 +513,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   }));
 
   // Admin dashboard: the health of the whole platform in one call. Counts only, never a password, hash or Google id.
-  // FDE Program progress is worked out in the browser from the cohort, because its content lives in the app bundle.
   app.get('/api/admin/overview', requireUser, requireRole('admin'), wrap(async (_req, res) => {
     const store = await getStore();
     const [rows, courses, activity] = await Promise.all([store.listAll(), store.listCourses(), store.listActivity(6)]);
@@ -674,10 +670,10 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.json({ user: publicUser({ ...target, managerId: raw }) });
   }));
 
-  /* ---------------- Courses. The FDE Program is built in (course 1); the rest are made by admins ---------------- */
+  /* ---------------- Courses, made by admins ---------------- */
   // Catalog card: never the lesson text or the quiz, just enough to list the course.
   const card = (c: Course, author?: string | null) => ({
-    id: c.id, slug: c.slug, title: c.title, summary: c.summary, status: c.status, builtin: !!c.builtin, access: accessOf(c),
+    id: c.id, slug: c.slug, title: c.title, summary: c.summary, status: c.status, access: accessOf(c),
     lessons: c.body?.lessons.length ?? null, questions: c.body?.quiz.length ?? null, final: !!c.body?.final,
     quizzes: c.body?.lessons.filter((l) => kindOf(l) === 'quiz').length ?? 0, assignments: c.body?.lessons.filter((l) => kindOf(l) === 'assignment').length ?? 0,
     updatedAt: c.updatedAt, publishedAt: c.publishedAt,
@@ -715,19 +711,17 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (admin) for (const e of await store.listEnrollments()) counts.set(e.courseId, (counts.get(e.courseId) ?? 0) + 1);
     const out = [];
     const authorOf = await authorNames(all);
-    // Once the FDE programs exist as courses, they replace the old built-in FDE Program card.
-    const asCourses = all.some((c) => c.slug === PROGRAM_SLUGS.claude);
-    for (const c of asCourses ? all : [FDE_COURSE, ...all]) {
+    for (const c of all) {
       const open = mayOpen(c, admin, mine) && (admin || c.status === 'published');
       const forTeam = !open && c.status === 'published' && team.has(c.id);
       if (!open && !forTeam) continue;
-      out.push({ ...card(c, c.builtin ? null : authorOf(c)), assigned: mine.has(c.id), open, ...(admin ? { members: counts.get(c.id) ?? 0 } : {}) });
+      out.push({ ...card(c, authorOf(c)), assigned: mine.has(c.id), open, ...(admin ? { members: counts.get(c.id) ?? 0 } : {}) });
     }
     res.json({ courses: out });
   }));
 
   // Text for Ctrl+K search: the courses this person may open, with each lesson as plain text (no markup, no media
-  // lines, no quiz answers). Admins also find drafts. The FDE Program is indexed in the app from its own content.
+  // lines, no quiz answers). Admins also find drafts.
   const plain = (s: string) => s.replace(/^!(video|audio|file)?\[[^\]]*\]\([^)]*\)\s*$/gm, ' ').replace(/```[^\n]*/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#*`>_-]+/g, ' ').replace(/\s+/g, ' ').trim();
   app.get('/api/search/courses', requireUser, wrap(async (req, res) => {
@@ -744,7 +738,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // One course with its lessons. Drafts are admins only; a course for assigned people only is for its list.
   // Learners never receive the right answers.
   app.get('/api/courses/:slug', requireUser, wrap(async (req, res) => {
-    if (req.params.slug === FDE_COURSE.slug) return res.json({ course: FDE_COURSE });
     const c = await (await getStore()).getCourseBySlug(req.params.slug);
     const admin = await isAdmin(req);
     if (!c || !mayOpen(c, admin, await assignedTo(req.userId!))) return res.status(404).json({ error: 'Course not found' });
@@ -951,7 +944,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
 
   // Who reviews this course. Any active member can be picked; they then see the hand-ins of this course under Reviews.
   app.patch('/api/admin/courses/:id/reviewer', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The built-in FDE Program has no reviewer' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id!);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -978,30 +970,11 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.json({ course: next, reviewerName: who?.name ?? null });
   }));
 
-  // The FDE Program final exam, marked here so a pass (and the certificate it earns) cannot be forged in the browser.
-  app.post('/api/fde/final', requireUser, wrap(async (req, res) => {
-    if (limited(`final:${req.userId}`, 20, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
-    const g = gradeFinal(req.body?.answers, fdeFinal.questions, fdeFinal.passMark);
-    if (!g.ok) return res.status(400).json({ error: g.error });
-    const store = await getStore();
-    const rec = await store.getProgress(req.userId!);
-    const data = rec?.data ?? sanitize(null);
-    const had = !!(data.final?.server && data.final.passed);
-    data.final = nextFinal(data.final, g, Date.now());
-    await store.saveProgress(req.userId!, data);
-    if (g.passed && !had) {
-      const me = req.me!;
-      await logActivity(me.id, `${me.name} passed the FDE final assessment (${g.score} of ${g.total})`);
-      if (me.managerId) await notify([{ userId: me.managerId, text: `${me.name} passed the FDE final assessment (${g.pct}%).`, link: '#/' }]);
-    }
-    res.json({ score: g.score, total: g.total, pct: g.pct, passMark: fdeFinal.passMark, passed: g.passed, modules: g.modules, results: g.results, final: data.final });
-  }));
-
   // ---- Course due dates ----
   // Admins set dates for a person, a manager's team or everyone; managers for their own direct reports only.
   // A team or everyone becomes one row per person at that moment.
-  const courseLink = (c: Course) => (c.id === FDE_COURSE.id ? '#/fde' : `#/courses/${c.slug}`);
-  const courseName = (c: Course) => (c.id === FDE_COURSE.id ? 'the FDE Program' : c.title);
+  const courseLink = (c: Course) => `#/courses/${c.slug}`;
+  const courseName = (c: Course) => c.title;
   /**
    * Who a course action is for: one person, several, a manager's team or everyone (learners and managers). Admins may
    * pick anyone; a manager only their own direct reports. Disabled accounts are left out.
@@ -1045,18 +1018,16 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   }
 
   const findCourse = async (id: unknown): Promise<Course | null> => {
-    if (id === FDE_COURSE.id) return FDE_COURSE;
     return typeof id === 'string' ? (await (await getStore()).getCourse(id)) : null;
   };
-  /** Finished, so no more reminders: the FDE final passed, or every lesson done and the quiz passed. */
-  const doneWith = (c: Course, data: ProgressData | undefined) =>
-    c.id === FDE_COURSE.id ? !!data?.final?.passed : completion(c, data?.courses[c.id]).complete;
+  /** Finished, so no more reminders: every lesson done and the quiz passed. */
+  const doneWith = (c: Course, data: ProgressData | undefined) => completion(c, data?.courses[c.id]).complete;
 
   app.post('/api/due', requireUser, requireRole('admin', 'manager'), wrap(async (req, res) => {
     const me = req.me!, role = req.role!;
     const store = await getStore();
     const c = await findCourse(req.body?.courseId);
-    if (!c || (c.id !== FDE_COURSE.id && c.status !== 'published')) return res.status(400).json({ error: 'Pick a published course' });
+    if (!c || c.status !== 'published') return res.status(400).json({ error: 'Pick a published course' });
     const due = req.body?.due ?? null;
     const today = utcDay(Date.now());
     if (due !== null) { const p = dueProblem(due, today); if (p) return res.status(400).json({ error: p }); }
@@ -1145,12 +1116,12 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       if (!r || r.user.disabled) continue;
       if (!courses.has(d.courseId)) courses.set(d.courseId, await findCourse(d.courseId));
       const c = courses.get(d.courseId);
-      if (!c || (c.id !== FDE_COURSE.id && c.status !== 'published') || doneWith(c, r.progress?.data)) continue;
+      if (!c || c.status !== 'published' || doneWith(c, r.progress?.data)) continue;
       const stage = stageOf(d.due, today);
       if (!stage || d.reminded.includes(stage)) continue;
       if (!(await store.markReminded(d.userId, d.courseId, d.due, stage))) continue;
       sent++;
-      const title = c.id === FDE_COURSE.id ? 'The FDE Program' : c.title;
+      const title = c.title;
       const text = REMIND[stage](title, d.due, today);
       await notify([{ userId: r.user.id, text, link: courseLink(c) }]);
       if (stage === 'over' && r.user.managerId) await notify([{ userId: r.user.managerId, text: `${r.user.name}, who reports to you, has not finished ${courseName(c)}, due on ${longDay(d.due)}.`, link: '#/' }]);
@@ -1169,7 +1140,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // course for assigned people only, the list decides who can see it; on an open course it marks it as theirs to do.
   const tellAssigned = async (c: Course, people: UserRecord[], by: string, due: string | null) => {
     if (!people.length) return;
-    const title = c.id === FDE_COURSE.id ? 'The FDE Program' : c.title;
+    const title = c.title;
     const text = `${by} assigned you ${courseName(c)}${due ? `. Finish it by ${longDay(due)}` : ''}.`;
     await notify(people.map((u) => ({ userId: u.id, text, link: courseLink(c) })));
     const base = (process.env.APP_URL || '').replace(/\/$/, '');
@@ -1211,7 +1182,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       const r = rows.get(e.userId);
       if (!r) continue;
       const cp = r.progress?.data.courses[c.id];
-      const started = c.id === FDE_COURSE.id ? !!r.progress?.data.profile.done : !!cp && (Object.keys(cp.lessons).length > 0 || !!cp.quiz);
+      const started = !!cp && (Object.keys(cp.lessons).length > 0 || !!cp.quiz);
       out.push({
         userId: r.user.id, name: r.user.name, email: r.user.email, role: roleOf(r.user), disabled: !!r.user.disabled,
         manager: r.user.managerId ? rows.get(r.user.managerId)?.user.name ?? null : null,
@@ -1270,7 +1241,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.patch('/api/admin/courses/:id/access', requireUser, requireRole('admin'), wrap(async (req, res) => {
     const access = req.body?.access as CourseAccess;
     if (!COURSE_ACCESS.includes(access)) return res.status(400).json({ error: 'Access must be everyone or assigned' });
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is open to everyone' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1450,13 +1420,13 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.redirect(302, url);
   }));
 
-  // Admin authoring. The FDE course is built in and cannot be changed here.
+  // Admin authoring.
   const uniqueSlug = async (title: string) => {
     const store = await getStore();
     const base = slugify(title) || 'course';
     for (let n = 1; ; n++) {
       const s = n === 1 ? base : `${base}-${n}`;
-      if (s !== FDE_COURSE.slug && !(await store.getCourseBySlug(s))) return s;
+      if (!(await store.getCourseBySlug(s))) return s;
     }
   };
   const shortId = () => randomUUID().slice(0, 8);
@@ -1510,7 +1480,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.get('/api/admin/modules', requireUser, requireRole('admin'), wrap(async (_req, res) => {
     const store = await getStore();
     const records = new Map((await store.listModules()).map((m) => [m.id, m]));
-    const courses = (await store.listCourses()).filter((c) => !c.builtin && c.body);
+    const courses = (await store.listCourses()).filter((c) => c.body);
     const items = new Map<string, any>();
     for (const c of courses) {
       for (const b of blocksOf(c.body!.lessons)) {
@@ -1575,7 +1545,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
 
   // Saves new content. The link (slug) never changes, so shared links keep working after a rename.
   app.put('/api/admin/courses/:id', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is built in and cannot be edited here' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1602,7 +1571,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
 
   // The picture on a course's card: an image already uploaded to this course, or null to show the plain card.
   app.put('/api/admin/courses/:id/cover', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is built in and cannot be edited here' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1621,7 +1589,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.patch('/api/admin/courses/:id/status', requireUser, requireRole('admin'), wrap(async (req, res) => {
     const status = req.body?.status as CourseStatus;
     if (!COURSE_STATUSES.includes(status)) return res.status(400).json({ error: 'Status must be draft, published or archived' });
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is always published' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1655,7 +1622,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // title to confirm. Certificates already earned stay valid (they keep their own copy of the title); progress records
   // stay too but no longer show anywhere. Files go from storage first, so a failure there leaves the course intact.
   app.delete('/api/admin/courses/:id', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is built in and cannot be deleted' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1688,25 +1654,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
 
   app.post('/api/courses/:slug/certificate', requireUser, wrap(async (req, res) => {
     const store = await getStore();
-    if (req.params.slug === FDE_COURSE.slug) {
-      // The FDE Program certificate: earned by passing the final exam as marked by the server.
-      const had = (await store.listCertificates({ userId: req.userId! })).find((x) => x.courseId === FDE_COURSE.id);
-      if (had) return res.json({ certificate: learnerView(had, FDE_COURSE.slug, await store.getCertSettings(), FDE_COURSE), created: false });
-      const f = (await store.getProgress(req.userId!))?.data.final;
-      if (!f?.passed) return res.status(400).json({ error: 'Not complete yet: pass the final assessment first.' });
-      if (!f.server) return res.status(400).json({ error: 'Your pass was saved before exams were marked by the server. Retake the final assessment to get a certificate anyone can verify.', retake: true });
-      if (limited(`cert:${req.userId}`, 10, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
-      const me = req.me!;
-      const title = finalTitle(f.modules);
-      const settings = await store.getCertSettings();
-      const { cert, created } = await store.issueCertificate({ id: credentialId(), userId: me.id, courseId: FDE_COURSE.id, name: me.name, courseTitle: title, issuedAt: Date.now(), revokedAt: null, revokedBy: null, templateId: pickTemplate(settings, 'certificate', FDE_COURSE.certTemplateId) });
-      if (created) {
-        await logActivity(me.id, `${me.name} earned the certificate for ${title} (${cert.id})`);
-        await notify([{ userId: me.id, text: `Your FDE Program certificate is ready. Credential ID ${cert.id}: anyone can check it on the verify page.`, link: '#/certificate/final' },
-          ...(me.managerId ? [{ userId: me.managerId, text: `${me.name} earned the FDE Program certificate.`, link: '#/' }] : [])]);
-      }
-      return res.status(created ? 201 : 200).json({ certificate: learnerView(cert, FDE_COURSE.slug, settings, FDE_COURSE), created });
-    }
     const c = await store.getCourseBySlug(req.params.slug);
     if (!c || c.status === 'draft' || !c.body) return res.status(404).json({ error: 'Course not found' });
     const had = (await store.listCertificates({ userId: req.userId! })).find((x) => x.courseId === c.id);
@@ -1741,7 +1688,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
 
   app.get('/api/certificates/mine', requireUser, wrap(async (req, res) => {
     const store = await getStore();
-    const courses = new Map([[FDE_COURSE.id, FDE_COURSE], ...(await store.listCourses()).map((c) => [c.id, c] as [string, Course])]);
+    const courses = new Map((await store.listCourses()).map((c) => [c.id, c] as [string, Course]));
     const settings = await store.getCertSettings();
     res.json({ certificates: (await store.listCertificates({ userId: req.userId! })).map((c) => learnerView(c, courses.get(c.courseId)?.slug ?? null, settings, courses.get(c.courseId))) });
   }));
@@ -1761,7 +1708,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.get('/api/admin/certificates', requireUser, requireRole('admin'), wrap(async (_req, res) => {
     const store = await getStore();
     const users = new Map((await store.listAll()).map((r) => [r.user.id, r.user]));
-    const slugs = new Map([[FDE_COURSE.id, FDE_COURSE.slug], ...(await store.listCourses()).map((c) => [c.id, c.slug] as [string, string])]);
+    const slugs = new Map((await store.listCourses()).map((c) => [c.id, c.slug] as [string, string]));
     res.json({ certificates: (await store.listCertificates()).map((c) => ({ ...mineView(c, slugs.get(c.courseId) ?? null), email: users.get(c.userId)?.email ?? null, revokedBy: c.revokedBy ? users.get(c.revokedBy)?.name ?? null : null })) });
   }));
 
@@ -1806,7 +1753,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (!t) return res.status(404).json({ error: 'Template not found' });
     const ids = req.body?.courseIds;
     if (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string')) return res.status(400).json({ error: 'Send courseIds as a list of course ids' });
-    if (ids.includes(FDE_COURSE.id)) return res.status(400).json({ error: 'The FDE Program is built in and cannot use a certificate template' });
     const store = await getStore();
     const all = await store.listCourses();
     const known = new Set(all.map((c) => c.id));
@@ -1833,7 +1779,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const store = await getStore();
     const ids = new Set((await store.listCourses()).map((c) => c.id));
     const now = Date.now();
-    const v = validateEvents(req.body, (id) => id === FDE_COURSE.id || ids.has(id), now);
+    const v = validateEvents(req.body, (id) => ids.has(id), now);
     if (!v.ok) return res.status(400).json({ error: v.error });
     await store.addEvents(v.events.map((e) => ({ ...e, id: randomUUID(), userId: req.userId!, at: now })));
     res.json({ ok: true, saved: v.events.length });
@@ -1851,25 +1797,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const store = await getStore();
     const ids = (await store.listAll()).filter((r) => req.role === 'admin' || r.user.managerId === req.me!.id).map((r) => r.user.id);
     res.json({ scope: req.role === 'admin' ? 'all' : 'team', people: timeByPerson(ids, await store.listEvents({ userIds: ids }), todayOf(req)) });
-  }));
-
-  // The program wall: only learners who opted in, and only a name, their level and their milestones. Never an email or any other progress.
-  app.get('/api/wall', requireUser, wrap(async (req, res) => {
-    const rows = await (await getStore()).listAll();
-    const learners = rows.flatMap((r) => {
-      if (!r.progress) return [];
-      const p = sanitize(r.progress.data);
-      if (!p.profile.share) return [];
-      const earned = earnedMilestones(p);
-      return [{
-        id: r.user.id, name: r.user.name, me: r.user.id === req.userId, program: p.profile.sf ? 'sf' : 'academy',
-        academy: { final: !!p.final?.passed, day1: !!p.assignments[DAY1_ASSIGNMENT]?.done, assignments: Object.values(p.assignments).filter((a) => a.done).length, exercises: Object.values(p.exercises).filter((e) => e.done).length },
-        level: reachedLevel(p), pct: { associate: levelPct(p, 'associate'), fde: levelPct(p, 'fde'), senior: levelPct(p, 'senior') },
-        recent: earned.slice(-3).reverse().map((e) => ({ id: e.def.id, title: e.def.title, at: e.at })),
-        count: earned.length, at: earned.length ? earned[earned.length - 1].at : (p.final?.at ?? 0),
-      }];
-    });
-    res.json({ learners });
   }));
 
   // Everyone's own notifications. Nobody can read or mark another person's.
