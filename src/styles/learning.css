@@ -43,15 +43,9 @@
 .lf-acard:hover .lf-acard-foot svg { transform: translateX(2px); }
 .lf-acard:hover .t-link { color: var(--link-hover); text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .lf-acard-foot svg { transition: none; } .lf-acard:hover .lf-acard-foot svg { transform: none; } }
-/* Module groups share rows: a module with one or two assignments takes one or two columns, so no row is left two-thirds empty. */
-.lf-agroups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--space-6) var(--space-4); align-items: start; }
-.lf-agroup { min-width: 0; align-self: stretch; grid-template-rows: auto 1fr; }
-.lf-agroup[data-span='2'] { grid-column: span 2; }
-.lf-agroup[data-span='3'] { grid-column: 1 / -1; }
-.lf-agroup .dsec-head { flex-wrap: nowrap; min-width: 0; }
-.lf-agroup .dsec-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lf-agroup .dsec-head > span { flex: none; }
-@media (max-width: 700px) { .lf-agroup[data-span] { grid-column: 1 / -1; } }
+/* One section per module, full width, so every heading reads in full. */
+.lf-agroups { display: grid; gap: var(--space-6); }
+.lf-agroup { min-width: 0; }
 
 /* The IconButton tooltip class (.tip in styles.css) also matches .callout.tip (lesson and assignment tip callouts):
    it shrinks them to 240 px with white text. Undo it here until the shared tooltip class is renamed (shared-file request). */

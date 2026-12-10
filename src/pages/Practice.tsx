@@ -164,7 +164,7 @@ export function AssignmentsPage({ id }: { id?: string }) {
       {groups.length === 0 && <EmptyState title="No assignments match this filter." />}
       <div className="lf-agroups">
       {groups.map(({ m, all, items }) => (
-        <section key={m.id} className="dsec lf-agroup" data-span={Math.min(items.length, 3)} aria-labelledby={`am-${m.id}`}>
+        <section key={m.id} className="dsec lf-agroup" aria-labelledby={`am-${m.id}`}>
           <div className="dsec-head">
             <h2 id={`am-${m.id}`} className="t-section" title={`Module ${m.number}: ${m.title}`}>Module {m.number}: {m.title}</h2>
             <span className="t-meta lf-num">{all.filter((x) => statusOf(x.assignment.id) === 'done').length}/{all.length} done</span>
