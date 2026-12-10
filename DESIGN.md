@@ -103,9 +103,24 @@ Spacing runs on a 4 px base: 4, 8, 12, 16, 24, 32, 48. Cards pad 16 to 24. Secti
 - **Below ~1200 px:** the right rail moves under the main column; the lesson side panel collapses under the content.
 - **Below ~980 px:** the sidebar becomes the existing mobile bar plus drawer (the drawer is a `Modal`).
 - **Below 640 px:** tables become stacked rows; nothing scrolls the page sideways. Modals scroll inside themselves (`max-height` in `dvh`, safe-area padding).
-- Page head: kicker, title, optional back link, optional lead text, actions on the right (wrap below on narrow widths).
+- Page head: see "Page top" below.
 - Right rail appears only with existing content. With none, main uses the full width.
 - Popovers portal to `body` so the sidebar and cards never clip them.
+
+### Spacing scale and symmetry rules
+`--space-1..8` are 4, 8, 12, 16, 24, 32, 40, 48 px; gaps and paddings use these steps only.
+- `.kpis` and `.dgrid` use `align-items: stretch`: cells in a row share one height.
+- `StatCard` is the only KPI template: label row, value row, hint row (`min-height` for two lines), so a row of tiles lines up. `Kpi` in `Dashboards.tsx` shares its CSS (`.kpi`) until pages move to `StatCard`. Five tiles share one row from 700 px.
+- `Panel` (`.panel`) is a flex column: the header (`.panel-head`) has one fixed height (56 px, auto below 600 px) with an ellipsised title, and the body fills the cell (`flex: 1; min-height: 0`); lists inside keep their rows at the top.
+- Card titles clamp to two lines (`.clamp-2`, course and group cards). Time stamps, counts and scores use tabular numerals so columns line up; baseline alignment in feeds.
+- Tabs scroll sideways instead of wrapping (`.tabs`, `.mbrtabs`); tables scroll inside `.matrixwrap` with a sticky first column; grids use `minmax(min(100%, X), 1fr)` so nothing is wider than its container.
+
+### Page top
+Every page starts with `PageHead`, left aligned on the same edge as the content, in this order: trail, pill, title, subtitle; `actions` sit right of the block from 820 px and stack under it below; 24 px to the first content row.
+- **Trail (breadcrumbs only, no separate back button):** `trail={[{label, href}]}` lists the ancestors as links with chevron separators (muted, 0.8125rem), above the pill, 12 px gap. The current page is the title, so it is not repeated in the trail. Top-level pages (every item in the sidebar) have no trail. Below 640 px the trail shows only the last ancestor as one "<" link. `back` is a deprecated alias that renders a one-item trail ("Back to " removed, first letter capital); `Crumbs` and `BackLink` stay exported until pages stop using them.
+- **Pill (`kicker`):** inline-flex, 4 px 10 px, full radius, `--accent-soft` background, `--accent-ink` text (contrast checked by `test:contrast`), 0.75rem Inter 600, 0.04em tracking, not all caps; 8 px under.
+- **Title:** Poppins 600, 1.75rem / 1.2 (2rem from 1440 px), -0.01em, `text-wrap: balance`; 8 px under.
+- **Subtitle:** Inter 400, 1rem / 1.55, `--muted`, max 65ch.
 
 ## Elevation & Depth
 
@@ -145,16 +160,21 @@ Surface background, `--border`, 8 px radius, focus ring, error state with text, 
 Navy sidebar, groups and labels exactly as today ("Courses", "Manage" or "My team"); a group with no visible links is not rendered. Active item: `--side-active-bg` with a yellow marker. Collapse rail, hover peek and folded groups keep working. A "Next step" button above the nav for signed-in learners, yellow, hidden when collapsed or for guests.
 
 ### Tabs, badges, progress
-Tabs: underline or segmented with the selected state in `--accent`/`--selected`, panel switch fade 150 ms. Badges: status tones with soft backgrounds (ok, accent, warn, bad, info). Progress: neutral track, accent fill, value change animated.
+Tabs (Radix Tabs underneath, same props, arrow-key navigation): underline with the selected state in `--accent`/`--selected`, panel switch fade 150 ms, scroll sideways when narrow. Badges: status tones with soft backgrounds (ok, accent, warn, bad, info). Progress: neutral track, accent fill, value change animated.
 
 ### Tables
 Header row on `--surface2`, 1 px row dividers, status pills and progress bars in cells, row hover `--hover`. Below 640 px rows stack with label and value pairs.
 
+**Row actions: `IconButton` is the only pattern.** `IconButton({icon, label, onClick, tone?, disabled?})` is a 32 px square (44 px on coarse pointers) with `aria-label={label}` and a Radix Tooltip showing `label` on hover and keyboard focus after about 300 ms. The tooltip portals to `body` at `--z-popover`, so table wrappers with `overflow: hidden` never clip it. It reads in both themes (`--text` on `--surface`, inverted). Because it sits at `--z-popover` it is for page content; do not put one inside a `Modal` (modals paint above it). Icons: `lock`, `unlock`, `send`, `userCheck`, `userX`.
+
 ### Overlays
-Modal and drawer share one primitive. Enter ~300 ms, exit ~200 ms. Focus trap, Esc closes the top layer only, scroll lock and focus return release the moment closing starts, the exiting panel is `inert` and `aria-hidden`. Tall content scrolls inside the panel.
+Modal and drawer share one primitive (`src/ui/Modal.tsx`). Enter ~300 ms (`m.div`: scrim fade, panel slide from the edge or scale), exit ~200 ms. Focus trap, Esc closes the top layer only, scroll lock and focus return release the moment closing starts; the app root is `inert` while a modal is open, so the page behind cannot be scrolled, focused or clicked. Every caller stops rendering the `Modal` to close it, so the exit is played by an inert, `aria-hidden` copy of the scrim and panel that fades out on its own. Tall content scrolls inside the panel (`max-height` in `dvh`, safe-area padding). A dialog is centred with auto margins, not `transform`, because motion owns the transform.
 
 ### Empty and loading
-`EmptyState` says what to do next, using existing copy where it exists. `Skeleton` replaces spinners inside content.
+`EmptyState({title, hint?, action?})` says what to do next, using existing copy where it exists. `Skeleton({className?, lines?})` replaces spinners inside content. `Button` takes `loading`: spinner, same width, `aria-busy`, no clicks.
+
+### Long lists
+`PagedList` shows the first `pageSize` (6) items, then "Show N more" reveals the next page in place (focus moves to the first new item, a polite live region says "Showing 12 of 23"), with an optional "View all" link. Once expanded it keeps a `max-height` and scrolls inside, so the page never jumps.
 
 ## Motion
 
