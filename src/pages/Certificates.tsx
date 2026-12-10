@@ -93,41 +93,60 @@ export function CourseCertificate({ c, exit }: { c: Course; exit?: { href: strin
 /* ---------------- Public verify page ---------------- */
 export function VerifyPage({ id }: { id?: string }) {
   const [typed, setTyped] = useState(id ?? '');
-  const res = useApi(id ? `/api/verify/${encodeURIComponent(id)}` : null, (j) => j.certificate as PublicCertificate);
+  const res = useApi(id ? `/api/verify/${encodeURIComponent(id)}` : null, (j) => ({
+    cert: j.certificate as PublicCertificate,
+    template: (j.template as CertTemplate | undefined) ?? { id: 'classic' as TemplateId, tweaks: DEFAULT_TWEAKS },
+  }));
   const go = (e: React.FormEvent) => { e.preventDefault(); if (typed.trim()) window.location.hash = href('verify', typed.trim()); };
+  const ok = res.state === 'ok' ? res.data.cert : null;
+  const valid = ok?.status === 'valid';
   return (
-    <div className="verifywrap">
-      <main className="verifycard" id="main">
-        <a href="#/" className="verifylogo" aria-label="Concretio Academy"><img src={LOGO_FULL} alt="Concretio" height={28} /></a>
+    <div className="vfy">
+      <header className="vfy-top">
+        <a href="#/" className="vfy-logo" aria-label="Concretio Academy"><img src={LOGO_FULL} alt="Concretio" height={26} /></a>
+        <span className="vfy-label">Credential verification</span>
+        <span className="vfy-pill">Public page, no login needed</span>
+      </header>
+      <main className={`vfy-main${ok ? ' two' : ''}`} id="main">
+        <div className="vfy-left">
         <h1>Check a certificate</h1>
         <p className="muted">Type the credential ID printed on the certificate, for example CIO-7KQ2M9XH4P.</p>
-        <form className="row verifyform" onSubmit={go}>
-          <input type="text" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="CIO-..." aria-label="Credential ID" autoCapitalize="characters" spellCheck={false} />
-          <Button variant="primary" type="submit">Check</Button>
+        <form className="vfy-form" onSubmit={go}>
+          <label htmlFor="vfy-id">Credential ID</label>
+          <div className="vfy-row">
+            <input id="vfy-id" type="text" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="CIO-..." autoCapitalize="characters" autoComplete="off" spellCheck={false} autoFocus={!id} />
+            <Button variant="primary" type="submit">Check</Button>
+          </div>
         </form>
-        {id && res.state === 'loading' && <p className="muted">Checking...</p>}
+        {id && res.state === 'loading' && <div className="vfy-res" role="status" aria-label="Checking"><Skeleton lines={3} /></div>}
         {id && res.state === 'error' && (
-          <div className="verifyres bad" role="status">
-            <b>{res.error === 'not-found' ? 'No certificate has this credential ID.' : res.error}</b>
-            {res.error === 'not-found' && <span className="muted">Check the ID for typing mistakes. It starts with CIO- and has 10 more letters and digits.</span>}
+          <div className="vfy-res bad" role="status">
+            <div className="vfy-head"><span className="vfy-ic" aria-hidden="true"><Icon name="x" size={18} /></span><b>{res.error === 'not-found' ? 'No certificate has this credential ID.' : res.error}</b></div>
+            {res.error === 'not-found' && <p className="muted">Check the ID for typing mistakes. It starts with CIO- and has 10 more letters and digits.</p>}
           </div>
         )}
-        {id && res.state === 'ok' && (
-          <div className={`verifyres ${res.data.status === 'valid' ? 'ok' : 'bad'}`} role="status">
-            <div className="row"><Badge tone={res.data.status === 'valid' ? 'ok' : 'warn'}>{res.data.status === 'valid' ? 'Valid' : 'Revoked'}</Badge><span className="muted small">{res.data.id}</span></div>
-            <dl className="kv">
-              <dt>Name</dt><dd>{res.data.name}</dd>
-              <dt>Course</dt><dd>{res.data.course}</dd>
-              <dt>Issued</dt><dd>{longDate(res.data.issuedAt)}</dd>
-              {res.data.revokedAt && <><dt>Revoked</dt><dd>{longDate(res.data.revokedAt)}</dd></>}
+        {ok && (
+          <div className={`vfy-res ${valid ? 'ok' : 'bad'}`} role="status">
+            <div className="vfy-head">
+              <span className="vfy-ic" aria-hidden="true"><Icon name={valid ? 'check' : 'x'} size={18} /></span>
+              <b>{valid ? 'Valid certificate' : 'Revoked certificate'}</b>
+              <span className="certcode">{ok.id}</span>
+            </div>
+            <dl className="vfy-facts">
+              <div><dt>Name</dt><dd>{ok.name}</dd></div>
+              <div><dt>Course</dt><dd>{ok.course}</dd></div>
+              <div><dt>Issued</dt><dd>{longDate(ok.issuedAt)}</dd></div>
+              {ok.revokedAt && <div><dt>Revoked</dt><dd>{longDate(ok.revokedAt)}</dd></div>}
             </dl>
-            <span className="muted small">{res.data.status === 'valid' ? 'This certificate was issued by Concretio Academy and is valid.' : 'Concretio Academy revoked this certificate. It is no longer valid.'}</span>
+            <p className="muted">{valid ? 'Concretio Academy issued this certificate and it is valid.' : 'Concretio Academy revoked this certificate. It is no longer valid.'}</p>
           </div>
         )}
-        <div className="row spread">
-          {id && res.state !== 'loading' ? <Button size="sm" onClick={() => { window.location.hash = href('verify'); }}>Check another</Button> : <span />}
-          <a href="#/" className="small">Open the academy</a>
         </div>
+        {ok && res.state === 'ok' && (
+          <div className="vfy-art cta-stage">
+            <CertificateArt templateId={res.data.template.id} tweaks={res.data.template.tweaks} data={{ name: ok.name, course: ok.course, issuedAt: ok.issuedAt, credentialId: ok.id, verifyUrl: verifyUrl(ok.id), revoked: !valid }} />
+          </div>
+        )}
       </main>
     </div>
   );

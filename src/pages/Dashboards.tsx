@@ -6,7 +6,7 @@ import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { ago, DAY, initials, pctOf, shortTitle, STALL_DAYS, STATE_LABEL, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
-import { closeKey, oneOf, orNull, useHashQuery } from '../lib/hashQuery';
+import { closeKey, oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
 import { Badge, EmptyState, LinkButton, PageHead, PagedList, Pager, Progress, Skeleton, StatCard, usePaging } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { CloseButton, Modal } from '../ui/Modal';
@@ -137,10 +137,9 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
   // Drawer (p), search (q), sort and the table filter live in the URL, e.g. #/team?filter=stalled&p=<id>; defaults are left out.
   const [qs, setQs] = useHashQuery();
   const sel = qs.get('p');
-  const q = qs.get('q') ?? '';
+  const [q, setQ] = useQueryText();
   const sort = oneOf(qs, 'sort', ['attention', 'name', 'avg', 'active'] as const, 'attention');
   const filter = oneOf(qs, 'filter', ['all', 'stalled', 'never', 'attention'] as const, 'all');
-  const setQ = (v: string) => setQs({ q: orNull(v) });
   const setSort = (v: string) => setQs({ sort: orNull(v, 'attention') });
   const setFilter = (v: string) => setQs({ filter: orNull(v, 'all') });
   const openPerson = (id: string) => setQs({ p: id }, { push: true }); // a history entry: Back closes the drawer
@@ -191,11 +190,11 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
         </Panel>
         <Panel title="Latest quiz results">
           <div className="qlist">
-            <PagedList items={feed} getKey={(x) => x.personId + x.what + x.at} pageSize={4} label="Latest quiz results" empty={<EmptyState title="No quiz taken in the last 30 days." />} render={(x) => (
+            <PagedList items={feed} getKey={(x) => x.personId + x.what + x.at} pageSize={6} label="Latest quiz results" empty={<EmptyState title="No quiz taken in the last 30 days." />} render={(x) => (
               <>
                 <span className={`qdot ${x.passed ? 'ok' : 'bad'}`} aria-label={x.passed ? 'Passed' : 'Not passed'} />
-                <span className="qwhat"><b>{x.person}</b><small>{x.what}</small></span>
-                <span className="qscore">{x.best}/{x.total}</span>
+                <span className="qwhat"><b title={x.person}>{x.person}</b><small title={x.what}>{x.what}</small></span>
+                <span className="qscore">{x.best}/{x.total} <Badge tone={x.passed ? 'ok' : 'bad'}>{x.passed ? 'Passed' : 'Failed'}</Badge></span>
                 <span className="qwhen">{ago(x.at)}</span>
               </>
             )} />
@@ -216,7 +215,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
             <button type="button" className="admchip on" onClick={() => setFilter('all')} aria-label={`Showing only: ${FILTERS[filter].label}. Clear this filter`}>{FILTERS[filter].label}: {byQ.filter(FILTERS[filter].match).length} <Icon name="x" size={12} /></button>
           </div>
         )}
-        <div className={`matrixwrap${pg.wrap}`}>
+        <div className={`matrixwrap keep${pg.wrap}`}>
           <table className="matrix">
             <thead><tr><th>Person</th>{courses.map((c) => { const t = c.builtin ? 'FDE Program' : shortTitle(c.title); return <th key={c.id} title={t}><span className="th-trunc">{t}</span></th>; })}<th className="num">Last active</th></tr></thead>
             <tbody ref={pg.body}>
@@ -393,7 +392,7 @@ export function AdminHome() {
         <StatCard icon="chart" label="Active this week" value={m.activeWeek} hint={`${pctOf(m.activeWeek, m.active)}% of members`} />
         <StatCard icon="route" label="Average progress" value={`${avg}%`} hint={`${needs} need attention`} />
         <StatCard icon="book" label="Courses live" value={published} hint={drafts.length ? `${drafts.length} draft${drafts.length === 1 ? '' : 's'}` : 'no drafts'} />
-        <StatCard icon="plus" label="New members" value={m.joinedMonth} hint={m.joinedMonth ? 'joined in the last 30 days' : 'none in the last 30 days'} />
+        <StatCard icon="users" label="New members" value={m.joinedMonth} hint={m.joinedMonth ? 'joined in the last 30 days' : 'none in the last 30 days'} />
       </div>
 
       {/* Main column (Course health, Teams) and right rail (Needs your action, Recent changes) are two independent stacks: each panel is as tall as its content, long lists page. */}

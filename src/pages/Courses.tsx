@@ -212,7 +212,7 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
 
   return (
     <div className="stack page-gap">
-      <PageHead kicker={home ? 'Concretio Academy' : 'My learning'} title={home ? greeting(auth.user?.name) : 'My courses'}>
+      <PageHead kicker="Concretio Academy" title={home ? greeting(auth.user?.name) : 'My learning'}>
         {home ? 'Pick up where you left off, or start something new.' : 'Every course open to you, with your progress.'}
       </PageHead>
       {res.state === 'error' && <p className="muted">Could not load the full list: {res.error} Showing the FDE Program only.</p>}
@@ -612,11 +612,16 @@ export function ProfilePage() {
   const res = useApi('/api/profile', (j) => j as ProfileData);
   const courses = useApi('/api/courses', (j) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.open !== false));
   const certs = useApi('/api/certificates/mine', (j) => (j.certificates ?? []) as MyCertificate[]);
+  const [cq, setCq] = useState('');
+  const [qc, setQc] = useState('');
   if (res.state === 'loading') return <div role="status" aria-label="Loading your profile"><Skeleton lines={5} /></div>;
   if (res.state === 'error') return <div className="card stack"><b>{res.error}</b><div><LinkButton href="#/login" size="sm">Account and sign in</LinkButton></div></div>;
   const { user: u, joined, manager, reports, signIn } = res.data;
   const role = roleOf(u);
-  const mine = courses.state === 'ok' ? courses.data.filter((c) => c.builtin || p.courses[c.id]) : [];
+  const started = courses.state === 'ok' ? courses.data.filter((c) => c.builtin || p.courses[c.id]) : [];
+  const has = (q: string, ...t: string[]) => !q.trim() || t.some((x) => x.toLowerCase().includes(q.trim().toLowerCase()));
+  const mine = started.filter((c) => has(cq, c.title));
+  const myCerts = certs.state === 'ok' ? certs.data.filter((c) => has(qc, c.course, c.id)) : [];
   return (
     <div className="stack">
       <PageHead kicker="My profile" title={u.name} />
@@ -630,13 +635,14 @@ export function ProfilePage() {
             <dt>Member since</dt><dd>{joined ? new Date(joined).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Unknown'}</dd>
             <dt>Signs in with</dt><dd>{signIn === 'google' ? 'Google' : 'Email and password'}</dd>
           </dl>
-          <div className="row"><Button size="sm" onClick={async () => { if (!(await ask({ title: 'Sign out?', body: 'You will need to sign in again to continue your courses. Your progress is saved.', confirmLabel: 'Sign out', tone: 'primary', cancelFirst: true }))) return; await signOut(); window.location.hash = '/'; }}>Sign out</Button><LinkButton href="#/setup" size="sm">My plan and answers</LinkButton></div>
+          <div className="row"><Button size="sm" onClick={async () => { if (!(await ask({ title: 'Sign out?', body: 'You will need to sign in again to continue your courses. Your progress is saved.', confirmLabel: 'Sign out', tone: 'primary', cancelFirst: true }))) return; await signOut(); window.location.hash = '/'; }}>Sign out</Button></div>
           <p className="muted small">Only an admin can change your role or manager.</p>
         </div>
         <div className="card stack">
           <b>Courses I started</b>
+          {started.length > 0 && <input className="input catq" type="search" placeholder="Search my courses" value={cq} onChange={(e) => setCq(e.target.value)} aria-label="Search my courses" />}
           {courses.state === 'loading' && <div role="status" aria-label="Loading"><Skeleton lines={2} /></div>}
-          {courses.state === 'ok' && mine.length === 0 && <span className="muted">None yet.</span>}
+          {courses.state === 'ok' && mine.length === 0 && <span className="muted">{started.length === 0 ? 'None yet.' : 'No course matches.'}</span>}
           {mine.map((c) => {
             const pct = c.builtin ? overall(p).pct : coursePct(c, p.courses[c.id]);
             return (
@@ -650,8 +656,10 @@ export function ProfilePage() {
         </div>
         <div className="card stack">
           <b>My certificates</b>
+          {certs.state === 'ok' && certs.data.length > 0 && <input className="input catq" type="search" placeholder="Search my certificates" value={qc} onChange={(e) => setQc(e.target.value)} aria-label="Search my certificates" />}
           {certs.state === 'ok' && certs.data.length === 0 && <span className="muted">None yet. Finish every lesson of a course and pass its quiz to earn one.</span>}
-          {certs.state === 'ok' && certs.data.map((c) => (
+          {certs.state === 'ok' && certs.data.length > 0 && myCerts.length === 0 && <span className="muted">No certificate matches.</span>}
+          {myCerts.map((c) => (
             <a key={c.id} className="mycourse mycert" href={c.courseId === FDE_COURSE.id ? href('certificate', 'final') : c.slug ? href('courses', c.slug, 'certificate') : href('verify', c.id)}>
               <span className="mycert-name"><Icon name="award" size={16} /> {c.course}</span>
               <span className="row small"><span className="certcode">{c.id}</span>{c.status === 'revoked' && <Badge tone="warn">Revoked</Badge>}</span>

@@ -65,7 +65,10 @@ export function Onboarding() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return; // typing is not an answer
+      if (e.key === 'Enter' && el?.closest?.('button, a')) return; // Enter on a focused button presses that button
       const n = Number(e.key);
       if (options && n >= 1 && n <= options.length) pick(options[n - 1].id);
       else if (e.key === 'Enter' && id === 'welcome') to(1, 'fwd');

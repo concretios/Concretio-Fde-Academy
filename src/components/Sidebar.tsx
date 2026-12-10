@@ -43,7 +43,7 @@ function useReviewSummary(enabled: boolean, page: string): { reviewer: boolean; 
 
 type Link = { to: string; label: string; icon: IconName; title: string; on: boolean };
 
-/** How many courses the menu lists before "View all": the rest are one click away in My courses, which has search. */
+/** How many courses the menu lists before "View all": the rest are one click away in My learning, which has search. */
 const MENU_COURSES = 5;
 
 // Open or closed, per group, remembered in this browser. Every group starts open.

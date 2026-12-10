@@ -204,9 +204,11 @@
 @page cert-landscape { size: A4 landscape; margin: 10mm; }
 @page cert-portrait { size: A4 portrait; margin: 10mm; }
 @page cert-square { size: 200mm 200mm; margin: 10mm; }
-.cta-board[data-orient='landscape'] { page: cert-landscape; }
-.cta-board[data-orient='portrait'] { page: cert-portrait; }
-.cta-board[data-orient='square'] { page: cert-square; }
+/* The named page sits on the root, not on the board: a named page on a nested box forces a break before it, so anything printed above
+   the board (a stray bar, an empty block) got a sheet of its own and the PDF came out with a blank first page. */
+html:has(.cta-board[data-orient='landscape']) { page: cert-landscape; }
+html:has(.cta-board[data-orient='portrait']) { page: cert-portrait; }
+html:has(.cta-board[data-orient='square']) { page: cert-square; }
 @media print {
   .cta-stage, .cta-page > .cta-stage { padding: 0; margin: 0; background: none; border: 0; border-radius: 0; }
   .cta-stage .cta-wrap { max-width: none; }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
 import { Button, EmptyState, IconButton, PageHead, SearchSelect, Skeleton } from '../ui';
-import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
+import { oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
 import { ask } from '../ui/confirm';
 import { useTablePage } from './Dashboards';
 
@@ -62,9 +62,8 @@ export function UsersPage() {
   const [qs, setQs] = useHashQuery();
   const tab = oneOf<Tab>(qs, 'tab', ['members', 'teams', 'roles'], 'members');
   const roleFilter = oneOf<'all' | Role>(qs, 'role', ['all', 'admin', 'manager', 'learner'], 'all');
-  const q = qs.get('q') ?? '';
+  const [q, setQ] = useQueryText();
   const setTab = (t: Tab) => setQs({ tab: orNull(t, 'members') });
-  const setQ = (v: string) => setQs({ q: orNull(v) });
   const setRoleFilter = (v: 'all' | Role) => setQs({ role: orNull(v, 'all') });
 
   const load = () => {

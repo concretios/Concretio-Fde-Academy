@@ -1655,9 +1655,12 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.get('/api/verify/:id', wrap(async (req, res) => {
     if (limited(`verify:${req.ip}`, 60, 60_000)) return res.status(429).json({ error: 'Too many checks. Wait a minute and try again.' });
     const id = normalizeCredential(String(req.params.id));
-    const c = CREDENTIAL_ID.test(id) ? await (await getStore()).getCertificate(id) : null;
+    const store = await getStore();
+    const c = CREDENTIAL_ID.test(id) ? await store.getCertificate(id) : null;
     if (!c) return res.status(404).json({ error: 'No certificate has this credential id' });
-    res.json({ certificate: toPublic(c) });
+    const settings = await store.getCertSettings();
+    const tid = pickTemplate(settings, 'certificate', c.templateId); // so the page can draw it the way it was issued
+    res.json({ certificate: toPublic(c), template: { id: tid, tweaks: resolveTweaks(settings, tid) } });
   }));
 
   app.get('/api/admin/certificates', requireUser, requireRole('admin'), wrap(async (_req, res) => {

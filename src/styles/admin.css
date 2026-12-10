@@ -22,7 +22,7 @@
 .feed .paged-list > li + li { border-top: 1px solid var(--border); border-radius: 0; }
 /* Home panels page with "Show more", and the list itself stops growing at 440 px and scrolls inside the panel, so a
    long Teams, Needs your action or Recent changes list can never stretch the page. */
-.adm-col .paged-list { max-height: 440px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.adm-col .paged-list { max-height: 440px; overflow-y: auto; overscroll-behavior-y: auto; scrollbar-width: thin; }
 
 /* Recent changes: text clamps to two lines, the time sits on the first line's baseline. */
 .feed li > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.45; }

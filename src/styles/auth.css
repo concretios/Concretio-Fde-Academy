@@ -158,3 +158,12 @@ html:root .authx .authx-submit.btn.primary:disabled { box-shadow: none; }
   .authx-title { font-size: 1.75rem; }
   .authx-hero h1 { font-size: 1.5rem; }
 }
+
+/* ---------- short screens (laptop with a tool bar, landscape phone): drop the fixed minimums so the page scrolls instead of clipping ---------- */
+@media (max-height: 700px) {
+  .authx { padding: 12px; }
+  .authx-book { min-height: 0; }
+  .authx-side { gap: 16px; padding-block: 24px; }
+  .authx-hero { min-height: 0; }
+  .authx-body { padding-block: 16px; }
+}

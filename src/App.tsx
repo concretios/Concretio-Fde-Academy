@@ -50,7 +50,7 @@ if (pathVerify) window.history.replaceState(null, '', `/#/verify/${pathVerify[1]
 
 function typing(t: EventTarget | null) {
   const el = t as HTMLElement | null;
-  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable || !!el.closest?.('[role=combobox],[role=textbox],[role=listbox],[role=dialog]'));
 }
 
 /** Routes only some roles may open. Every other route is open to anyone signed in. */
@@ -149,7 +149,7 @@ function AppInner() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isModalOpen()) return; // a dialog, drawer or palette owns the keyboard
+      if (isModalOpen() || e.defaultPrevented || e.repeat) return; // a dialog, drawer or palette owns the keyboard; a control that took the key keeps it
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen(true); return; }
       if (typing(e.target) || mod || e.altKey) return;
