@@ -43,11 +43,11 @@
 .lf-acard:hover .lf-acard-foot svg { transform: translateX(2px); }
 .lf-acard:hover .t-link { color: var(--link-hover); text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .lf-acard-foot svg { transition: none; } .lf-acard:hover .lf-acard-foot svg { transform: none; } }
-/* One collapsible section per module. From 1100 px two modules sit side by side so the right side is used;
+/* One collapsible section per module. Its radius is the card radius (12) plus the 12 px of padding around the cards, so the corners stay concentric. From 1100 px two modules sit side by side so the right side is used;
    each card list then fits one or two columns of its own half. */
 .lf-agroups { display: grid; gap: var(--space-4); align-items: start; }
 @media (min-width: 1100px) { .lf-agroups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.lf-agroup { min-width: 0; display: block; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
+.lf-agroup { min-width: 0; display: block; background: var(--surface); border: 1px solid var(--border); border-radius: calc(var(--radius) + var(--space-3)); padding: var(--space-3) var(--space-4); }
 .lf-agroup[open] > .lf-acards { margin-top: var(--space-3); }
 .lf-ahead { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; list-style: none; border-radius: var(--radius-sm); }
 .lf-ahead::-webkit-details-marker { display: none; }

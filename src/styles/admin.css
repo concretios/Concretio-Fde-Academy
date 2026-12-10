@@ -30,7 +30,7 @@
 
 /* Teams in the rail: a row per team, the table's four columns as a 2 x 2 block of labelled values. */
 .tmlist { padding: 6px; }
-.tmrow { display: grid; gap: var(--space-2); padding: 10px 12px; border-radius: 10px; color: var(--text); text-decoration: none; transition: background var(--fast); }
+.tmrow { display: grid; gap: var(--space-2); padding: 10px 12px; border-radius: calc(var(--radius) - 7px); color: var(--text); text-decoration: none; transition: background var(--fast); }
 .tmrow:hover { background: var(--surface2); }
 .tmrow .pwho b { font-weight: 600; }
 .tmstats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); margin: 0; padding-top: var(--space-2); border-top: 1px dashed var(--border); }
