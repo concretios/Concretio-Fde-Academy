@@ -1655,3 +1655,34 @@ h1, h2, h3, h4, .t-page, .t-section, .t-card, .tcard-title, .cc-title, .bld-card
   .btn:active:not(:disabled):not([aria-disabled='true']):not(.loading) { transform: scale(.97); }
   .rowact:active:not(:disabled) { transform: scale(.96); }
 }
+
+/* =====================================================================================================
+   Polish: hit areas
+   A control that is visually under 40 px keeps its size and layout; a transparent ::before reaches out to about 40 px.
+   Desktop with a fine pointer only (touch already gets 44 px minimums above). Reach stops short of where a neighbour begins:
+   the Members Actions icons sit 4 px apart, so they extend 4 px up and down but only 2 px sideways (areas meet, never overlap);
+   buttons packed edge to edge (.bld-move, sidebar nav rows) extend vertically only or not at all.
+   ===================================================================================================== */
+@media (hover: hover) and (pointer: fine) and (min-width: 980px) {
+  :is(.btn, .rowact, .iconbtn, .notifbtn, .lf-chip, .lc-chip, .admchip, .mbrtab, .bld-filter button, .bld-tab, .seg button, .navtoggle, .trail a, .lf-ahead) { position: relative; }
+  :is(.btn, .rowact, .iconbtn, .notifbtn, .lf-chip, .lc-chip, .admchip, .mbrtab, .bld-filter button, .bld-tab, .seg button, .navtoggle, .trail a, .lf-ahead)::before { content: ''; position: absolute; }
+  /* An absolutely placed box starts at the padding edge, so a control with a 1 px border needs 1 px more than the reach it should have. */
+  .btn::before { inset: -3px 0; }                         /* 36 -> 40 */
+  .btn.sm::before { inset: -5px 0; }                      /* 30 -> 38: rows of small buttons sit 8 px apart */
+  .rowact::before { inset: -5px; }                        /* 32 -> 40 */
+  .mbracts .rowact::before { inset: -5px -3px; }          /* 4 px apart: 36 x 40, never overlapping the next icon */
+  .iconbtn::before { inset: -3px; }                       /* 36 -> 40 */
+  .sidebar .collapse-btn::before { inset: -6px; }         /* 30 -> 40 */
+  .bld-move .iconbtn::before { inset: -5px 0; }           /* two buttons touch: vertical only */
+  .bld-opt .iconbtn::before { inset: -5px; }
+  .notifbtn::before { inset: -2px; }                      /* 38 -> 40 */
+  .lf-chip::before { inset: -4px 0; }                     /* 34 -> 40, rows 8 px apart */
+  .lc-chip::before { inset: -3px 0; }
+  .seg button::before { inset: -2px 0; }
+  .admchip::before { inset: -5px 0; }
+  .mbrtab::before { inset: -2px 0; }
+  .bld-filter button::before, .bld-tab::before { inset: -3px 0; } /* stays inside the 3 px padding of the segmented control */
+  .navtoggle::before { inset: -8px 0 0; }                 /* 24 -> 32: upward only, the first link sits right below */
+  .trail a::before { inset: -8px 0; }                     /* a one line link, 12 px above the pill */
+  .lf-ahead::before { inset: -10px -14px; }               /* the whole module header row, inside the card's padding */
+}
