@@ -9,6 +9,7 @@ import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
 import { oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
+import { templateById, TEMPLATES, type TemplateId, type TemplateShape } from '../../shared/certTemplates';
 import { Badge, Button, EmptyState, IconButton, LinkButton, PageHead, Rich, SearchSelect, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
@@ -123,9 +124,10 @@ function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
 const coverTone = (id: string) => [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % 6;
 
 /* ---------------- The editor ---------------- */
-interface Draft { title: string; summary: string; lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number; final: FinalAssessment | null }
-const EMPTY: Draft = { title: '', summary: '', lessons: [], quiz: [], passMark: 70, final: null };
-const toDraft = (c: Course): Draft => ({ title: c.title, summary: c.summary, lessons: c.body?.lessons ?? [], quiz: c.body?.quiz ?? [], passMark: c.body?.passMark ?? 70, final: c.body?.final ?? null });
+// certTemplateId and badgeTemplateId (null = the default) are not part of toInput: save() sends one only when the admin changed it, so a stale value never overwrites an assignment made elsewhere.
+interface Draft { title: string; summary: string; lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number; final: FinalAssessment | null; certTemplateId: TemplateId | null; badgeTemplateId: TemplateId | null }
+const EMPTY: Draft = { title: '', summary: '', lessons: [], quiz: [], passMark: 70, final: null, certTemplateId: null, badgeTemplateId: null };
+const toDraft = (c: Course): Draft => ({ title: c.title, summary: c.summary, lessons: c.body?.lessons ?? [], quiz: c.body?.quiz ?? [], passMark: c.body?.passMark ?? 70, final: c.body?.final ?? null, certTemplateId: c.certTemplateId ?? null, badgeTemplateId: c.badgeTemplateId ?? null });
 const toInput = (d: Draft) => ({ title: d.title, summary: d.summary, body: { lessons: d.lessons, quiz: d.quiz, passMark: d.passMark, final: d.final } });
 const backupKey = (slug: string | null) => `cca-builder:${slug ?? 'new'}`;
 let flash: string | null = null; // a message to show after a new course moves to its own address
@@ -200,7 +202,9 @@ function CourseEditor({ slug }: { slug: string | null }) {
   // Saves the content. Returns the saved course, or null when it failed (the message is shown).
   const save = async (): Promise<Course | null> => {
     if (!check.ok) { say('err', check.error); return null; }
-    const r = course ? await send('PUT', `/api/admin/courses/${course.id}`, toInput(d)) : await send('POST', '/api/admin/courses', toInput(d));
+    const was = JSON.parse(saved) as Draft;
+    const tpl = { ...(d.certTemplateId !== was.certTemplateId ? { certTemplateId: d.certTemplateId } : {}), ...(d.badgeTemplateId !== was.badgeTemplateId ? { badgeTemplateId: d.badgeTemplateId } : {}) };
+    const r = course ? await send('PUT', `/api/admin/courses/${course.id}`, { ...toInput(d), ...tpl }) : await send('POST', '/api/admin/courses', toInput(d));
     if (!r.ok) { say('err', r.error); return null; }
     const base = toDraft(r.course);
     releaseGuard(); // saved: the code below may move to the new address before this page re-renders as clean
@@ -237,7 +241,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
     if (ok) await runStatus(to)();
   };
 
-  const restore = () => { if (backup) { setD(backup); setBackup(null); } };
+  const restore = () => { if (backup) { setD({ ...backup, certTemplateId: backup.certTemplateId ?? course?.certTemplateId ?? null, badgeTemplateId: backup.badgeTemplateId ?? course?.badgeTemplateId ?? null }); setBackup(null); } };
   const discard = () => { setBackup(null); try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ } };
 
   // Lessons and questions: add, edit, move and remove.
@@ -395,6 +399,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
               <textarea value={d.summary} maxLength={LIMITS.summary} rows={3} onChange={(e) => set({ summary: e.target.value })} placeholder="One or two sentences shown on the course card" />
             </label>
             {course && <p className="muted small">Link: <a href={href('courses', course.slug)}>#/courses/{course.slug}</a>. It stays the same when you rename the course.</p>}
+            {course && <TemplatePicks cert={d.certTemplateId} badge={d.badgeTemplateId} onChange={(patch) => set(patch)} />}
           </div>
         </div>
       </section>
@@ -895,6 +900,28 @@ function ReviewerPicker({ course, onChange }: { course: Course; onChange: (revie
         {err && <span className="small warnText" role="alert">{err}</span>}
       </div>
     </section>
+  );
+}
+
+/** Which certificate and badge template this course uses. The first option of each is the default, so a course with no choice always has one. */
+function TemplatePicks({ cert, badge, onChange }: { cert: TemplateId | null; badge: TemplateId | null; onChange: (patch: Partial<Draft>) => void }) {
+  const res = useApi('/api/admin/cert-settings', (j) => j.settings as { defaultCertificate: TemplateId; defaultBadge: TemplateId });
+  const one = (shape: TemplateShape, label: string, value: TemplateId | null, key: 'certTemplateId' | 'badgeTemplateId') => {
+    const def = res.state === 'ok' ? templateById(shape === 'certificate' ? res.data.defaultCertificate : res.data.defaultBadge)?.name : null;
+    return (
+      <label className="bld-field"><span>{label}</span>
+        <select className="input" value={value ?? ''} onChange={(e) => onChange({ [key]: (e.target.value || null) as TemplateId | null })}>
+          <option value="">{def ? `Default (${def})` : 'Default'}</option>
+          {TEMPLATES.filter((t) => t.shape === shape).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      </label>
+    );
+  };
+  return (
+    <div className="stack">
+      <div className="ctt-picks">{one('certificate', 'Certificate template', cert, 'certTemplateId')}{one('badge', 'Badge template', badge, 'badgeTemplateId')}</div>
+      <p className="muted small">The look of the certificate and badge learners get. Change the default or the designs under <a href="#/certificates?tab=templates">Certificates</a>.</p>
+    </div>
   );
 }
 
