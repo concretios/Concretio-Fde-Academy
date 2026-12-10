@@ -9,7 +9,7 @@ import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
 import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
-import { Badge, Button, Crumbs, LinkButton, PageHead, Rich } from '../ui';
+import { Badge, Button, EmptyState, IconButton, LinkButton, PageHead, Rich, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
 import { Icon, type IconName } from '../ui/icons';
@@ -61,7 +61,7 @@ function CourseList() {
   ];
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Course builder" back={{ href: href(), label: 'Home' }}>Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
+      <PageHead kicker="Manage" title="Course builder">Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
       <div className="bld-stats" role="tablist" aria-label="Show courses">
         {stats.map((s) => (
           <button key={s.k} role="tab" aria-selected={f === s.k} className={`card bld-stat ${s.tone}${f === s.k ? ' on' : ''}`} onClick={() => setF(s.k)}>
@@ -75,9 +75,9 @@ function CourseList() {
         <LinkButton variant="primary" href={href('build', 'new')}><Icon name="plus" size={16} />New course</LinkButton>
       </div>
       {note && <div className="card bld-msg ok" role="status">{note}</div>}
-      {res.state === 'loading' && <div className="bld-grid">{[0, 1, 2].map((i) => <div key={i} className="card skel bld-skel" />)}</div>}
+      {res.state === 'loading' && <div className="bld-grid">{[0, 1, 2].map((i) => <Skeleton key={i} className="card bld-skel" lines={4} />)}</div>}
       {res.state === 'error' && <div className="card notice">{res.error}</div>}
-      {res.state === 'ok' && shown.length === 0 && <p className="muted">No {f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses yet.</p>}
+      {res.state === 'ok' && shown.length === 0 && <EmptyState title={`No ${f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses yet.`} />}
       <ul className="bld-grid">
         {shown.map((c, i) => <BuilderCard key={c.id} c={c} i={i} />)}
       </ul>
@@ -178,7 +178,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
   const errRef = useRef<HTMLDivElement>(null);
   const say = (tone: 'err' | 'ok', text: string) => { setMsg({ tone, text }); if (tone === 'err') requestAnimationFrame(() => errRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); };
 
-  if (slug && res.state === 'loading') return <p className="muted">Loading the course...</p>;
+  if (slug && res.state === 'loading') return <div className="stack page-gap"><PageHead kicker="Manage" title="Course builder" /><Skeleton className="adm-skel" lines={6} /></div>;
   if (slug && res.state === 'error') return <div className="card stack"><b>{res.error === 'not-found' ? 'This course does not exist.' : res.error}</b><div><LinkButton href={href('build')} size="sm">All courses</LinkButton></div></div>;
   if (course?.builtin) return <div className="card stack"><b>The FDE Program is built in and cannot be edited here.</b><div><LinkButton href={href('build')} size="sm">All courses</LinkButton></div></div>;
 
@@ -249,8 +249,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
   const kinds = { quiz: d.lessons.filter((l) => kindOf(l) === 'quiz').length, assignment: d.lessons.filter((l) => kindOf(l) === 'assignment').length };
   return (
     <div className="stack bld-edit">
-      <Crumbs items={[{ label: 'Course builder', href: href('build') }, { label: course ? course.title : 'New course' }]} />
-      <PageHead kicker={course ? STATUS_LABEL[status] : 'New course'} title={d.title.trim() || 'Untitled course'} />
+      <PageHead kicker={course ? STATUS_LABEL[status] : 'New course'} title={d.title.trim() || 'Untitled course'} trail={[{ label: 'Course builder', href: href('build') }]} />
 
       <div className="bld-bar" role="toolbar" aria-label="Course actions">
         <span className="bld-state">
@@ -493,7 +492,7 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
           {up && (
             <div className="bld-up" role="status" aria-live="polite">
               <span className="grow">Uploading {up.name}</span><b>{up.pct}%</b>
-              <button type="button" className="admlink" onClick={() => cancel.current?.abort()}>Cancel</button>
+              <Button size="sm" variant="ghost" onClick={() => cancel.current?.abort()}>Cancel</Button>
               <span className="bld-upbar" style={{ ['--p' as string]: `${up.pct}%` }} aria-hidden="true" />
             </div>
           )}
@@ -563,9 +562,9 @@ function HandIns({ courseId }: { courseId: string }) {
           <button role="tab" aria-selected={show === 'all'} className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All</button>
         </div>
       </div>
-      {list.state === 'loading' && <p className="muted small">Loading...</p>}
+      {list.state === 'loading' && <Skeleton lines={3} />}
       {list.state === 'error' && <p className="small warnText">{list.error}</p>}
-      {list.state === 'ok' && rows.length === 0 && <p className="muted small">{show === 'waiting' ? 'Nothing waiting for review.' : 'No hand-ins yet. Learners hand in from the assignment step of the course.'}</p>}
+      {list.state === 'ok' && rows.length === 0 && <EmptyState title={show === 'waiting' ? 'Nothing waiting for review.' : 'No hand-ins yet. Learners hand in from the assignment step of the course.'} />}
       <ul className="handins">{rows.map((x) => <HandInRow key={`${x.userId}:${x.lessonId}`} x={x} courseId={courseId} onDone={list.reload} />)}</ul>
     </section>
   );
@@ -640,8 +639,8 @@ function CourseFiles({ courseId, enabled, missing, tick }: { courseId: string; e
                 <span className="bld-fkind" aria-hidden="true">{m.kind === 'image' ? 'IMG' : m.kind === 'video' ? 'VID' : m.kind === 'audio' ? 'AUD' : 'DOC'}</span>
                 <span className="bld-fname"><a href={`/api/media/${m.id}`} target="_blank" rel="noreferrer">{m.name}</a><small className="muted">{sizeLabel(m.size)}</small></span>
                 {m.used ? <Badge tone="ok">In a lesson</Badge> : <Badge>Not used</Badge>}
-                <button type="button" className="admlink" onClick={() => void copy(m)}>{copied === m.id ? 'Copied' : 'Copy line'}</button>
-                {!m.used && <button type="button" className="admlink" onClick={() => void del(m)}>Delete</button>}
+                <Button size="sm" variant="ghost" onClick={() => void copy(m)}>{copied === m.id ? 'Copied' : 'Copy line'}</Button>
+                {!m.used && <IconButton icon="trash" label={`Delete ${m.name}`} tone="danger" onClick={() => void del(m)} />}
               </li>
             ))}
           </ul>

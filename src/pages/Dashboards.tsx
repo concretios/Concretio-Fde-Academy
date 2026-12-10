@@ -173,7 +173,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
   const cur = people.find((p) => p.id === sel) ?? null;
   const pg = useTablePage(rows, 10);
 
-  if (!live.length) return <div className="admempty">{scopeLabel === 'team' ? 'No one reports to you yet. An admin sets who reports to you on the Teams tab of Members and roles.' : 'No one in this team yet.'}</div>;
+  if (!live.length) return <EmptyState title={scopeLabel === 'team' ? 'No one reports to you yet. An admin sets who reports to you on the Teams tab of Members and roles.' : 'No one in this team yet.'} />;
   return (
     <>
       <div className="kpis">

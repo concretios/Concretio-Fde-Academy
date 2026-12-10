@@ -11,7 +11,7 @@ import { ago, pctOf, shortTitle, summarize, type CohortRow, type CourseCard, typ
 import { href } from '../lib/router';
 import { useQueryText } from '../lib/hashQuery';
 import { lessonById } from '../content';
-import { Badge, Button, PageHead, Progress, Skeleton, StatCard } from '../ui';
+import { Badge, Button, EmptyState, PageHead, Progress, Skeleton, StatCard } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { Avatar, Panel, useTablePage } from './Dashboards';
 
@@ -273,7 +273,7 @@ function PeopleView({ org }: { org: boolean }) {
       )}
       <Panel title={org ? 'Everyone' : 'Direct reports'} action={!org ? <Button size="sm" onClick={exportCsv}><Icon name="list" size={15} />Export CSV</Button> : undefined}>
         <div className="ins-pad"><input className="input catq" type="search" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" /></div>
-        {people.length === 0 ? <p className="muted ins-pad">{org ? 'No learners yet.' : 'Nobody reports to you yet. An admin sets this on Members and roles.'}</p> : shown.length === 0 ? <p className="muted ins-pad">No people match this search. <button type="button" className="admlink" onClick={() => setQ('')}>Clear search</button></p> : (
+        {people.length === 0 ? <EmptyState title={org ? 'No learners yet.' : 'Nobody reports to you yet. An admin sets this on Members and roles.'} /> : shown.length === 0 ? <EmptyState title="No people match this search." action={<Button size="sm" onClick={() => setQ('')}>Clear search</Button>} /> : (
           <PeopleTable shown={shown} list={list} time={time} lastActive={lastActive} completedOf={completedOf} />
         )}
       </Panel>

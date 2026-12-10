@@ -7,8 +7,8 @@ import { day1Done, moduleStats, overall } from '../lib/stats';
 import { SF_LEVELS } from '../lib/sfProgram';
 import { requiredSfItems } from '../lib/sfPath';
 import { sfLevelStats } from './Salesforce';
-import { Badge, Button, PageHead, Progress } from '../ui';
-import { href } from '../lib/router';
+import { Badge, Button, EmptyState, PageHead, Progress, Skeleton, StatCard } from '../ui';
+import { useTablePage } from './Dashboards';
 import { CloseButton, Modal } from '../ui/Modal';
 import { closeKey, oneOf, orNull, useHashQuery } from '../lib/hashQuery';
 
@@ -123,6 +123,7 @@ export function AdminPage() {
     });
   }, [table, q, path, status, day1, fin, mod, recent, sort]);
 
+  const pg = useTablePage(shown, 15);
   const selIx = sel ? shown.findIndex((r) => r.id === sel) : -1;
   const cur = selIx >= 0 ? shown[selIx] : null;
   // Arrow keys step through the people while the drawer is open (Esc is the Modal's).
@@ -138,7 +139,7 @@ export function AdminPage() {
   const title = team ? 'FDE detail: my team' : 'FDE detail';
   if (auth.status !== 'user') return <PageHead title={title}>Sign in with an admin or manager account to see this page.</PageHead>;
   if (err) return <PageHead title={title}>{err === 'Not allowed for your role' ? 'This page is for admins and managers. Ask an admin to change your role.' : err}</PageHead>;
-  if (!rows) return <PageHead title={title}>Loading...</PageHead>;
+  if (!rows) return <div className="admwide stack page-gap"><PageHead kicker="Manage" title={title} /><div className="kpis">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="kpi skel" />)}</div><Skeleton className="adm-skel" lines={8} /></div>;
 
   const anyFilter = !!q || path !== 'all' || status !== 'all' || day1 !== 'all' || fin !== 'all' || mod !== 'all' || recent !== 'all';
   const clear = () => setQs({ q: null, path: null, status: null, day1: null, fin: null, mod: null, recent: null });
@@ -165,19 +166,19 @@ export function AdminPage() {
   const keyOpen = (id: string) => (e: ReactKey<HTMLTableRowElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRow(id); } };
 
   return (
-    <div className="admwide">
-      <PageHead kicker="Manage" title={title} back={{ href: href(), label: 'Home' }}>{team
+    <div className="admwide stack page-gap">
+      <PageHead kicker="Manage" title={title}>{team
         ? 'FDE Program progress of your direct reports, module by module. Click a row for the full detail.'
         : 'FDE Program progress of every learner, module by module. Filter, export, and click a row for the full detail.'}</PageHead>
-      {team && table.length === 0 && <div className="admempty">No one reports to you yet. An admin sets who reports to you on the Teams tab of Members and roles.</div>}
+      {team && table.length === 0 && <EmptyState title="No one reports to you yet. An admin sets who reports to you on the Teams tab of Members and roles." />}
 
-      <div className="admtiles">
-        <div className="admtile"><span>{shown.length !== table.length ? 'Showing' : 'People'}</span><b>{shown.length}{shown.length !== table.length && <small> of {table.length}</small>}</b></div>
-        <div className="admtile"><span>Average progress</span><b>{avg}%</b></div>
-        <div className="admtile"><span>Salesforce FDE</span><b>{sfRows.length}<small> avg {sfAvg}%</small></b></div>
-        <div className="admtile"><span>Day 1 proof done</span><b>{shown.filter((r) => r.day1).length}</b></div>
-        <div className="admtile"><span>Final passed</span><b>{shown.filter((r) => r.final).length}</b></div>
-        <div className={`admtile${shown.some((r) => r.state === 'stalled') ? ' warn' : ''}`}><span>Stalled {STALLED_DAYS}+ days</span><b>{shown.filter((r) => r.state === 'stalled').length}</b></div>
+      <div className="kpis">
+        <StatCard icon="users" label={shown.length !== table.length ? 'Showing' : 'People'} value={shown.length} hint={shown.length !== table.length ? `of ${table.length}` : undefined} />
+        <StatCard icon="route" label="Average progress" value={`${avg}%`} />
+        <StatCard icon="layers" label="Salesforce FDE" value={sfRows.length} hint={`avg ${sfAvg}%`} />
+        <StatCard icon="check" label="Day 1 proof done" value={shown.filter((r) => r.day1).length} />
+        <StatCard icon="award" label="Final passed" value={shown.filter((r) => r.final).length} />
+        <StatCard icon="flag" label={`Stalled ${STALLED_DAYS}+ days`} value={shown.filter((r) => r.state === 'stalled').length} tone={shown.some((r) => r.state === 'stalled') ? 'warn' : undefined} />
       </div>
 
       <div className="admchips">
@@ -219,40 +220,43 @@ export function AdminPage() {
       </div>
 
       {shown.length === 0 ? (
-        <div className="admempty">No learners match these filters. <button type="button" className="admlink" onClick={clear}>Clear filters</button></div>
+        <EmptyState title="No learners match these filters." action={<Button size="sm" onClick={clear}>Clear filters</Button>} />
       ) : (
-        <div className="admtablewrap">
+        <>
+        <div className={`admtablewrap${pg.wrap}`}>
           <table className="admtable">
             <thead>
               <tr>
-                <th>Learner</th><th>Overall</th><th>Salesforce</th><th>Milestones</th><th>Modules</th><th>Now on</th><th>Last active</th>
+                <th>Learner</th><th>Overall</th><th>Salesforce</th><th>Milestones</th><th>Modules</th><th>Now on</th><th className="num">Last active</th>
               </tr>
             </thead>
-            <tbody>
-              {shown.map((r, ri) => (
+            <tbody ref={pg.body}>
+              {pg.rows.map((r, ri) => (
                 <tr key={r.id} className={`admrow${sel === r.id ? ' sel' : ''}`} tabIndex={0} onClick={() => openRow(r.id)} onKeyDown={keyOpen(r.id)} style={{ ['--i' as string]: Math.min(ri, 14) }} aria-label={`Open detail for ${r.name}`}>
                   <td className="admwho">
-                    <b>{r.name}</b>
-                    <span className="small muted">{r.email}</span>
+                    <b title={r.name}>{r.name}</b>
+                    <span className="small muted" title={r.email}>{r.email}</span>
                     <span className="admtags">{r.sf ? <Badge tone="ok">Salesforce FDE</Badge> : <Badge>Claude academy</Badge>}{r.state === 'stalled' && <Badge tone="warn">Stalled</Badge>}{r.state === 'finished' && <Badge tone="ok">Finished</Badge>}</span>
                   </td>
-                  <td className="admpct"><Progress value={r.pct} /><span className="small">{r.pct}%</span></td>
-                  <td className="admpct">{r.sf ? <><Progress value={r.sfPct} /><span className="small">{r.sfDone} of {r.sfTotal}, {r.sfPct}%</span></> : <span className="small muted">Not on the program</span>}</td>
-                  <td className="admmile">
+                  <td className="admpct" data-label="Overall"><Progress value={r.pct} /><span className="small">{r.pct}%</span></td>
+                  <td className="admpct" data-label="Salesforce">{r.sf ? <><Progress value={r.sfPct} /><span className="small">{r.sfDone} of {r.sfTotal}, {r.sfPct}%</span></> : <span className="small muted">Not on the program</span>}</td>
+                  <td className="admmile" data-label="Milestones">
                     <span className={`admdot${r.day1 ? ' on' : ''}`} title={r.day1 ? 'Day 1 proof done' : 'Day 1 proof open'}>Day 1</span>
                     <span className={`admdot${r.final ? ' on' : ''}`} title={r.final ? 'Final passed' : 'Final open'}>Final</span>
                   </td>
-                  <td>
+                  <td data-label="Modules">
                     <span className="admstrip">{r.mods.map((v, i) => <i key={i} className={v === 100 ? 'full' : ''} style={{ ['--pc' as string]: `${v}%` }} title={`M${modules[i].number} ${modules[i].title}: ${v}%`} />)}</span>
                     <span className="small muted admstripn">{r.modsDone} of {modules.length} done</span>
                   </td>
-                  <td className="small">{nowOn(r)}</td>
-                  <td className="small muted" title={shownDay(r.active)}>{ago(r.active)}</td>
+                  <td className="small" data-label="Now on">{nowOn(r)}</td>
+                  <td className="small muted num" data-label="Last active" title={shownDay(r.active)}>{ago(r.active)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        {pg.foot}
+        </>
       )}
 
       {cur && (

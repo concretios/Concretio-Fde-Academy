@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
-import { Badge, Button, EmptyState, IconButton, LinkButton, PageHead } from '../ui';
+import { Badge, Button, EmptyState, IconButton, LinkButton, PageHead, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
 import { Icon } from '../ui/icons';
@@ -25,7 +25,7 @@ export function GroupsPage({ id }: { id?: string }) {
   const groups = useApi('/api/admin/groups', (j) => (j.groups ?? []) as Group[]);
   const people = useApi('/api/admin/users', (j) => (j.users ?? []) as PickPerson[]);
   if (roleOf(auth.user) !== 'admin') return <div className="card stack"><b>Only admins manage groups.</b><div><LinkButton href="#/" size="sm">Back to Home</LinkButton></div></div>;
-  if (groups.state === 'loading') return <PageHead kicker="Manage" title="Groups">Loading...</PageHead>;
+  if (groups.state === 'loading') return <div className="stack page-gap"><PageHead kicker="Manage" title="Groups" /><Skeleton className="adm-skel" lines={5} /></div>;
   if (groups.state === 'error') return <div className="card notice">{groups.error}</div>;
   const all = people.state === 'ok' ? people.data : [];
   if (id) {
