@@ -4,6 +4,7 @@ import { Sidebar, LOGO_FULL } from './components/Sidebar';
 import { TreeOverlay } from './components/Tree';
 import { CourseBar } from './components/CourseBar';
 import { initAuth, roleOf, useAuth } from './lib/auth';
+import { isModalOpen } from './lib/dialog';
 import { href, useRouteState } from './lib/router';
 import { nextAction } from './lib/stats';
 import { useProgress } from './lib/store';
@@ -36,7 +37,8 @@ import { LoginPage } from './pages/Login';
 import { Dashboard, ProgressPage } from './pages/Overview';
 import { GlossaryPage, StartPage } from './pages/Start';
 import { AssignmentsPage, FinalPage, PlaygroundPage, ResourcesPage } from './pages/Practice';
-import { ConceptDrawer, PageHead } from './ui';
+import { Button, ConceptDrawer, LinkButton, PageHead } from './ui';
+import { ConfirmHost } from './ui/confirm';
 import { Icon } from './ui/icons';
 
 const COLLAPSE_KEY = 'cca-sidebar-collapsed';
@@ -50,7 +52,29 @@ function typing(t: EventTarget | null) {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 }
 
-export function App() {
+/** Routes only some roles may open. Every other route is open to anyone signed in. */
+const ROUTE_ROLES: Record<string, readonly ('admin' | 'manager' | 'learner')[]> = {
+  users: ['admin'], activity: ['admin'], groups: ['admin'], certificates: ['admin'], build: ['admin'],
+  due: ['admin', 'manager'], team: ['admin', 'manager'], admin: ['admin', 'manager'],
+};
+
+/** The two exits of a dead end: Home, and one step back in history. */
+function Exits() {
+  return <div className="row" style={{ marginTop: 12 }}><LinkButton href={href()}>Back to Home</LinkButton><Button variant="ghost" onClick={() => window.history.back()}>Go back</Button></div>;
+}
+
+function NotForYourRole({ admins }: { admins: boolean }) {
+  return (
+    <>
+      <PageHead title="Not available">
+        {admins ? 'This page is for admins only.' : 'This page is for managers and admins.'} Ask an admin if you need access.
+      </PageHead>
+      <Exits />
+    </>
+  );
+}
+
+function AppInner() {
   const { now, page: route } = useRouteState();
   const p = useProgress();
   const auth = useAuth();
@@ -76,12 +100,35 @@ export function App() {
   const lockToggle = useCallback(() => { clearTimeout(peekTimer.current); setPeek(false); toggleCollapsed(); }, [toggleCollapsed]);
   const progressRef = useRef(p);
   progressRef.current = p;
+  // A manager or admin who never answered the FDE setup questions goes Home with the shortcuts, not into the wizard.
+  const homeFirst = useRef(false);
+  homeFirst.current = auth.status === 'user' && roleOf(auth.user) !== 'learner' && !p.profile.done;
 
   useEffect(() => { document.documentElement.dataset.theme = p.theme; }, [p.theme]);
   useEffect(() => { void initAuth(); startAcademyWatch(); }, []);
   // Time on lessons is counted only for signed-in people (see lib/heartbeat).
   useEffect(() => { if (auth.status === 'user') startHeartbeat(); }, [auth.status]);
   useEffect(() => setOpen(false), [now.join('/')]);
+  // Each page gets its own tab title (its heading), and after a move to another page the keyboard starts at the top of it.
+  const mainRef = useRef<HTMLElement>(null);
+  const routeKey = route.join('/');
+  useEffect(() => {
+    // Sub-routes share a heading with their parent or sibling (#/insights/team and #/team, #/tiers/1), so they add the route's own label.
+    const set = () => {
+      const h = document.querySelector('h1')?.textContent?.trim();
+      const [a, b] = route;
+      const t = !h ? '' : !b ? h : a === 'insights' ? `Insights: ${h}` : a === 'playground' ? `Playground: ${b}` : a === 'tiers' ? `${h}: Tier ${b}` : h;
+      document.title = t ? `${t} | Concretio Academy` : 'Concretio Academy';
+    };
+    set();
+    const t = setTimeout(set, 600); // a page that loads its data shows its real heading a moment later
+    return () => clearTimeout(t);
+  }, [routeKey, auth.status, loaded]);
+  const firstRoute = useRef(true);
+  useEffect(() => {
+    if (firstRoute.current) { firstRoute.current = false; return; }
+    mainRef.current?.focus({ preventScroll: true });
+  }, [routeKey]);
   useEffect(() => {
     if (auth.status !== 'user') setLoaded(false);
     else if (auth.sync === 'saved' || auth.sync === 'error') setLoaded(true);
@@ -89,6 +136,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isModalOpen()) return; // a dialog, drawer or palette owns the keyboard
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen(true); return; }
       if (typing(e.target) || mod || e.altKey) return;
@@ -96,10 +144,10 @@ export function App() {
       else if (e.key === '?') { setHelp(true); }
       else if (e.key === '[') { toggleCollapsed(); }
       else if (e.key === 'Escape') { setHelp(false); }
-      else if (e.key.toLowerCase() === 'c') { window.location.hash = nextAction(progressRef.current).href; }
+      else if (e.key.toLowerCase() === 'c') { window.location.hash = homeFirst.current ? '#/' : nextAction(progressRef.current).href; }
       else if (e.key.toLowerCase() === 'g') { gPressed.current = Date.now(); }
       else if (Date.now() - gPressed.current < 1200) {
-        const dest: Record<string, string> = { h: '#/', d: '#/fde', p: '#/path', l: '#/playground' };
+        const dest: Record<string, string> = { h: '#/', d: homeFirst.current ? '#/' : '#/fde', p: homeFirst.current ? '#/' : '#/path', l: homeFirst.current ? '#/' : '#/playground' };
         const k = e.key.toLowerCase();
         if (dest[k]) { window.location.hash = dest[k]; gPressed.current = 0; }
       }
@@ -124,8 +172,12 @@ export function App() {
   // Each person lands on the home that fits their role: a learner on their courses, a manager on their team,
   // an admin on the health of the academy.
   const role = roleOf(auth.user);
+  // Pages for some roles only. Checked here, before the page renders, so no page can show its controls to the wrong
+  // role (the server refuses the calls anyway). Add a route here when it gets a role-only page.
+  const allowed = ROUTE_ROLES[a ?? ''];
   let page;
-  if (!a) page = auth.status !== 'user' ? <CatalogPage home /> : role === 'admin' ? <AdminHome /> : role === 'manager' ? <TeamPage home /> : <CatalogPage home />;
+  if (allowed && (auth.status !== 'user' || !allowed.includes(role))) page = <NotForYourRole admins={allowed.length === 1} />;
+  else if (!a) page = auth.status !== 'user' ? <CatalogPage home /> : role === 'admin' ? <AdminHome /> : role === 'manager' ? <TeamPage home /> : <CatalogPage home />;
   else if (a === 'fde') page = <Dashboard />;
   else if (a === 'start') page = <StartPage />;
   else if (a === 'glossary') page = <GlossaryPage />;
@@ -157,7 +209,7 @@ export function App() {
   else if (a === 'insights') page = <InsightsPage key={b ?? ''} tab={b} />;
   else if (a === 'certificates') page = <CertificatesAdminPage />;
   else if (a === 'build') page = <CourseBuilderPage key={b ?? ''} slug={b} />;
-  else page = <PageHead title="Page not found"><a href={href()}>Back to Home</a></PageHead>;
+  else page = <><PageHead title="Page not found">This page does not exist.</PageHead><Exits /></>;
 
   // The highlight follows the click immediately; the page below catches up without blocking it.
   const activeRoute = now[0];
@@ -165,6 +217,8 @@ export function App() {
   const inFde = isFdeRoute(a);
   return (
     <div className={`app${collapsed ? ' rail' : ''}${collapsed && !peek ? ' collapsed' : ''}${collapsed && peek ? ' peek' : ''}`}>
+      {/* A hash link would be read as a route, so the skip link only moves focus. */}
+      <a className="skip" href={window.location.hash || '#/'} onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}>Skip to content</a>
       <div className="mobilebar">
         <button className="iconbtn" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="menu" size={20} /></button>
         <a href="#/" className="mobilebrand" aria-label="Concretio Academy, home"><img src={LOGO_FULL} alt="Concretio" height={22} /><span>Academy</span></a>
@@ -174,7 +228,7 @@ export function App() {
       </div>
       <Sidebar active={active} activeSub={now[1]} open={open} collapsed={collapsed && !peek} peeking={collapsed && peek} onToggleCollapsed={lockToggle} onPeek={onPeek} onHelp={openHelp} />
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
-      <main className="main">
+      <main className="main" id="main" tabIndex={-1} ref={mainRef}>
         <NotificationBell className="notif-desk" />
         {inFde && <CourseBar active={now[0]!} />}
         {/* A short fade when moving between sections; pages inside one section keep their state. */}
@@ -187,4 +241,9 @@ export function App() {
       <Celebration />
     </div>
   );
+}
+
+// ConfirmHost lives at the root so ask() works in every state: loading, guest, verify and reset pages too.
+export function App() {
+  return <><AppInner /><ConfirmHost /></>;
 }

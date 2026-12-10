@@ -6,8 +6,10 @@ import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { ago, DAY, initials, pctOf, shortTitle, STALL_DAYS, STATE_LABEL, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
+import { closeKey, oneOf, orNull, useHashQuery } from '../lib/hashQuery';
 import { Badge, LinkButton, PageHead, Progress } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
+import { CloseButton, Modal } from '../ui/Modal';
 import { greeting } from './Courses';
 
 /* ---------------- small building blocks ---------------- */
@@ -47,70 +49,82 @@ function Loading({ title }: { title: string }) {
 
 const cohortUrl = '/api/admin/cohort';
 const pickCohort = (j: any) => (j.learners ?? []) as CohortRow[];
+/** "1 person reports to you." or "4 people report to you." */
+const reportLine = (n: number) => (n === 1 ? '1 person reports to you.' : `${n} people report to you.`);
+/** When someone last did anything, said as a full phrase so it never reads as the date of a reason next to it. */
+const lastActive = (t: number) => (t ? `Last active ${ago(t).toLowerCase()}` : 'Never active');
+
 const pickCourses = (j: any) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.status === 'published');
 
 /* ---------------- person drawer: everything about one person, on demand ---------------- */
 function PersonDrawer({ person, courses, onClose }: { person: Person; courses: CourseCard[]; onClose: () => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
   return (
-    <>
-      <div className="admscrim" onClick={onClose} />
-      <aside className="admdrawer" role="dialog" aria-label={`Detail for ${person.name}`}>
-        <div className="admdhead">
-          <div className="pwho"><Avatar name={person.name} /><span><b>{person.name}</b><small>{person.email}</small></span></div>
-          <button type="button" className="iconbtn plain" onClick={onClose} aria-label="Close detail">✕</button>
+    <Modal open onClose={onClose} label={`Detail for ${person.name}`} kind="drawer" className="admdrawer">
+      <div className="admdhead">
+        <div className="pwho"><Avatar name={person.name} /><span><b>{person.name}</b><small>{person.email}</small></span></div>
+        <CloseButton onClick={onClose} />
+      </div>
+      <div className="admdbody">
+        <div className="admdgrid">
+          <div><span className="small muted">Status</span><b>{STATE_LABEL[person.state]}</b></div>
+          <div><span className="small muted">Average</span><b>{person.avg}%</b></div>
+          <div><span className="small muted">Last active</span><b>{ago(person.updatedAt)}</b></div>
         </div>
-        <div className="admdbody">
-          <div className="admdgrid">
-            <div><span className="small muted">Status</span><b>{STATE_LABEL[person.state]}</b></div>
-            <div><span className="small muted">Average</span><b>{person.avg}%</b></div>
-            <div><span className="small muted">Last active</span><b>{ago(person.updatedAt)}</b></div>
-          </div>
-          {person.reasons.length > 0 && <div className="reasons">{person.reasons.map((r) => <span key={r} className="reason">{r}</span>)}</div>}
-          <h3>Courses</h3>
-          {courses.map((c) => {
-            const s = person.course[c.id]!;
-            return (
-              <div key={c.id} className="admmrow">
-                <span className="small">{c.builtin ? 'FDE Program' : shortTitle(c.title)}</span>
-                <Progress value={s.pct} tone={s.pct === 100 ? 'ok' : undefined} />
-                <span className="small">{s.started ? `${s.pct}%` : '-'}</span>
-              </div>
-            );
-          })}
-          <h3>Quiz results</h3>
-          {person.quizzes.length === 0 ? <p className="small muted">No quiz taken yet.</p> : (
-            <ul className="qlist">
-              {person.quizzes.slice(0, 12).map((q) => (
-                <li key={q.what + q.at}>
-                  <span className={`qdot ${q.passed ? 'ok' : 'bad'}`} aria-hidden="true" />
-                  <span className="qwhat">{q.what}</span>
-                  <span className="qscore">{q.best}/{q.total}</span>
-                  <span className="qwhen">{ago(q.at)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="admdfoot">
-          <a className="btn sm" href={`mailto:${person.email}`}><Icon name="mail" size={14} />Email {person.name.split(' ')[0]}</a>
-          <span className="admspacer" />
-          <a className="btn sm ghost" href="#/admin">FDE detail</a>
-        </div>
-      </aside>
-    </>
+        {person.reasons.length > 0 && <div className="reasons">{person.reasons.map((r) => <span key={r} className="reason">{r}</span>)}</div>}
+        <h3>Courses</h3>
+        {courses.map((c) => {
+          const s = person.course[c.id]!;
+          return (
+            <div key={c.id} className="admmrow">
+              <span className="small">{c.builtin ? 'FDE Program' : shortTitle(c.title)}</span>
+              <Progress value={s.pct} tone={s.pct === 100 ? 'ok' : undefined} />
+              <span className="small">{s.started ? `${s.pct}%` : '-'}</span>
+            </div>
+          );
+        })}
+        <h3>Quiz results</h3>
+        {person.quizzes.length === 0 ? <p className="small muted">No quiz taken yet.</p> : (
+          <ul className="qlist">
+            {person.quizzes.slice(0, 12).map((q) => (
+              <li key={q.what + q.at}>
+                <span className={`qdot ${q.passed ? 'ok' : 'bad'}`} aria-hidden="true" />
+                <span className="qwhat">{q.what}</span>
+                <span className="qscore">{q.best}/{q.total}</span>
+                <span className="qwhen">{ago(q.at)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="admdfoot">
+        <a className="btn sm" href={`mailto:${person.email}`}><Icon name="mail" size={14} />Email {person.name.split(' ')[0]}</a>
+        <span className="admspacer" />
+        <a className="btn sm ghost" href={`#/admin?u=${encodeURIComponent(person.id)}`}>FDE detail</a>
+      </div>
+    </Modal>
   );
 }
 
+/** Table filters of the team view, set by the admin home's "Needs your action" rows (#/team?filter=stalled). */
+const FILTERS = {
+  all: { label: 'Everyone', match: (_: Person) => true },
+  stalled: { label: `Stalled ${STALL_DAYS}+ days`, match: (p: Person) => p.state === 'stalled' },
+  never: { label: 'Never opened a course', match: (p: Person) => p.idleDays === null },
+  attention: { label: 'Needs attention', match: (p: Person) => p.reasons.length > 0 },
+};
+
 /* ---------------- shared team view: attention list, quiz feed, progress by course ---------------- */
 function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: CourseCard[]; scopeLabel: string }) {
-  const [sel, setSel] = useState<string | null>(null);
-  const [q, setQ] = useState('');
-  const [sort, setSort] = useState<'attention' | 'name' | 'avg' | 'active'>('attention');
+  // Drawer (p), search (q), sort and the table filter live in the URL, e.g. #/team?filter=stalled&p=<id>; defaults are left out.
+  const [qs, setQs] = useHashQuery();
+  const sel = qs.get('p');
+  const q = qs.get('q') ?? '';
+  const sort = oneOf(qs, 'sort', ['attention', 'name', 'avg', 'active'] as const, 'attention');
+  const filter = oneOf(qs, 'filter', ['all', 'stalled', 'never', 'attention'] as const, 'all');
+  const setQ = (v: string) => setQs({ q: orNull(v) });
+  const setSort = (v: string) => setQs({ sort: orNull(v, 'attention') });
+  const setFilter = (v: string) => setQs({ filter: orNull(v, 'all') });
+  const openPerson = (id: string) => setQs({ p: id }, { push: true }); // a history entry: Back closes the drawer
   const live = people.filter((p) => !p.disabled);
   const attention = live.filter((p) => p.reasons.length > 0).sort((a, b) => b.reasons.length - a.reasons.length || (b.idleDays ?? 999) - (a.idleDays ?? 999));
   const recent = live.flatMap((p) => p.quizzes).filter((x) => Date.now() - x.at < 30 * DAY).sort((a, b) => b.at - a.at);
@@ -120,7 +134,8 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
   const avg = started.length ? Math.round(started.reduce((a, p) => a + p.avg, 0) / started.length) : 0;
   const passRate = pctOf(recent.filter((x) => x.passed).length, recent.length);
   const n = q.trim().toLowerCase();
-  const rows = live.filter((p) => !n || (p.name + ' ' + p.email).toLowerCase().includes(n)).sort((a, b) => {
+  const byQ = live.filter((p) => !n || (p.name + ' ' + p.email).toLowerCase().includes(n));
+  const rows = byQ.filter(FILTERS[filter].match).sort((a, b) => {
     if (sort === 'name') return a.name.localeCompare(b.name);
     if (sort === 'avg') return b.avg - a.avg;
     if (sort === 'active') return b.updatedAt - a.updatedAt;
@@ -133,7 +148,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
     <>
       <div className="kpis">
         <Kpi i={0} icon="users" label="People" value={live.length} sub={`${started.length} learning`} />
-        <Kpi i={1} icon="chart" label="Active this week" value={week} sub={`${pctOf(week, live.length)}% of the team`} />
+        <Kpi i={1} icon="chart" label="Active this week" value={week} sub={`${pctOf(week, live.length)}% used the academy in 7 days`} />
         <Kpi i={2} icon="route" label="Average progress" value={`${avg}%`} sub="over courses started" />
         <Kpi i={3} icon="help" label="Quiz pass rate" value={recent.length ? `${passRate}%` : '-'} sub={`${recent.length} attempt${recent.length === 1 ? '' : 's'}, last 30 days`} />
         <Kpi i={4} icon="flag" label="Need attention" value={attention.length} tone={attention.length ? 'warn' : 'ok'} sub={attention.length ? 'see the list below' : 'everyone is on track'} />
@@ -145,15 +160,15 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
             <ul className="plist">
               {attention.slice(0, 8).map((p) => (
                 <li key={p.id}>
-                  <button type="button" className="prow" onClick={() => setSel(p.id)}>
+                  <button type="button" className="prow" onClick={() => openPerson(p.id)}>
                     <Avatar name={p.name} />
                     <span className="pmain"><b>{p.name}</b><span className="reasons">{p.reasons.map((r) => <span key={r} className="reason">{r}</span>)}</span></span>
-                    <span className="pside">{ago(p.updatedAt)}</span>
+                    <span className="pside">{lastActive(p.updatedAt)}</span>
                   </button>
                   <a className="iconbtn plain" href={`mailto:${p.email}`} title={`Email ${p.name}`} aria-label={`Email ${p.name}`}><Icon name="mail" size={16} /></a>
                 </li>
               ))}
-              {attention.length > 8 && <li className="muted small plist-more">And {attention.length - 8} more in the table below.</li>}
+              {attention.length > 8 && <li className="muted small plist-more">And {attention.length - 8} more in the table below.{filter !== 'attention' && <> <button type="button" className="admlink" onClick={() => setFilter('attention')}>Show only these {attention.length}</button></>}</li>}
             </ul>
           )}
         </Panel>
@@ -176,17 +191,23 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
       <Panel title="Progress by course" action={
         <div className="row panel-tools">
           <input type="search" className="input" placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
-          <select className="input" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort people">
+          <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort people">
             <option value="attention">Needs attention first</option><option value="avg">Highest progress</option><option value="active">Recently active</option><option value="name">Name A to Z</option>
           </select>
         </div>
       }>
+        {filter !== 'all' && (
+          <div className="admchips">
+            <button type="button" className="admchip on" onClick={() => setFilter('all')} aria-label={`Showing only: ${FILTERS[filter].label}. Clear this filter`}>{FILTERS[filter].label}: {byQ.filter(FILTERS[filter].match).length} <Icon name="x" size={12} /></button>
+          </div>
+        )}
         <div className="matrixwrap">
           <table className="matrix">
             <thead><tr><th>Person</th>{courses.map((c) => <th key={c.id}>{c.builtin ? 'FDE Program' : shortTitle(c.title)}</th>)}<th>Last active</th></tr></thead>
             <tbody>
+              {rows.length === 0 && <tr><td colSpan={courses.length + 2} className="muted">{n ? `No people match "${q.trim()}".` : 'No one matches this filter.'}</td></tr>}
               {rows.map((p) => (
-                <tr key={p.id} onClick={() => setSel(p.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setSel(p.id); }}>
+                <tr key={p.id} onClick={() => openPerson(p.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPerson(p.id); } }}>
                   <td><span className="pwho"><Avatar name={p.name} /><span><b>{p.name}</b><small className={`st-${p.state}`}>{STATE_LABEL[p.state]}</small></span></span></td>
                   {courses.map((c) => {
                     const s = p.course[c.id]!;
@@ -203,7 +224,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
           </table>
         </div>
       </Panel>
-      {cur && <PersonDrawer person={cur} courses={courses} onClose={() => setSel(null)} />}
+      {cur && <PersonDrawer person={cur} courses={courses} onClose={() => closeKey('p')} />}
     </>
   );
 }
@@ -227,8 +248,8 @@ export function TeamPage({ home = false, teamId }: { home?: boolean; teamId?: st
   return (
     <div className="stack page-gap dash">
       <div className="dash-head">
-        <PageHead kicker={admin ? 'Manage' : 'Team dashboard'} title={title}>
-          {admin ? 'Every team at a glance: who needs a nudge, and how each person is doing in each course.' : `${people.filter((p) => !p.disabled).length} people report to you. Start with the ones who need attention.`}
+        <PageHead kicker={admin ? 'Manage' : 'Team dashboard'} title={title} back={admin && teamId ? { href: '#/team', label: 'Teams' } : !home ? { href: '#/', label: 'Home' } : undefined}>
+          {admin ? 'Every team at a glance: who needs a nudge, and how each person is doing in each course.' : `${reportLine(people.filter((p) => !p.disabled).length)} Start with the ones who need attention.`}
         </PageHead>
         {admin && (
           <select className="input teampick" value={team} onChange={(e) => { setTeam(e.target.value); window.location.hash = e.target.value === 'all' ? '#/team' : href('team', e.target.value); }} aria-label="Team">
@@ -275,8 +296,8 @@ export function AdminHome() {
   const actions: { n: number; text: string; href: string; tone?: 'warn' }[] = [
     { n: m.noManager, text: `learner${m.noManager === 1 ? ' has' : 's have'} no manager`, href: '#/team/none' },
     { n: managersNoTeam.length, text: `manager${managersNoTeam.length === 1 ? ' has' : 's have'} nobody reporting to them`, href: '#/users' },
-    { n: stalled, text: `${stalled === 1 ? 'person' : 'people'} stalled for ${STALL_DAYS}+ days`, href: '#/team', tone: 'warn' as const },
-    { n: m.neverActive, text: `member${m.neverActive === 1 ? ' has' : 's have'} never opened a course`, href: '#/team' },
+    { n: stalled, text: `${stalled === 1 ? 'person' : 'people'} stalled for ${STALL_DAYS}+ days`, href: '#/team?filter=stalled', tone: 'warn' as const },
+    { n: m.neverActive, text: `member${m.neverActive === 1 ? ' has' : 's have'} never opened a course`, href: '#/team?filter=never' },
     { n: drafts.length, text: `draft course${drafts.length === 1 ? '' : 's'} not published`, href: '#/build' },
   ].filter((a) => a.n > 0);
 
@@ -300,7 +321,7 @@ export function AdminHome() {
         <LinkButton variant="primary" href="#/users">Manage members</LinkButton>
       </div>
       <div className="kpis">
-        <Kpi i={0} icon="users" label="Members" value={m.active} sub={`${m.admin} admin${m.admin === 1 ? '' : 's'}, ${m.manager} managers, ${m.learner} learners`} />
+        <Kpi i={0} icon="users" label="Members" value={m.active} sub={`${m.admin} admin${m.admin === 1 ? '' : 's'}, ${m.manager} manager${m.manager === 1 ? '' : 's'}, ${m.learner} learner${m.learner === 1 ? '' : 's'}${m.disabled ? `, ${m.disabled} disabled` : ''}`} />
         <Kpi i={1} icon="chart" label="Active this week" value={m.activeWeek} sub={`${pctOf(m.activeWeek, m.active)}% of members`} />
         <Kpi i={2} icon="route" label="Average progress" value={`${avg}%`} sub={`${needs} need attention`} />
         <Kpi i={3} icon="book" label="Courses live" value={published} sub={drafts.length ? `${drafts.length} draft${drafts.length === 1 ? '' : 's'}` : 'no drafts'} />
@@ -352,7 +373,7 @@ export function AdminHome() {
               <thead><tr><th>Team</th><th>People</th><th>Active this week</th><th>Average progress</th><th>Need attention</th></tr></thead>
               <tbody>
                 {teamStats.map((t) => (
-                  <tr key={t.id} onClick={() => { window.location.hash = href('team', t.id); }} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') window.location.hash = href('team', t.id); }}>
+                  <tr key={t.id} onClick={() => { window.location.hash = href('team', t.id); }} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); window.location.hash = href('team', t.id); } }}>
                     <td><span className="pwho"><Avatar name={t.name} /><span><b>{t.name}</b><small>{t.reports ? 'Manager' : 'No reports yet'}</small></span></span></td>
                     <td>{t.reports}</td>
                     <td>{t.activeWeek} <span className="muted">of {t.reports}</span></td>

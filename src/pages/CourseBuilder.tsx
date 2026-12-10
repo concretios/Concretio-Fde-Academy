@@ -5,9 +5,13 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { LIMITS, accessOf, kindOf, rightOf, validateCourseInput, type Course, type FinalAssessment, type LessonKind, type CourseLesson, type CourseQuestion, type CourseStatus } from '../../shared/courses';
 import { useApi } from '../lib/api';
+import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
-import { Badge, Button, LinkButton, PageHead, Rich } from '../ui';
+import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
+import { Badge, Button, Crumbs, LinkButton, PageHead, Rich } from '../ui';
+import { ask } from '../ui/confirm';
+import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
 import { Icon, type IconName } from '../ui/icons';
 import { CourseMembers } from './CourseMembers';
 import { MEDIA_ACCEPT, mediaMarkup, sizeLabel } from '../../shared/media';
@@ -42,7 +46,9 @@ let listFlash: string | null = null; // shown on the list after a course is dele
 
 function CourseList() {
   const res = useApi('/api/courses', (j) => (j.courses ?? []) as CourseCard[]);
-  const [f, setF] = useState<Filter>('all');
+  const [qs, setQs] = useHashQuery(); // the stat-card filter lives in the URL (#/build?f=draft)
+  const f = oneOf<Filter>(qs, 'f', ['all', 'published', 'draft', 'archived'], 'all');
+  const setF = (v: Filter) => setQs({ f: orNull(v, 'all') });
   const [note] = useState(listFlash);
   useEffect(() => { listFlash = null; }, []);
   const all = res.state === 'ok' ? res.data : [];
@@ -57,7 +63,7 @@ function CourseList() {
   ];
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Course builder">Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
+      <PageHead kicker="Manage" title="Course builder" back={{ href: href(), label: 'Home' }}>Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
       <div className="bld-stats" role="tablist" aria-label="Show courses">
         {stats.map((s) => (
           <button key={s.k} role="tab" aria-selected={f === s.k} className={`card bld-stat ${s.tone}${f === s.k ? ' on' : ''}`} onClick={() => setF(s.k)}>
@@ -86,7 +92,7 @@ function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
   const title = c.builtin ? 'FDE Program' : c.title;
   const open = c.builtin ? '#/fde' : href('build', c.slug);
   const facts = c.builtin ? 'Nine modules. Content lives in the code.'
-    : `${c.lessons ?? 0} lesson${c.lessons === 1 ? '' : 's'}, ${c.questions ? `quiz of ${c.questions}` : 'no quiz'}${c.members ? `, ${c.members} assigned` : ''}`;
+    : `${courseContents(c)}${c.quizzes || c.questions ? '' : ', no quiz'}${c.members ? `, ${c.members} assigned` : ''}`;
   return (
     <li className="card bld-card" style={{ ['--i' as string]: i }}>
       <a className="bld-cover" href={open} aria-label={`${c.builtin ? 'Open' : 'Edit'} ${title}`}>
@@ -140,6 +146,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
     flash ? { tone: flash.startsWith('Draft saved, but') ? 'err' : 'ok', text: flash } : null);
   useEffect(() => { flash = null; }, []);
   const [backup, setBackup] = useState<Draft | null>(null);
+  const [ready, setReady] = useState('');  // the backup key whose course has loaded and whose kept draft has been read
   const [open, setOpen] = useState<string | null>(null);
   // Steps whose section is unfolded. A section counts as unfolded when any of its steps is in here, so renaming
   // or reordering never loses the state. Sections start folded: a long course is then a short list.
@@ -160,6 +167,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
         const raw = localStorage.getItem(backupKey(slug));
         if (raw && raw !== JSON.stringify(base)) setBackup(JSON.parse(raw) as Draft);
       } catch { /* ignore */ }
+      setReady(backupKey(slug));
     };
     if (!slug) start(null);
     else if (res.state === 'ok') start(res.data);
@@ -167,15 +175,13 @@ function CourseEditor({ slug }: { slug: string | null }) {
 
   const dirty = JSON.stringify(d) !== saved;
   // Keep unsaved work in this browser, so leaving the page by mistake loses nothing.
+  // Not before the load has read the kept draft (it would erase it first), and a kept draft still on offer stays until Restore or Discard.
   useEffect(() => {
+    if (ready !== backupKey(slug) || (backup && !dirty)) return;
     try { if (dirty) localStorage.setItem(backupKey(slug), JSON.stringify(d)); else localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ }
-  }, [d, dirty, slug]);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  }, [d, dirty, slug, ready, backup]);
+  // Leaving with unsaved edits (tab close, a link, Back) asks first; Cancel keeps the edits. No prompt once saved.
+  useUnsavedGuard(dirty, { body: `You have unsaved changes to ${d.title.trim() ? `"${d.title.trim()}"` : 'this course'}. A draft copy is kept in this browser, but it will not reach other devices.` });
 
   const check = useMemo(() => validateCourseInput(toInput(d), newId), [d]);
   const errRef = useRef<HTMLDivElement>(null);
@@ -194,6 +200,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
     const r = course ? await send('PUT', `/api/admin/courses/${course.id}`, toInput(d)) : await send('POST', '/api/admin/courses', toInput(d));
     if (!r.ok) { say('err', r.error); return null; }
     const base = toDraft(r.course);
+    releaseGuard(); // saved: the code below may move to the new address before this page re-renders as clean
     try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ }
     setCourse(r.course); setD(base); setSaved(JSON.stringify(base));
     setFilesTick((t) => t + 1); // which files the saved lessons use may have changed
@@ -208,8 +215,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
     if (!slug) { flash = text; window.location.replace(href('build', c.slug)); } else say(tone, text);
   };
   const onSave = act(async () => { const c = await save(); if (c) { if (c.status === 'published') refreshMenuCourses(); settle(c, 'ok', c.status === 'published' ? 'Saved. Learners see the change on their next refresh.' : 'Draft saved.'); } });
-  const setStatus = (to: CourseStatus) => act(async () => {
-    if (to === 'archived' && !confirm('Archive this course? It leaves the catalog and its quiz closes. People who started it keep their progress and can still read it by link.')) return;
+  const runStatus = (to: CourseStatus) => act(async () => {
     const c = dirty || !course ? await save() : course;
     if (!c) return;
     const r = await send('PATCH', `/api/admin/courses/${c.id}/status`, { status: to });
@@ -218,6 +224,15 @@ function CourseEditor({ slug }: { slug: string | null }) {
     refreshMenuCourses();
     settle(r.course, 'ok', to === 'published' ? (accessOf(r.course) === 'assigned' ? 'Published. The people it is assigned to get a notification and an email; nobody else sees it.' : 'Published. Everyone gets a notification, and learners see it in their catalog.') : to === 'archived' ? 'Archived. It is out of the catalog; the link still works.' : 'Moved back to draft. Only admins can see it now.');
   });
+
+  // Archive, Publish and Unpublish ask first; Restore as draft does not.
+  const setStatus = (to: CourseStatus) => async () => {
+    const ok = to === 'archived' ? await ask({ title: 'Archive this course?', body: 'It leaves the catalog and its quiz closes. People who started it keep their progress and can still read it by link.', confirmLabel: 'Archive', tone: 'danger' })
+      : to === 'published' ? await ask({ title: 'Publish this course?', body: (course ? accessOf(course) : 'everyone') === 'assigned' ? 'The people it is assigned to get a notification and an email. Nobody else sees it.' : 'Everyone gets a notification, and learners see it in their catalog.', confirmLabel: 'Publish', tone: 'primary' })
+      : status === 'published' ? await ask({ title: 'Unpublish this course?', body: 'It goes back to draft and learners lose access to it. Only admins can see it until you publish it again.', confirmLabel: 'Unpublish', tone: 'danger' })
+      : true;
+    if (ok) await runStatus(to)();
+  };
 
   const restore = () => { if (backup) { setD(backup); setBackup(null); } };
   const discard = () => { setBackup(null); try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ } };
@@ -245,12 +260,12 @@ function CourseEditor({ slug }: { slug: string | null }) {
     const gs = [...groups]; [gs[gi], gs[j]] = [gs[j]!, gs[gi]!];
     set({ lessons: gs.flatMap((g) => g.items.map(({ l }) => l)) });
   };
-  const removeSection = (g: StepGroup) => {
+  const removeSection = async (g: StepGroup) => {
     const live = status === 'published' && g.items.some(({ l }) => course?.body?.lessons.some((x) => x.id === l.id));
     const n = g.items.length;
     const others = usedElsewhere(g.moduleId);
     const shared = g.moduleId ? (others.length ? ` It is a shared module, so it is only taken out of this course; ${others.map((c) => c.title).join(', ')} keep${others.length === 1 ? 's' : ''} it.` : ' It is a shared module that no other course uses, so it is deleted.') : '';
-    if (!confirm(`Delete the section "${g.section || 'without a name'}" and its ${n} step${n === 1 ? '' : 's'}?${shared}${live ? ' Learners who finished them will no longer have them counted.' : ''}`)) return;
+    if (!(await ask({ title: `Delete the section "${g.section || 'without a name'}" and its ${n} step${n === 1 ? '' : 's'}?`, body: `${shared}${live ? ' Learners who finished them will no longer have them counted.' : ''}`.trim() || undefined, confirmLabel: 'Delete', tone: 'danger' }))) return;
     const gone = new Set(g.items.map(({ l }) => l.id));
     set({ lessons: d.lessons.filter((l) => !gone.has(l.id)) });
   };
@@ -281,21 +296,24 @@ function CourseEditor({ slug }: { slug: string | null }) {
   };
   const addQ = () => set({ quiz: [...d.quiz, blankQ()] });
   const addQAt = (at: number) => { const list = [...d.quiz]; list.splice(at, 0, blankQ()); set({ quiz: list }); };
-  const removeLesson = (l: CourseLesson) => {
+  const removeLesson = async (l: CourseLesson) => {
     const live = status === 'published' && course?.body?.lessons.some((x) => x.id === l.id);
     const others = usedElsewhere(l.moduleId);
+    const name = l.title || 'this lesson';
     if (l.moduleId && (l.partial || others.length)) {
-      const where = others.map((c) => c.title).join(', ');
-      if (!confirm(l.partial
-        ? `Take "${l.title || 'this lesson'}" out of this course? It stays in the shared module, so ${where || 'the other courses'} keep${others.length === 1 ? 's' : ''} it.`
-        : `"${l.title || 'This lesson'}" is part of a shared module that ${where} also use${others.length === 1 ? 's' : ''}. Deleting it removes it from the module, so from all of them. To remove it only here, use "Make this course's own copy" on the section first.`)) return;
+      const where = others.map((c) => c.title).join(', ') || 'the other courses';
+      const plural = others.length === 1 ? 's' : '';
+      const ok = l.partial
+        ? await ask({ title: `Take "${name}" out of this course?`, body: `It stays in the shared module, so ${where} keep${plural} it.`, confirmLabel: 'Take out', tone: 'danger' })
+        : await ask({ title: `Delete "${name}" from a shared module?`, body: `It is part of a shared module that ${where} also use${plural}. Deleting it removes it from the module, so from all of them. To remove it only here, use "Make this course's own copy" on the section first.`, confirmLabel: 'Delete', tone: 'danger' });
+      if (!ok) return;
       set({ lessons: d.lessons.filter((x) => x.id !== l.id) });
       return;
     }
-    if (!confirm(live ? `Delete "${l.title || 'this lesson'}"? Learners who finished it will no longer have it counted.` : `Delete "${l.title || 'this lesson'}"?`)) return;
+    if (!(await ask({ title: `Delete "${name}"?`, body: live ? 'Learners who finished it will no longer have it counted.' : undefined, confirmLabel: 'Delete', tone: 'danger' }))) return;
     set({ lessons: d.lessons.filter((x) => x.id !== l.id) });
   };
-  const removeQ = (q: CourseQuestion, i: number) => { if (confirm(`Delete question ${i + 1}?`)) set({ quiz: d.quiz.filter((x) => x.id !== q.id) }); };
+  const removeQ = async (q: CourseQuestion, i: number) => { if (await ask({ title: `Delete question ${i + 1}?`, confirmLabel: 'Delete', tone: 'danger' })) set({ quiz: d.quiz.filter((x) => x.id !== q.id) }); };
 
   const noAnswer = d.quiz.filter((q) => rightOf(q).length === 0).length;
   const kinds = { quiz: d.lessons.filter((l) => kindOf(l) === 'quiz').length, assignment: d.lessons.filter((l) => kindOf(l) === 'assignment').length };
@@ -332,7 +350,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
   );
   return (
     <div className="stack bld-edit">
-      <nav className="crumbs muted" aria-label="Breadcrumb"><a href={href('build')}>Course builder</a> / <span>{course ? course.title : 'New course'}</span></nav>
+      <Crumbs items={[{ label: 'Course builder', href: href('build') }, { label: course ? course.title : 'New course' }]} />
       <PageHead kicker={course ? STATUS_LABEL[status] : 'New course'} title={d.title.trim() || 'Untitled course'} />
 
       <div className="bld-bar" role="toolbar" aria-label="Course actions">
@@ -462,7 +480,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
 
       {!check.ok && dirty && <p className="muted small" role="note">Before saving: <span className="warnText">{check.error}</span></p>}
 
-      {course && <DeleteCourse course={course} onDeleted={() => { try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ } }} />}
+      {course && <DeleteCourse course={course} onDeleted={() => { releaseGuard(); try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ } }} />}
     </div>
   );
 }
@@ -729,7 +747,7 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
               <Fragment key={q.id}>
                 <InsertGap disabled={qs.length >= LIMITS.questions} onAddHere={() => addQAt(j)} />
                 <QuestionEditor q={q} i={j} n={qs.length} onChange={(patch) => editQ(q.id, patch)} onMove={(by) => moveQ(j, by)}
-                  onRemove={() => { if (confirm(`Delete question ${j + 1}?`)) onChange({ questions: qs.filter((x) => x.id !== q.id) }); }} />
+                  onRemove={async () => { if (await ask({ title: `Delete question ${j + 1}?`, confirmLabel: 'Delete', tone: 'danger' })) onChange({ questions: qs.filter((x) => x.id !== q.id) }); }} />
               </Fragment>
             ))}
             <InsertGap disabled={qs.length >= LIMITS.questions} onAddHere={() => addQAt(qs.length)} />
@@ -877,7 +895,7 @@ function FinalEditor({ value, onChange, reviewerSet }: { value: FinalAssessment 
   const crit = f?.criteria ?? [];
   return (
     <Fold id="bld-final" title="Final assessment" summary={f ? (f.title.trim() || 'Untitled') : 'None'}
-      right={f ? <Button size="sm" variant="ghost" onClick={() => { if (confirm('Remove the final assessment? Hand-ins already made are kept but no longer needed to complete the course.')) onChange(null); }}>Remove</Button>
+      right={f ? <Button size="sm" variant="ghost" onClick={async () => { if (await ask({ title: 'Remove the final assessment?', body: 'Hand-ins already made are kept but no longer needed to complete the course.', confirmLabel: 'Remove', tone: 'danger' })) onChange(null); }}>Remove</Button>
         : <Button size="sm" onClick={() => onChange({ title: 'Final assessment', brief: '', criteria: [] })}><Icon name="plus" size={15} />Add a final assessment</Button>}>
       {!f && <p className="muted small">Optional. Learners hand in a piece of work after finishing every step, and the reviewer approves it. Only then is the course complete and the certificate unlocked. You can also put assignments among the lessons.</p>}
       {f && (
@@ -909,7 +927,7 @@ function CourseFiles({ courseId, enabled, missing, tick }: { courseId: string; e
   const list = files.state === 'ok' ? files.data : [];
   const total = list.reduce((a, m) => a + m.size, 0);
   const del = async (m: StoredMedia) => {
-    if (!confirm(`Delete ${m.name} from storage? This cannot be undone.`)) return;
+    if (!(await ask({ title: `Delete ${m.name} from storage?`, body: 'This cannot be undone.', confirmLabel: 'Delete', tone: 'danger' }))) return;
     setErr(null);
     const r = await fetch(`/api/admin/media/${m.id}`, { method: 'DELETE', credentials: 'same-origin' });
     const j = await r.json().catch(() => ({}));

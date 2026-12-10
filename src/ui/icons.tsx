@@ -24,6 +24,7 @@ const PATHS: Record<string, string> = {
   bell:'M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z M10 20.5a2.2 2.2 0 0 0 4 0',
   mail: 'M4 6h16v12H4z M4 7l8 6 8-6',
   more: 'M6 12h.01 M12 12h.01 M18 12h.01',
+  chevronLeft: 'M15 6l-6 6 6 6',
   chevronDown: 'M6 9l6 6 6-6',
   plus: 'M12 5v14 M5 12h14',
   up: 'M6 15l6-6 6 6',

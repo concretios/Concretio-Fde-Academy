@@ -89,7 +89,11 @@ export function htmlToLesson(html: string): { text: string; images: string[] } {
       const src = cell !== null ? cell : buf;
       const label = src.slice(l.at).replace(/[\u0001\u0002*[\]|]/g, '').replace(/\s+/g, ' ').trim();
       const href = l.href.replace(/[()\s]/g, encodeURIComponent);
-      const md = label && label !== l.href ? ` [${label}](${href}) ` : ` [${href}](${href}) `;
+      // Zoho sometimes keeps only the tail of an address as the link text ("com/landing/2step"). Such a cut-off
+      // address (part of the link, or a short piece then two or more path parts) is shown as the full address.
+      const cut = /^\S+$/.test(label) && !/^https?:\/\//.test(label) && (l.href.includes(label) && label.includes('/') || /^[a-z]{1,4}\/[\w.-]+\/\S+$/i.test(label));
+      const shown = cut ? l.href.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : label;
+      const md = shown && shown !== l.href ? ` [${shown}](${href}) ` : ` [${href}](${href}) `;
       if (cell !== null) cell = cell.slice(0, l.at) + md; else buf = buf.slice(0, l.at) + md;
       continue;
     }

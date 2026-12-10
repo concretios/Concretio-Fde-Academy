@@ -8,6 +8,7 @@ import type { Module } from '../content/types';
 import { ScopeToggle } from '../components/Scope';
 import { SalesforceCard } from './Salesforce';
 import { Badge, Button, Card, LinkButton, PageHead, Progress, Ring } from '../ui';
+import { ask } from '../ui/confirm';
 import { LevelPicker } from './Start';
 
 export function achievements(p: P) {
@@ -230,7 +231,7 @@ export function ProgressPage() {
         </div>
       )}
       <div style={{ marginTop: 30 }}>
-        <Button onClick={() => { if (window.confirm('Reset all progress? If you are signed in, your saved account progress is erased too. This cannot be undone.')) void resetAll(); }}>Reset progress</Button>
+        <Button onClick={async () => { if (await ask({ title: 'Reset all progress?', body: 'If you are signed in, your saved account progress is erased too. This cannot be undone.', confirmLabel: 'Reset progress', tone: 'danger' })) void resetAll(); }}>Reset progress</Button>
       </div>
     </>
   );

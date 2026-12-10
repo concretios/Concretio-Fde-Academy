@@ -8,16 +8,19 @@
 // - Each Zoho lesson becomes one lesson; a lesson inside a chapter is titled "Chapter: Lesson". YouTube videos stay in
 //   place in the text. Zoho uploaded videos, pictures and documents are copied to storage (AWS_* and MEDIA_BUCKET in
 //   .env) when their file is in .data/zoho/files/<attachment id>.<ext>; until then they are listed as missing.
-// - A Zoho quiz becomes a quiz step with its questions, when the download has them (they come with an attempt).
+// - A Zoho quiz becomes a quiz step with its questions: from questions/<lesson id>.json (the list a course admin sees,
+//   with the right answers marked) or, failing that, from an attempt saved with the lesson.
 //   Right answers are known only from a graded attempt; a quiz without them comes in as a draft step whose right
 //   answers an admin ticks in the course builder before publishing. Quizzes with no questions are listed as skipped.
 // - A Zoho lesson named "Assignment ..." becomes an assignment step: learners hand in work and an admin reviews it.
 // - Running it again updates the same courses (ids zoho-<Zoho id>). A course that is no longer a draft is left alone
 //   unless --force is given, so edits made in the academy after publishing are not overwritten.
 // --dry: read and convert everything, print the report, write nothing.
+// --only <zoho course url>: import just that course (the folder name in .data/zoho/raw).
 const target = (process.env.IMPORT_DATABASE_URL || '').trim();
 const dry = process.argv.includes('--dry');
 const force = process.argv.includes('--force');
+const onlyAt = process.argv.indexOf('--only'); const only = onlyAt > 0 ? process.argv[onlyAt + 1] ?? '' : ''; // a Zoho course url (folder name) to import alone
 if (!target && !dry) { console.error('Set IMPORT_DATABASE_URL to the database to import into (staging first). DATABASE_URL in .env is not used.'); process.exit(1); }
 if (target) process.env.DATABASE_URL = target; // set before .env loads: values already set win
 await import('../server/env.js');
@@ -48,8 +51,11 @@ const plainText = (html: string) => decode(html.replace(/<[^>]+>/g, ' ')).replac
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 3).trimEnd()}...` : s);
 // Builds quiz questions from the attempts saved with a Zoho quiz. Every attempt holds the questions and their options;
 // a graded attempt also marks the right options (RIGHT_CHOICE), so right answers are collected across attempts.
-const quizOf = (meta: Record<string, unknown> | undefined) => {
-  const atts = (Array.isArray(meta?.allAttemptsQuestions) ? meta!.allAttemptsQuestions : []) as Attempt[];
+// admin: the quiz's question list as a course admin sees it (questions/<lesson id>.json), with every option and the
+// right ones marked. Read first; graded attempts fill in what it lacks.
+const quizOf = (meta: Record<string, unknown> | undefined, admin?: { QUESTIONS?: NonNullable<NonNullable<Attempt['questions']>[number]['question'] & { answers?: { type?: string; content?: string; order?: string }[] }>[] }) => {
+  const fromAdmin: Attempt[] = admin?.QUESTIONS?.some((q) => q.title) ? [{ questions: admin.QUESTIONS.map((q) => ({ question: q, answers: q.answers })) }] : [];
+  const atts = [...fromAdmin, ...(Array.isArray(meta?.allAttemptsQuestions) ? meta!.allAttemptsQuestions : [])] as Attempt[];
   const byId = new Map<string, CourseQuestion>();
   const opt = (html: string | undefined) => cut(plainText(html ?? '') || '(a picture in Zoho)', LIMITS.option);
   for (const a of atts) for (const it of a.questions ?? []) {
@@ -78,7 +84,7 @@ const label = (s: string) => s.replace(/[[\]\n]/g, ' ').replace(/\.[a-z0-9]{2,5}
 const report: { course: string; lessons: number; videos: number; files: number; quizzes: string[]; empty: string[]; images: number; quizSteps: number; unmarked: string[]; assignments: number }[] = [];
 const built: { course: Course; files: Wanted[]; banner: string | null }[] = [];
 
-for (const dir of fs.readdirSync(RAW).sort()) {
+for (const dir of fs.readdirSync(RAW).sort().filter((d) => !only || d === only)) {
   const file = path.join(RAW, dir, 'course.json');
   if (!fs.existsSync(file)) continue;
   const z = JSON.parse(fs.readFileSync(file, 'utf8')) as Z;
@@ -95,7 +101,9 @@ for (const dir of fs.readdirSync(RAW).sort()) {
     const title = cut(chapter && chapter.toLowerCase() !== outline.name.trim().toLowerCase() ? `${chapter}: ${outline.name.trim()}` : outline.name.trim(), LIMITS.lessonTitle);
     const saved = path.join(RAW, dir, 'lessons', `${outline.id}.json`);
     if (outline.type === 'QUIZ') {
-      const qz = fs.existsSync(saved) ? quizOf((JSON.parse(fs.readFileSync(saved, 'utf8')) as Z).lessonMeta) : null;
+      const adminFile = path.join(RAW, dir, 'questions', `${outline.id}.json`);
+      const admin = fs.existsSync(adminFile) ? JSON.parse(fs.readFileSync(adminFile, 'utf8')) : undefined;
+      const qz = fs.existsSync(saved) || admin ? quizOf(fs.existsSync(saved) ? (JSON.parse(fs.readFileSync(saved, 'utf8')) as Z).lessonMeta : undefined, admin) : null;
       if (!qz?.questions.length) { r.quizzes.push(title); continue; }
       lessons.push({ id: `z${outline.id}`, title, body: '', kind: 'quiz', questions: qz.questions, passMark: qz.passMark });
       r.quizSteps++;
@@ -119,9 +127,18 @@ for (const dir of fs.readdirSync(RAW).sort()) {
       for (const it of b.items ?? []) {
         if (typeof it.content === 'string') { // text, in Paragraph or centered items
           const { text, images } = htmlToLesson(it.content ?? '');
-          r.images += images.length;
-          // Pictures pasted into Zoho text are Zoho links that need a Zoho sign in; they cannot be shown here yet.
-          parts.push(text.replace(/\u0000img\d+/g, '(A picture from the Zoho lesson is not shown here yet.)'));
+          // Pictures pasted into Zoho text are Zoho links that need a Zoho sign in. When the picture was saved as
+          // .data/zoho/files/pic<id>.<ext> (downloaded with a signed-in browser), it is uploaded and shown in place.
+          parts.push(text.replace(/\u0000img(\d+)/g, (_, n: string) => {
+            const pid = /\/image\/[A-Z]+\/(\d+)/.exec(images[Number(n)] ?? '')?.[1];
+            const hit = pid && fs.existsSync(FILES) ? fs.readdirSync(FILES).find((f) => f.startsWith(`pic${pid}.`)) : undefined;
+            const ext = hit?.split('.').pop() ?? '';
+            const type = ({ png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' } as Record<string, string>)[ext];
+            if (!pid || !hit || !type) { r.images++; return '(A picture from the Zoho lesson is not shown here yet.)'; }
+            const w: Wanted = { courseId, zid: `pic${pid}`, name: `${label(String(l.name))}.${ext}`, type, size: fs.statSync(path.join(FILES, hit)).size, ext };
+            files.push(w);
+            return `\n\n${mediaMarkup({ id: `zoho-pic${pid}`, kind: 'image', name: w.name })}\n\n`;
+          }));
         } else if (it.VIDEO_TYPE === 'YOUTUBE' || (typeof it.url === 'string' && parseYouTube(it.url))) {
           const v = parseYouTube(String(it.url ?? it.VIDEO_ID ?? ''));
           const name = /title="([^"]*)"/.exec(String(it.embedHtml ?? ''))?.[1];
@@ -213,10 +230,13 @@ if (!dry) {
       try {
         const zid = course.id.replace(/^zoho-/, '');
         const id = `zoho-banner-${zid}`;
-        const r = await fetch(banner);
-        const type = (r.headers.get('content-type') || '').split(';')[0]!.trim();
-        if (r.ok && MEDIA_TYPES[type] === 'image') {
-          const buf = Buffer.from(await r.arrayBuffer());
+        // A banner on Zoho's own address needs a sign in; a copy saved as .data/zoho/files/banner<zid>.<ext> is used instead.
+        const saved = fs.existsSync(FILES) ? fs.readdirSync(FILES).find((f) => f.startsWith(`banner${zid}.`)) : undefined;
+        const savedType = saved ? ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' } as Record<string, string>)[saved.split('.').pop()!] : undefined;
+        const r = saved ? null : await fetch(banner);
+        const type = savedType ?? (r?.headers.get('content-type') || '').split(';')[0]!.trim();
+        if ((saved || r?.ok) && MEDIA_TYPES[type] === 'image') {
+          const buf = saved ? fs.readFileSync(path.join(FILES, saved)) : Buffer.from(await r!.arrayBuffer());
           const m: MediaRecord = { id, courseId: course.id, key: `courses/${course.id}/${id}/banner.${type.split('/')[1]}`, name: `Zoho banner.${type.split('/')[1]}`, type, size: buf.length, kind: 'image', status: 'ready', by: owner.id, at: Date.now() };
           const put = await fetch(await storage.uploadUrl(m.key, m.type), { method: 'PUT', headers: { 'Content-Type': m.type }, body: buf });
           if (put.ok) { await store.putMedia(m); course.cover = id; await store.putCourse(course); }
@@ -235,4 +255,4 @@ if (unmarked.length) { console.log('\nQuizzes that need right answers ticked in 
 const empty = report.flatMap((r) => r.empty.map((e) => `${r.course} / ${e}`));
 if (empty.length) { console.log('\nLessons with no content:'); for (const e of empty) console.log(`  ${e}`); }
 const pics = report.reduce((n, r) => n + r.images, 0);
-if (pics) console.log(`\n${pics} picture(s) inside Zoho text are not copied yet (they need a Zoho download).`);
+if (pics) console.log(`\n${pics} picture(s) inside Zoho text are not copied yet (save them as .data/zoho/files/pic<id>.<ext> first).`);

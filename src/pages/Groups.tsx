@@ -1,10 +1,12 @@
 // Groups (#/groups, #/groups/<id>), admins only. A group is a set of people that cuts across managers: a
 // department, a project, a cohort of new joiners. A course or a due date can then go to the whole group at once.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
-import { Badge, Button, LinkButton, PageHead } from '../ui';
+import { Badge, Button, Crumbs, LinkButton, PageHead } from '../ui';
+import { ask } from '../ui/confirm';
+import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
 import { Icon } from '../ui/icons';
 import { PeoplePicker, type PickPerson } from '../components/PeoplePicker';
 
@@ -50,7 +52,7 @@ function GroupList({ groups, people, reload }: { groups: Group[]; people: PickPe
   };
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Groups">
+      <PageHead kicker="Manage" title="Groups" back={{ href: href(), label: 'Home' }}>
         Put people together across managers: a department, a project or a batch of new joiners. Then assign a course or set a due date for the whole group in one step.
       </PageHead>
       <form className="card row grp-new" onSubmit={(e) => { e.preventDefault(); void create(); }}>
@@ -81,6 +83,10 @@ function GroupList({ groups, people, reload }: { groups: Group[]; people: PickPe
 function GroupDetail({ g, people, loading, reload }: { g: Group; people: PickPerson[]; loading: boolean; reload: () => void }) {
   const [name, setName] = useState(g.name);
   const [desc, setDesc] = useState(g.description);
+  // What was last saved: shown at once after a rename, until the reloaded list says the same.
+  const [local, setLocal] = useState<{ name: string; description: string } | null>(null);
+  useEffect(() => setLocal(null), [g]);
+  const shown = local ?? g;
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
@@ -88,7 +94,8 @@ function GroupDetail({ g, people, loading, reload }: { g: Group; people: PickPer
   const inGroup = new Set(g.memberIds);
   const members = g.memberIds.map((m) => byId.get(m)).filter(Boolean) as PickPerson[];
   members.sort((a, b) => a.name.localeCompare(b.name));
-  const dirty = name.trim() !== g.name || desc.trim() !== g.description;
+  const dirty = name.trim() !== shown.name || desc.trim() !== shown.description;
+  useUnsavedGuard(dirty, { body: `You have unsaved changes to the details of ${shown.name}.` });
 
   const run = async (fn: () => Promise<{ error?: string }>, ok: string) => {
     setBusy(true); setNote(null);
@@ -98,21 +105,25 @@ function GroupDetail({ g, people, loading, reload }: { g: Group; people: PickPer
     if (!r.error) reload();
     return !r.error;
   };
-  const save = () => run(() => call('PATCH', `/api/admin/groups/${g.id}`, { name, description: desc }), 'Saved.');
+  const save = async () => { if (await run(() => call('PATCH', `/api/admin/groups/${g.id}`, { name, description: desc }), 'Saved.')) setLocal({ name: name.trim(), description: desc.trim() }); };
   const add = async () => { const n = picked.size; if (await run(() => call('POST', `/api/admin/groups/${g.id}/members`, { userIds: [...picked] }), `Added ${n} ${n === 1 ? 'person' : 'people'}.`)) setPicked(new Set()); };
-  const remove = (p: PickPerson) => run(() => call('DELETE', `/api/admin/groups/${g.id}/members/${p.id}`), `${p.name} is out of the group. Courses already assigned to them stay.`);
+  const remove = async (p: PickPerson) => {
+    if (!(await ask({ title: `Remove ${p.name} from ${g.name}?`, body: 'Courses already assigned to them stay.', confirmLabel: 'Remove', tone: 'danger' }))) return;
+    await run(() => call('DELETE', `/api/admin/groups/${g.id}/members/${p.id}`), `${p.name} is out of the group. Courses already assigned to them stay.`);
+  };
   const del = async () => {
-    if (!confirm(`Delete the group ${g.name}? People keep their courses and due dates; only the group goes.`)) return;
+    if (!(await ask({ title: `Delete the group ${g.name}?`, body: 'People keep their courses and due dates; only the group goes.', confirmLabel: 'Delete group', tone: 'danger' }))) return;
     const r = await call('DELETE', `/api/admin/groups/${g.id}`);
     if (r.error) return setNote({ text: r.error, bad: true });
+    releaseGuard(); // deleted on purpose: leaving is not a loss
     window.location.hash = href('groups'); reload();
   };
   const managerName = (p: PickPerson) => (p.managerId ? byId.get(p.managerId)?.name ?? null : null);
 
   return (
     <div className="stack page-gap">
-      <nav className="crumbs muted" aria-label="Breadcrumb"><a href={href('groups')}>Groups</a> / <span>{g.name}</span></nav>
-      <PageHead kicker="Group" title={g.name}>
+      <Crumbs items={[{ label: 'Groups', href: href('groups') }, { label: shown.name }]} />
+      <PageHead kicker="Group" title={shown.name}>
         To give this group a course, open the course in the course builder and pick "A group" under Who can take it. Due dates work the same way.
       </PageHead>
 

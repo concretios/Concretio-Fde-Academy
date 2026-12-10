@@ -42,3 +42,8 @@ export function nextLessonAfter(id?: string) {
   const i = allLessons.findIndex((l) => l.lesson.id === id);
   return allLessons[i + 1];
 }
+
+export function prevLessonBefore(id?: string) {
+  const i = id ? allLessons.findIndex((l) => l.lesson.id === id) : -1;
+  return i > 0 ? allLessons[i - 1] : undefined;
+}

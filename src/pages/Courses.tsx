@@ -7,11 +7,11 @@ import { FDE_COURSE, kindOf, type Course, type CourseLesson, type CourseQuestion
 import type { CourseProgress, CourseQuizResult } from '../../shared/progress';
 import { useApi } from '../lib/api';
 import { roleOf, signOut, useAuth, type AuthUser } from '../lib/auth';
-import { coursePct, fdeLastAt, shortTitle, type CourseCard } from '../lib/people';
+import { courseContents, coursePct, fdeLastAt, shortTitle, type CourseCard } from '../lib/people';
 import { href } from '../lib/router';
 import { nextAction, overall } from '../lib/stats';
 import { actions, useProgress } from '../lib/store';
-import { Badge, Button, LinkButton, PageHead, Progress, Rich } from '../ui';
+import { Badge, Button, Crumbs, LinkButton, PageHead, Progress, Rich } from '../ui';
 import { Icon } from '../ui/icons';
 import { CourseCertificate, type MyCertificate } from './Certificates';
 import { YouTubePlayer } from '../components/YouTubePlayer';
@@ -24,11 +24,11 @@ export type { CourseCard };
 const STATUS_TONE = { draft: 'warn', published: 'ok', archived: undefined } as const;
 const STATUS_LABEL = { draft: 'Draft', published: 'Published', archived: 'Archived' } as const;
 
-function Problem({ error, what }: { error: string; what: string }) {
+function Problem({ error, what, back = { href: '#/', label: 'Back to Home' } }: { error: string; what: string; back?: { href: string; label: string } }) {
   return (
     <div className="card stack">
       <b>{error === 'not-found' ? `This ${what} does not exist or is not published yet.` : error}</b>
-      <div><LinkButton href="#/" size="sm">Back to Home</LinkButton></div>
+      <div><LinkButton href={back.href} size="sm">{back.label}</LinkButton></div>
     </div>
   );
 }
@@ -76,9 +76,9 @@ function CourseTile({ c, pct, i, due, today }: { c: CourseCard; pct: number; i: 
         {d && <Badge tone={d.tone}>{d.text}</Badge>}
       </div>
       <h3>{c.builtin ? 'FDE Program' : shortTitle(c.title)}</h3>
-      <p className="muted cc-sum">{c.summary || 'No summary yet.'}</p>
+      {c.summary && <p className="muted cc-sum">{c.summary}</p>}
       <div className="cc-meta muted">
-        {c.builtin ? '9 modules, playground, assignments and a final' : `${c.lessons ?? 0} lesson${c.lessons === 1 ? '' : 's'}${c.questions ? `, quiz of ${c.questions}` : ''}`}
+        {c.builtin ? '9 modules, playground, assignments and a final' : courseContents(c)}
       </div>
       <div className="cc-prog"><Progress value={pct} tone={pct === 100 ? 'ok' : undefined} /><span>{pct === 100 ? 'Done' : pct ? `${pct}%` : 'Not started'}</span></div>
     </a>
@@ -142,7 +142,7 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
 
   return (
     <div className="stack page-gap">
-      <PageHead kicker={home ? 'Concretio Academy' : 'My learning'} title={home ? greeting(auth.user?.name) : 'My courses'}>
+      <PageHead kicker={home ? 'Concretio Academy' : 'My learning'} title={home ? greeting(auth.user?.name) : 'My courses'} back={home ? undefined : { href: href(), label: 'Home' }}>
         {home ? 'Pick up where you left off, or start something new.' : 'Every course open to you, with your progress.'}
       </PageHead>
       {res.state === 'error' && <p className="muted">Could not load the full list: {res.error} Showing the FDE Program only.</p>}
@@ -175,9 +175,10 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
 /* ---------------- One course: home, lesson, quiz ---------------- */
 export function CoursePage({ slug, part, sub }: { slug: string; part?: string; sub?: string }) {
   const res = useApi(`/api/courses/${encodeURIComponent(slug)}`, (j) => j.course as Course);
-  useEffect(() => { if (slug === 'fde') window.location.hash = '#/fde'; }, [slug]);
+  // replace, not assign: Back from the FDE Program must not land on this redirect again.
+  useEffect(() => { if (slug === 'fde') window.location.replace('#/fde'); }, [slug]);
   if (res.state === 'loading') return <p className="muted">Loading the course...</p>;
-  if (res.state === 'error') return <Problem error={res.error} what="course" />;
+  if (res.state === 'error') return <Problem error={res.error} what="course" back={{ href: href('courses'), label: 'Back to courses' }} />;
   const c = res.data;
   if (!c.body) return null; // FDE: redirected above
   if (part === 'lesson' && sub) return <LessonView c={c} lessonId={sub} />;
@@ -187,13 +188,13 @@ export function CoursePage({ slug, part, sub }: { slug: string; part?: string; s
   return <CourseHome c={c} />;
 }
 
-function Crumbs({ c, here }: { c: Course; here?: string }) {
-  return (
-    <nav className="crumbs muted" aria-label="Breadcrumb">
-      <a href="#/">Home</a> / {here ? <><a href={href('courses', c.slug)}>{c.title}</a> / <span>{here}</span></> : <span>{c.title}</span>}
-    </nav>
-  );
+/** Courses / <course> / <page>. The course link is dropped on the course home itself. */
+function CourseCrumbs({ c, here }: { c: Course; here?: string }) {
+  return <Crumbs items={[{ label: 'Courses', href: href('courses') }, { label: c.title, href: href('courses', c.slug) }, ...(here ? [{ label: here }] : [])]} />;
 }
+
+/** An admin looking at a draft is previewing it: the way back goes to the editor. Everyone else, and published courses, get no extra link. */
+const editorBack = (c: Course, admin: boolean) => (admin && c.status === 'draft' ? { href: href('build', c.slug), label: 'Back to editor' } : undefined);
 
 function CourseHome({ c }: { c: Course }) {
   const p = useProgress();
@@ -207,8 +208,8 @@ function CourseHome({ c }: { c: Course }) {
   const done = completion(c, cp);
   return (
     <div className="stack">
-      <Crumbs c={c} />
-      <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title}>{c.summary}</PageHead>
+      <CourseCrumbs c={c} />
+      <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title} back={editorBack(c, admin)}>{c.summary}</PageHead>
       {admin && <div className="row"><LinkButton size="sm" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit course</LinkButton></div>}
       {c.status === 'archived' && <div className="card notice">This course is archived. You can still read it, but the quiz is closed.</div>}
       {c.status === 'draft' && <div className="card notice">Draft: only admins can see this course.</div>}
@@ -270,7 +271,7 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
   const auth = useAuth();
   const lessons = c.body!.lessons;
   const i = lessons.findIndex((l) => l.id === lessonId);
-  if (i < 0) return <Problem error="not-found" what="lesson" />;
+  if (i < 0) return <Problem error="not-found" what="lesson" back={{ href: href('courses', c.slug), label: 'Back to the course' }} />;
   const l = lessons[i]!;
   const k = kindOf(l);
   const cp = p.courses[c.id];
@@ -280,8 +281,8 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
   const kicker = k === 'quiz' ? 'Quiz' : k === 'assignment' ? 'Assignment' : `Lesson ${i + 1}`;
   return (
     <div className="stack">
-      <Crumbs c={c} here={`Step ${i + 1} of ${lessons.length}`} />
-      <PageHead kicker={kicker} title={l.title} />
+      <CourseCrumbs c={c} here={l.title} />
+      <PageHead kicker={kicker} title={l.title} back={editorBack(c, roleOf(auth.user) === 'admin')} />
       {l.video && <YouTubePlayer url={l.video} title={l.title} />}
       {k === 'lesson' && (l.body.trim() || !l.video) && <article className="card">{l.body.trim() ? <Rich md={l.body} /> : <p className="muted">This lesson has no text yet.</p>}</article>}
       {k !== 'lesson' && l.body.trim() && <article className="card">{<Rich md={l.body} />}</article>}
@@ -299,13 +300,13 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
           : k === 'lesson' && auth.status === 'user' && <Button variant="primary" onClick={() => actions.markCourseLesson(c.id, l.id, l.title)}>Mark as done</Button>}
         {next ? <LinkButton href={href('courses', c.slug, 'lesson', next.id)}>{kindOf(next) === 'quiz' ? 'Next: quiz' : kindOf(next) === 'assignment' ? 'Next: assignment' : 'Next lesson'}</LinkButton>
           : quiz ? <LinkButton href={href('courses', c.slug, 'quiz')}>Go to the quiz</LinkButton>
-          : <LinkButton href={href('courses', c.slug)}>Finish</LinkButton>}
+          : <LinkButton href={href('courses', c.slug)}>Back to course</LinkButton>}
       </div>
     </div>
   );
 }
 
-interface Graded { score: number; total: number; passMark: number; passed: boolean; results: boolean[]; progress: CourseProgress }
+interface Graded { score: number; total: number; passMark: number; passed: boolean; results: boolean[]; key?: number[][] | null; progress: CourseProgress }
 const answered = (a: Picked) => (Array.isArray(a) ? a.length > 0 : a >= 0);
 
 /**
@@ -353,7 +354,7 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
       {result && (
         <div className={`card quizresult ${result.passed ? 'pass' : 'fail'}`} role="status">
           <b>{result.passed ? 'Passed' : 'Not passed yet'}: {result.score} of {result.total} ({Math.round((result.score / result.total) * 100)}%)</b>
-          <span className="muted">{result.passed ? 'Well done. Your result is saved.' : `You need ${result.passMark}%. Read the lessons again and retry.`}</span>
+          <span className="muted">{result.passed ? 'Well done. Your result is saved.' : `You need ${result.passMark}%. Read the lessons again and retry. The right answers show once you pass.`}</span>
           <div className="row">{extra?.(result)}<Button onClick={retry}>Try again</Button></div>
         </div>
       )}
@@ -363,11 +364,12 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
           {q.multi && <span className="muted small quizmulti">Select all that apply</span>}
           {q.options.map((o, oi) => {
             const on = isPicked(answers[qi]!, oi);
+            const missed = !!result && !result.results[qi] && !on && !!result.key?.[qi]?.includes(oi);
             return (
               <button key={oi} type="button" disabled={!!result || !open}
-                className={`opt${q.multi ? ' multi' : ''}${on ? ' sel' : ''}${result && on ? (result.results[qi] ? ' right' : ' wrong') : ''}`}
+                className={`opt${q.multi ? ' multi' : ''}${on ? ' sel' : ''}${result && on ? (result.results[qi] ? ' right' : ' wrong') : ''}${missed ? ' answer' : ''}`}
                 role={q.multi ? 'checkbox' : undefined} aria-checked={q.multi ? on : undefined} aria-pressed={q.multi ? undefined : on}
-                onClick={() => pick(qi, oi)}>{q.multi && <span className="optbox" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>}{o}</button>
+                onClick={() => pick(qi, oi)}>{q.multi && <span className="optbox" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>}{o}{missed && <span className="opt-tag">Right answer</span>}</button>
             );
           })}
         </fieldset>
@@ -385,12 +387,14 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
 
 function QuizView({ c }: { c: Course }) {
   const p = useProgress();
+  const admin = roleOf(useAuth().user) === 'admin';
   const quiz = c.body!.quiz;
-  if (!quiz.length) return <Problem error="This course has no quiz." what="quiz" />;
+  if (!quiz.length) return <Problem error="This course has no quiz." what="quiz" back={{ href: href('courses', c.slug), label: 'Back to the course' }} />;
+  const last = c.body!.lessons[c.body!.lessons.length - 1];
   return (
     <div className="stack">
-      <Crumbs c={c} here="Quiz" />
-      <PageHead kicker="Quiz" title={c.title} />
+      <CourseCrumbs c={c} here="Quiz" />
+      <PageHead kicker="Quiz" title={c.title} back={editorBack(c, admin) ?? (last ? { href: href('courses', c.slug, 'lesson', last.id), label: 'Back to last lesson' } : undefined)} />
       <QuizBox questions={quiz} passMark={c.body!.passMark} open={c.status === 'published'} closedText={`This course is ${c.status}, so the quiz is closed.`}
         url={`/api/courses/${encodeURIComponent(c.slug)}/quiz`} best={p.courses[c.id]?.quiz}
         onGraded={(j) => { if (j.progress?.quiz) actions.setCourseQuiz(c.id, j.progress.quiz, c.title, j.score, j.total); }}
@@ -419,7 +423,7 @@ function FinalView({ c }: { c: Course }) {
   const left = [done.lessonsDone < done.lessonsTotal && `${done.lessonsTotal - done.lessonsDone} step${done.lessonsTotal - done.lessonsDone === 1 ? '' : 's'} to finish`, done.quizNeeded && !done.quizPassed && 'the final quiz to pass'].filter(Boolean).join(' and ');
   return (
     <div className="stack">
-      <Crumbs c={c} here="Final assessment" />
+      <CourseCrumbs c={c} here="Final assessment" />
       <PageHead kicker="Final assessment" title={f.title}>{c.reviewerName ? `Reviewed by ${c.reviewerName}. ` : ''}The course is complete once your hand-in is approved.</PageHead>
       <article className="card stack"><Rich md={f.brief} />
         {f.criteria.length > 0 && <div><b>What the reviewer looks for</b><ul>{f.criteria.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
@@ -522,14 +526,14 @@ export function ProfilePage() {
   const mine = courses.state === 'ok' ? courses.data.filter((c) => c.builtin || p.courses[c.id]) : [];
   return (
     <div className="stack">
-      <PageHead kicker="My profile" title={u.name} />
+      <PageHead kicker="My profile" title={u.name} back={{ href: href(), label: 'Home' }} />
       <div className="grid c2 profgrid">
         <div className="card stack profcard">
           <div className="row"><span className="avatar big" aria-hidden="true">{(u.name || u.email)[0]!.toUpperCase()}</span><div><b>{u.name}</b><div className="muted">{u.email}</div></div></div>
           <dl className="kv">
             <dt>Role</dt><dd><Badge tone="accent">{ROLE_TEXT[role][0]}</Badge> <span className="muted">{ROLE_TEXT[role][1]}</span></dd>
             <dt>Reports to</dt><dd>{manager ? <>{manager.name} <span className="muted">({manager.email})</span></> : <span className="muted">No manager set</span>}</dd>
-            {role !== 'learner' && <><dt>Direct reports</dt><dd>{reports} {reports > 0 && <a href="#/">View team</a>}</dd></>}
+            {role !== 'learner' && <><dt>Direct reports</dt><dd>{reports} {reports > 0 && <a href={role === 'admin' ? '#/team' : '#/'}>View team</a>}</dd></>}
             <dt>Member since</dt><dd>{joined ? new Date(joined).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Unknown'}</dd>
             <dt>Signs in with</dt><dd>{signIn === 'google' ? 'Google' : 'Email and password'}</dd>
           </dl>
@@ -537,8 +541,9 @@ export function ProfilePage() {
           <p className="muted small">Only an admin can change your role or manager.</p>
         </div>
         <div className="card stack">
-          <b>My courses</b>
+          <b>Courses I started</b>
           {courses.state === 'loading' && <span className="muted">Loading...</span>}
+          {courses.state === 'ok' && mine.length === 0 && <span className="muted">None yet.</span>}
           {mine.map((c) => {
             const pct = c.builtin ? overall(p).pct : coursePct(c, p.courses[c.id]);
             return (
@@ -548,7 +553,7 @@ export function ProfilePage() {
               </a>
             );
           })}
-          <LinkButton href="#/" size="sm">Browse all courses</LinkButton>
+          <LinkButton href="#/courses" size="sm">Browse all courses</LinkButton>
         </div>
         <div className="card stack">
           <b>My certificates</b>

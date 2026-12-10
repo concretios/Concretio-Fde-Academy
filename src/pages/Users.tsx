@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
 import { Button, PageHead } from '../ui';
+import { href } from '../lib/router';
+import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
+import { ask } from '../ui/confirm';
 
 interface Person { id: string; name: string; email: string; joined: number; lastActive: number; role: Role; managerId: string | null; disabled: boolean; lockedUntil: number | null; password: boolean }
 type Tab = 'members' | 'teams' | 'roles';
@@ -31,12 +34,20 @@ async function send(method: string, url: string, body?: unknown): Promise<string
 }
 
 const CAPS: [string, boolean, boolean, boolean][] = [
-  ['Take courses, quizzes and exercises', true, true, true],
-  ['See own progress and profile', true, true, true],
+  ['Take courses, lessons, quizzes and assignments', true, true, true],
+  ['See own progress, due dates and profile', true, true, true],
+  ['Earn and download own certificates', true, true, true],
   ['See progress of direct reports (My team)', true, true, false],
-  ['See progress of everyone (Cohort)', true, false, false],
-  ['Change roles and set teams', true, false, false],
-  ['Disable and enable members', true, false, false],
+  ['Set due dates for direct reports', true, true, false],
+  ['See progress of everyone (FDE detail, Teams)', true, false, false],
+  ['Set due dates for anyone, a team or a group', true, false, false],
+  ['Create, edit, publish and delete courses', true, false, false],
+  ['Choose who can open a course and add members to it', true, false, false],
+  ['Review and grade assignment submissions', true, false, false],
+  ['Create groups and manage their members', true, false, false],
+  ['Revoke and reinstate certificates', true, false, false],
+  ['Change roles and set who reports to whom', true, false, false],
+  ['Disable and enable members, send reset links, unlock', true, false, false],
   ['Read the activity log', true, false, false],
 ];
 
@@ -47,9 +58,14 @@ export function UsersPage() {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [err, setErr] = useState('');
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
-  const [tab, setTab] = useState<Tab>('members');
-  const [q, setQ] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'all' | Role>('all');
+  // Tab, search and role filter live in the URL (#/users?tab=teams&role=manager&q=ana) so a reload keeps the view.
+  const [qs, setQs] = useHashQuery();
+  const tab = oneOf<Tab>(qs, 'tab', ['members', 'teams', 'roles'], 'members');
+  const roleFilter = oneOf<'all' | Role>(qs, 'role', ['all', 'admin', 'manager', 'learner'], 'all');
+  const q = qs.get('q') ?? '';
+  const setTab = (t: Tab) => setQs({ tab: orNull(t, 'members') });
+  const setQ = (v: string) => setQs({ q: orNull(v) });
+  const setRoleFilter = (v: 'all' | Role) => setQs({ role: orNull(v, 'all') });
 
   const load = () => {
     setErr('');
@@ -75,6 +91,10 @@ export function UsersPage() {
   if (!people) return <PageHead title={title}>Loading...</PageHead>;
 
   const setRole = async (p: Person, role: Role) => {
+    // Every role change asks; the select is controlled, so on Cancel it shows the old role again.
+    if (role === 'admin' && !(await ask({ title: `Make ${p.name} an admin?`, body: 'Admins manage every member, course and setting, and can see all progress.', confirmLabel: 'Make admin', tone: 'danger' }))) return;
+    if (p.role === 'admin' && !(await ask({ title: `Take admin access from ${p.name}?`, body: `They become a ${ROLE_LABEL[role].toLowerCase()} and lose access to the admin pages.`, confirmLabel: `Make ${ROLE_LABEL[role].toLowerCase()}`, tone: 'danger' }))) return;
+    if (role !== 'admin' && p.role !== 'admin' && !(await ask({ title: `Make ${p.name} a ${ROLE_LABEL[role].toLowerCase()}?`, confirmLabel: `Make ${ROLE_LABEL[role]}`, tone: 'primary', cancelFirst: true }))) return;
     const e = await send('PATCH', `/api/admin/users/${encodeURIComponent(p.id)}/role`, { role });
     setNote({ text: e ?? `${p.name} is now ${ROLE_LABEL[role].toLowerCase()}.`, bad: !!e });
     if (!e) setPeople((all) => all && all.map((x) => (x.id === p.id ? { ...x, role } : x)));
@@ -85,6 +105,7 @@ export function UsersPage() {
     if (!e) setPeople((all) => all && all.map((x) => (x.id === p.id ? { ...x, managerId } : x)));
   };
   const setStatus = async (p: Person, disabled: boolean) => {
+    if (disabled && !(await ask({ title: `Disable ${p.name}?`, body: 'They are signed out now and cannot sign in until you enable them again.', confirmLabel: 'Disable', tone: 'danger' }))) return;
     const e = await send('PATCH', `/api/admin/users/${encodeURIComponent(p.id)}/status`, { disabled });
     setNote({ text: e ?? `${p.name} is now ${disabled ? 'disabled and signed out' : 'active again'}.`, bad: !!e });
     if (!e) setPeople((all) => all && all.map((x) => (x.id === p.id ? { ...x, disabled } : x)));
@@ -123,7 +144,7 @@ export function UsersPage() {
   return (
     <div className="admwide">
       <div className="mbrhead">
-        <PageHead kicker="Manage" title={title}>Who is on the platform and what they can do. Anyone with a work email on an allowed domain joins as a learner the first time they sign in; change their role or manager here. Changes apply at once, with no restart.</PageHead>
+        <PageHead kicker="Manage" title={title} back={{ href: href(), label: 'Home' }}>Who is on the platform and what they can do. Anyone with a work email on an allowed domain joins as a learner the first time they sign in; change their role or manager here. Changes apply at once, with no restart.</PageHead>
       </div>
 
       <div className="mbrtabs" role="tablist">
@@ -178,7 +199,7 @@ export function UsersPage() {
       </>)}
 
       {tab === 'teams' && (<>
-        <p className="muted">A manager sees the progress of the people who report to them on their My team page. Make someone a Manager on the Members tab first, then pick who reports to them here.</p>
+        <p className="muted">A manager sees the progress of the people who report to them on their team dashboard (Home). Make someone a Manager on the Members tab first, then pick who reports to them here.</p>
         {filters}
         <div className="admtablewrap">
           <table className="admtable mbrtable teamtable">
@@ -193,7 +214,7 @@ export function UsersPage() {
                     <td data-label="Reports to">
                       <select className="mbrrole" value={p.managerId ?? ''} onChange={(e) => void setManager(p, e.target.value || null)} aria-label={`Manager for ${p.name}`}>
                         <option value="">No manager</option>
-                        {managers.filter((m) => m.id !== p.id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                        {managers.filter((m) => m.id !== p.id).map((m) => <option key={m.id} value={m.id}>{m.name}{m.role === 'admin' ? ' (admin)' : ''}</option>)}
                         {p.managerId && !managers.some((m) => m.id === p.managerId) && <option value={p.managerId}>{byId.get(p.managerId)?.name ?? 'Unknown'} (not a manager)</option>}
                       </select>
                     </td>

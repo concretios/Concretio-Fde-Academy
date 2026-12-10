@@ -6,8 +6,10 @@ import type { Course } from '../../shared/courses';
 import type { PublicCertificate } from '../../shared/certificates';
 import { useApi } from '../lib/api';
 import { href } from '../lib/router';
+import { useQueryText } from '../lib/hashQuery';
 import { LOGO_FULL } from '../components/Sidebar';
 import { Badge, Button, CopyButton, LinkButton, PageHead } from '../ui';
+import { ask } from '../ui/confirm';
 import { Icon } from '../ui/icons';
 
 export interface MyCertificate extends PublicCertificate { courseId: string; slug: string | null }
@@ -83,7 +85,7 @@ export function VerifyPage({ id }: { id?: string }) {
   const go = (e: React.FormEvent) => { e.preventDefault(); if (typed.trim()) window.location.hash = href('verify', typed.trim()); };
   return (
     <div className="verifywrap">
-      <div className="verifycard">
+      <main className="verifycard" id="main">
         <a href="#/" className="verifylogo" aria-label="Concretio Academy"><img src={LOGO_FULL} alt="Concretio" height={28} /><span>Academy</span></a>
         <h1>Check a certificate</h1>
         <p className="muted">Type the credential ID printed on the certificate, for example CIO-7KQ2M9XH4P.</p>
@@ -110,7 +112,11 @@ export function VerifyPage({ id }: { id?: string }) {
             <span className="muted small">{res.data.status === 'valid' ? 'This certificate was issued by Concretio Academy and is valid.' : 'Concretio Academy revoked this certificate. It is no longer valid.'}</span>
           </div>
         )}
-      </div>
+        <div className="row spread">
+          {id && res.state !== 'loading' ? <Button size="sm" onClick={() => { window.location.hash = href('verify'); }}>Check another</Button> : <span />}
+          <a href="#/" className="small">Open the academy</a>
+        </div>
+      </main>
     </div>
   );
 }
@@ -118,7 +124,7 @@ export function VerifyPage({ id }: { id?: string }) {
 /* ---------------- Admin: every certificate, with revoke ---------------- */
 export function CertificatesAdminPage() {
   const res = useApi('/api/admin/certificates', (j) => (j.certificates ?? []) as AdminCertificate[]);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useQueryText();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState('');
   if (res.state === 'loading') return <p className="muted">Loading certificates...</p>;
@@ -128,7 +134,10 @@ export function CertificatesAdminPage() {
   const revoked = res.data.filter((c) => c.status === 'revoked').length;
   const flip = async (c: AdminCertificate) => {
     const revoke = c.status === 'valid';
-    if (revoke && !confirm(`Revoke ${c.id} of ${c.name} for ${c.course}? The verify page will show it as revoked, and ${c.name} gets a notification.`)) return;
+    const ok = revoke
+      ? await ask({ title: `Revoke ${c.id} of ${c.name} for ${c.course}?`, body: `The verify page will show it as revoked, and ${c.name} gets a notification.`, confirmLabel: 'Revoke', tone: 'danger' })
+      : await ask({ title: `Reinstate ${c.id} of ${c.name} for ${c.course}?`, body: 'The verify page will show it as valid again.', confirmLabel: 'Reinstate', tone: 'primary' });
+    if (!ok) return;
     setBusy(c.id); setErr('');
     try {
       const r = await fetch(`/api/admin/certificates/${c.id}`, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revoked: revoke }) });
@@ -139,7 +148,7 @@ export function CertificatesAdminPage() {
   };
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Certificates">Every certificate issued for a course, with its public verify link. Revoke one if it was earned by mistake; the verify page shows the change at once.</PageHead>
+      <PageHead kicker="Manage" title="Certificates" back={{ href: href(), label: 'Home' }}>Every certificate issued for a course, with its public verify link. Revoke one if it was earned by mistake; the verify page shows the change at once.</PageHead>
       <div className="row">
         <input className="input catq" type="search" placeholder="Search name, email, course or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search certificates" />
         <span className="muted small">{res.data.length} issued{revoked ? `, ${revoked} revoked` : ''}</span>
@@ -155,7 +164,7 @@ export function CertificatesAdminPage() {
               <span className="muted small">{c.email} <span className="certcode">{c.id}</span></span>
             </div>
             <div className="row bld-acts">
-              <LinkButton size="sm" href={href('verify', c.id)}>Verify page</LinkButton>
+              <a className="btn sm" href={href('verify', c.id)} target="_blank" rel="noopener noreferrer">Verify page</a>
               <Button size="sm" disabled={busy === c.id} onClick={() => void flip(c)}>{c.status === 'valid' ? 'Revoke' : 'Reinstate'}</Button>
             </div>
           </li>

@@ -40,7 +40,13 @@ export function CourseBar({ active }: { active: string }) {
   useEffect(() => setOpen(false), [active]);
   // Keep the current tab in view on narrow screens, where the tabs scroll sideways.
   const strip = useRef<HTMLElement>(null);
-  useEffect(() => { strip.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [tab]);
+  // Sideways only: scrollIntoView would also scroll the page, undoing the restored position after a reload.
+  useEffect(() => {
+    const el = strip.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!strip.current || !el) return;
+    const c = strip.current.getBoundingClientRect(), d = el.getBoundingClientRect();
+    if (d.left < c.left) strip.current.scrollLeft -= c.left - d.left; else if (d.right > c.right) strip.current.scrollLeft += d.right - c.right;
+  }, [tab]);
 
   return (
     <div className="coursebar">
