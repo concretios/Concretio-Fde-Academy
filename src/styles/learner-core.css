@@ -57,3 +57,45 @@
 .lc-steps li.done .lc-step-n { background: var(--ok-soft); color: var(--ok); }
 .lc-step-t { display: grid; gap: 2px; min-width: 0; }
 .lc-step-t b { font-weight: 600; }
+
+/* ---------- FDE Program pages: shared bits ---------- */
+.lc-sec { gap: var(--space-3); min-width: 0; }
+.lc-sec > .dsec-head { align-items: center; }
+.lc-lead { margin: calc(var(--space-2) * -1) 0 0; }
+.lc-titleblock { display: grid; gap: 2px; min-width: 0; }
+.lc-num { font-family: var(--head); font-weight: 600; font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
+.lc-foot { margin-top: auto; }
+.lc-more { margin: 0; padding: var(--space-3) var(--space-4); background: var(--surface); }
+.lc-more > .t-meta { margin: var(--space-2) 0; }
+.lc-more > .tcards { margin-top: var(--space-3); }
+.lc-hero { margin: 0; padding: var(--space-5); }
+.lc-hero h1 { margin: 6px 0 8px; }
+.lc-hero p { margin: 0 0 var(--space-3); max-width: 75ch; }
+.lc-hero-ring { gap: var(--space-5); align-items: center; flex-wrap: wrap; }
+.lc-hero-body { flex: 1; min-width: 240px; display: grid; gap: var(--space-2); justify-items: start; }
+.lc-hero-body > p, .lc-hero-body > h1 { margin: 0; }
+.lc-rules .tcard, .lc-achs .tcard { padding: 16px; }
+.lc-rules .tcard-title { font-size: var(--fs-body); }
+.lc-achs .tcard-top { color: var(--ok); }
+.lc-achs .lock { background: var(--surface2); border-style: dashed; box-shadow: none; }
+.lc-achs .lock .tcard-ic { background: var(--surface3); color: var(--muted); }
+.lc-achs { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+.lc-rules { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+
+/* Learn, Practice, Prove: three equal cards in one row from 700 px. */
+.lc-journey { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.lc-jstep { display: flex; gap: var(--space-3); align-items: flex-start; height: 100%; padding: 16px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); color: var(--text); text-decoration: none; }
+a.lc-jstep:hover { background: var(--hover); border-color: var(--border-strong); }
+.lc-journey li.now .lc-jstep { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lc-journey li.now .lc-step-n { background: var(--accent); color: var(--accent-text); }
+.lc-journey li.done .lc-step-n { background: var(--ok-soft); color: var(--ok); }
+
+/* Progress page */
+.lc-overall { flex-direction: row; align-items: center; gap: var(--space-4); }
+.lc-skill .tcard-top { align-items: flex-start; }
+.lc-history { padding: var(--space-4) var(--space-5); }
+.lc-history .paged-list { gap: 0; }
+.lc-tl { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); padding: 10px 0; border-bottom: 1px solid var(--border); }
+.lc-history .paged-list > li:last-child .lc-tl { border-bottom: 0; }
+.lc-tl > span { min-width: 0; overflow-wrap: anywhere; }
+.lc-tl time { flex: none; font-variant-numeric: tabular-nums; }
