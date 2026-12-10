@@ -87,13 +87,17 @@ export function Onboarding() {
   return (
     <div className="onb">
       <header className="onbtop">
-        <img src={LOGO_FULL} alt="Concretio" height={26} />
+        <a href="#/" aria-label="Concretio Academy, go to Home"><img src={LOGO_FULL} alt="" height={26} /></a>
         {step > 0 && step < LAST && (
           <div className="onbprog" role="progressbar" aria-valuemin={1} aria-valuemax={questions} aria-valuenow={step} aria-label={`Question ${step} of ${questions}`}>
             <i style={{ width: `${(step / questions) * 100}%` }} />
           </div>
         )}
-        <button className="linklike" onClick={skip}>Skip setup</button>
+        <span className="onbskips">
+          {/* Home only leaves: nothing is saved and setup stays undone, so the wizard is offered again at the FDE Program. */}
+          <a className="linklike" href="#/">Skip, go to Home</a>
+          <button className="linklike" onClick={skip}>Skip setup</button>
+        </span>
       </header>
 
       <main className="onbmain">
@@ -109,7 +113,7 @@ export function Onboarding() {
           )}
 
           {step > 1 && (
-            <button type="button" className="btn sm onbbackbtn" onClick={() => to(step - 1, 'back')}>{'< Back'}</button>
+            <button type="button" className="btn sm onbbackbtn" aria-label="Back to the previous question" onClick={() => to(step - 1, 'back')}><Icon name="chevronLeft" size={16} />Back</button>
           )}
 
           {options && (

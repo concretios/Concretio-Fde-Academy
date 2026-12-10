@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
 import { Button, PageHead } from '../ui';
+import { href } from '../lib/router';
+import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
+import { ask } from '../ui/confirm';
 
 interface Person { id: string; name: string; email: string; joined: number; lastActive: number; role: Role; managerId: string | null; disabled: boolean; lockedUntil: number | null; password: boolean }
 type Tab = 'members' | 'teams' | 'roles';
@@ -55,9 +58,14 @@ export function UsersPage() {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [err, setErr] = useState('');
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
-  const [tab, setTab] = useState<Tab>('members');
-  const [q, setQ] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'all' | Role>('all');
+  // Tab, search and role filter live in the URL (#/users?tab=teams&role=manager&q=ana) so a reload keeps the view.
+  const [qs, setQs] = useHashQuery();
+  const tab = oneOf<Tab>(qs, 'tab', ['members', 'teams', 'roles'], 'members');
+  const roleFilter = oneOf<'all' | Role>(qs, 'role', ['all', 'admin', 'manager', 'learner'], 'all');
+  const q = qs.get('q') ?? '';
+  const setTab = (t: Tab) => setQs({ tab: orNull(t, 'members') });
+  const setQ = (v: string) => setQs({ q: orNull(v) });
+  const setRoleFilter = (v: 'all' | Role) => setQs({ role: orNull(v, 'all') });
 
   const load = () => {
     setErr('');
@@ -83,6 +91,10 @@ export function UsersPage() {
   if (!people) return <PageHead title={title}>Loading...</PageHead>;
 
   const setRole = async (p: Person, role: Role) => {
+    // Every role change asks; the select is controlled, so on Cancel it shows the old role again.
+    if (role === 'admin' && !(await ask({ title: `Make ${p.name} an admin?`, body: 'Admins manage every member, course and setting, and can see all progress.', confirmLabel: 'Make admin', tone: 'danger' }))) return;
+    if (p.role === 'admin' && !(await ask({ title: `Take admin access from ${p.name}?`, body: `They become a ${ROLE_LABEL[role].toLowerCase()} and lose access to the admin pages.`, confirmLabel: `Make ${ROLE_LABEL[role].toLowerCase()}`, tone: 'danger' }))) return;
+    if (role !== 'admin' && p.role !== 'admin' && !(await ask({ title: `Make ${p.name} a ${ROLE_LABEL[role].toLowerCase()}?`, confirmLabel: `Make ${ROLE_LABEL[role]}`, tone: 'primary', cancelFirst: true }))) return;
     const e = await send('PATCH', `/api/admin/users/${encodeURIComponent(p.id)}/role`, { role });
     setNote({ text: e ?? `${p.name} is now ${ROLE_LABEL[role].toLowerCase()}.`, bad: !!e });
     if (!e) setPeople((all) => all && all.map((x) => (x.id === p.id ? { ...x, role } : x)));
@@ -93,6 +105,7 @@ export function UsersPage() {
     if (!e) setPeople((all) => all && all.map((x) => (x.id === p.id ? { ...x, managerId } : x)));
   };
   const setStatus = async (p: Person, disabled: boolean) => {
+    if (disabled && !(await ask({ title: `Disable ${p.name}?`, body: 'They are signed out now and cannot sign in until you enable them again.', confirmLabel: 'Disable', tone: 'danger' }))) return;
     const e = await send('PATCH', `/api/admin/users/${encodeURIComponent(p.id)}/status`, { disabled });
     setNote({ text: e ?? `${p.name} is now ${disabled ? 'disabled and signed out' : 'active again'}.`, bad: !!e });
     if (!e) setPeople((all) => all && all.map((x) => (x.id === p.id ? { ...x, disabled } : x)));
@@ -131,7 +144,7 @@ export function UsersPage() {
   return (
     <div className="admwide">
       <div className="mbrhead">
-        <PageHead kicker="Manage" title={title}>Who is on the platform and what they can do. Anyone with a work email on an allowed domain joins as a learner the first time they sign in; change their role or manager here. Changes apply at once, with no restart.</PageHead>
+        <PageHead kicker="Manage" title={title} back={{ href: href(), label: 'Home' }}>Who is on the platform and what they can do. Anyone with a work email on an allowed domain joins as a learner the first time they sign in; change their role or manager here. Changes apply at once, with no restart.</PageHead>
       </div>
 
       <div className="mbrtabs" role="tablist">

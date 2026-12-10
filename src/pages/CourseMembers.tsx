@@ -7,6 +7,7 @@ import { dueLabel, dueProblem, longDay } from '../../shared/due';
 import { utcDay } from '../../shared/insights';
 import { useApi } from '../lib/api';
 import { Badge, Button } from '../ui';
+import { ask } from '../ui/confirm';
 import { Icon } from '../ui/icons';
 import { refreshMenuCourses } from './Courses';
 import { PeoplePicker, type PickPerson } from '../components/PeoplePicker';
@@ -73,7 +74,7 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
   };
 
   const remove = async (m: Member) => {
-    if (!confirm(access === 'assigned' ? `Take ${m.name} off ${title}? The course leaves their list. Their progress is kept.` : `Take ${m.name} off ${title}? It stays open to them in the catalog.`)) return;
+    if (!(await ask({ title: `Take ${m.name} off ${title}?`, body: access === 'assigned' ? 'The course leaves their list. Their progress is kept.' : 'It stays open to them in the catalog.', confirmLabel: 'Take off', tone: 'danger' }))) return;
     const r = await call('DELETE', `/api/admin/courses/${courseId}/members/${m.userId}`);
     setNote(r.error ? { text: r.error, bad: true } : { text: `${m.name} is no longer assigned ${title}.`, bad: false });
     if (!r.error) list.reload();

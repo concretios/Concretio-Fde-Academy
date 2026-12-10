@@ -54,7 +54,7 @@ export function AuthScreen() {
         <small>Concretio Academy</small>
       </aside>
 
-      <main className="authmain">
+      <main className="authmain" id="main">
         <div className="authcard">
           {mode === 'forgot' ? (
             <>
@@ -121,7 +121,7 @@ export function ResetPage({ token }: { token?: string }) {
   };
   return (
     <div className="authwrap single">
-      <main className="authmain">
+      <main className="authmain" id="main">
         <div className="authcard">
           <img src={LOGO_FULL} alt="Concretio" height={28} style={{ marginBottom: 14 }} />
           <h2>Set a new password</h2>

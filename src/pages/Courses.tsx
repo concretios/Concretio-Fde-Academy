@@ -11,7 +11,7 @@ import { courseContents, coursePct, fdeLastAt, shortTitle, type CourseCard } fro
 import { href } from '../lib/router';
 import { nextAction, overall } from '../lib/stats';
 import { actions, useProgress } from '../lib/store';
-import { Badge, Button, LinkButton, PageHead, Progress, Rich } from '../ui';
+import { Badge, Button, Crumbs, LinkButton, PageHead, Progress, Rich } from '../ui';
 import { Icon } from '../ui/icons';
 import { CourseCertificate, type MyCertificate } from './Certificates';
 import { YouTubePlayer } from '../components/YouTubePlayer';
@@ -24,11 +24,11 @@ export type { CourseCard };
 const STATUS_TONE = { draft: 'warn', published: 'ok', archived: undefined } as const;
 const STATUS_LABEL = { draft: 'Draft', published: 'Published', archived: 'Archived' } as const;
 
-function Problem({ error, what }: { error: string; what: string }) {
+function Problem({ error, what, back = { href: '#/', label: 'Back to Home' } }: { error: string; what: string; back?: { href: string; label: string } }) {
   return (
     <div className="card stack">
       <b>{error === 'not-found' ? `This ${what} does not exist or is not published yet.` : error}</b>
-      <div><LinkButton href="#/" size="sm">Back to Home</LinkButton></div>
+      <div><LinkButton href={back.href} size="sm">{back.label}</LinkButton></div>
     </div>
   );
 }
@@ -142,7 +142,7 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
 
   return (
     <div className="stack page-gap">
-      <PageHead kicker={home ? 'Concretio Academy' : 'My learning'} title={home ? greeting(auth.user?.name) : 'My courses'}>
+      <PageHead kicker={home ? 'Concretio Academy' : 'My learning'} title={home ? greeting(auth.user?.name) : 'My courses'} back={home ? undefined : { href: href(), label: 'Home' }}>
         {home ? 'Pick up where you left off, or start something new.' : 'Every course open to you, with your progress.'}
       </PageHead>
       {res.state === 'error' && <p className="muted">Could not load the full list: {res.error} Showing the FDE Program only.</p>}
@@ -175,9 +175,10 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
 /* ---------------- One course: home, lesson, quiz ---------------- */
 export function CoursePage({ slug, part, sub }: { slug: string; part?: string; sub?: string }) {
   const res = useApi(`/api/courses/${encodeURIComponent(slug)}`, (j) => j.course as Course);
-  useEffect(() => { if (slug === 'fde') window.location.hash = '#/fde'; }, [slug]);
+  // replace, not assign: Back from the FDE Program must not land on this redirect again.
+  useEffect(() => { if (slug === 'fde') window.location.replace('#/fde'); }, [slug]);
   if (res.state === 'loading') return <p className="muted">Loading the course...</p>;
-  if (res.state === 'error') return <Problem error={res.error} what="course" />;
+  if (res.state === 'error') return <Problem error={res.error} what="course" back={{ href: href('courses'), label: 'Back to courses' }} />;
   const c = res.data;
   if (!c.body) return null; // FDE: redirected above
   if (part === 'lesson' && sub) return <LessonView c={c} lessonId={sub} />;
@@ -186,13 +187,13 @@ export function CoursePage({ slug, part, sub }: { slug: string; part?: string; s
   return <CourseHome c={c} />;
 }
 
-function Crumbs({ c, here }: { c: Course; here?: string }) {
-  return (
-    <nav className="crumbs muted" aria-label="Breadcrumb">
-      <a href="#/">Home</a> / {here ? <><a href={href('courses', c.slug)}>{c.title}</a> / <span>{here}</span></> : <span>{c.title}</span>}
-    </nav>
-  );
+/** Courses / <course> / <page>. The course link is dropped on the course home itself. */
+function CourseCrumbs({ c, here }: { c: Course; here?: string }) {
+  return <Crumbs items={[{ label: 'Courses', href: href('courses') }, { label: c.title, href: href('courses', c.slug) }, ...(here ? [{ label: here }] : [])]} />;
 }
+
+/** An admin looking at a draft is previewing it: the way back goes to the editor. Everyone else, and published courses, get no extra link. */
+const editorBack = (c: Course, admin: boolean) => (admin && c.status === 'draft' ? { href: href('build', c.slug), label: 'Back to editor' } : undefined);
 
 function CourseHome({ c }: { c: Course }) {
   const p = useProgress();
@@ -206,8 +207,8 @@ function CourseHome({ c }: { c: Course }) {
   const done = completion(c, cp);
   return (
     <div className="stack">
-      <Crumbs c={c} />
-      <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title}>{c.summary}</PageHead>
+      <CourseCrumbs c={c} />
+      <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title} back={editorBack(c, admin)}>{c.summary}</PageHead>
       {admin && <div className="row"><LinkButton size="sm" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit course</LinkButton></div>}
       {c.status === 'archived' && <div className="card notice">This course is archived. You can still read it, but the quiz is closed.</div>}
       {c.status === 'draft' && <div className="card notice">Draft: only admins can see this course.</div>}
@@ -256,7 +257,7 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
   const auth = useAuth();
   const lessons = c.body!.lessons;
   const i = lessons.findIndex((l) => l.id === lessonId);
-  if (i < 0) return <Problem error="not-found" what="lesson" />;
+  if (i < 0) return <Problem error="not-found" what="lesson" back={{ href: href('courses', c.slug), label: 'Back to the course' }} />;
   const l = lessons[i]!;
   const k = kindOf(l);
   const cp = p.courses[c.id];
@@ -266,8 +267,8 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
   const kicker = k === 'quiz' ? 'Quiz' : k === 'assignment' ? 'Assignment' : `Lesson ${i + 1}`;
   return (
     <div className="stack">
-      <Crumbs c={c} here={`Step ${i + 1} of ${lessons.length}`} />
-      <PageHead kicker={kicker} title={l.title} />
+      <CourseCrumbs c={c} here={l.title} />
+      <PageHead kicker={kicker} title={l.title} back={editorBack(c, roleOf(auth.user) === 'admin')} />
       {l.video && <YouTubePlayer url={l.video} title={l.title} />}
       {k === 'lesson' && (l.body.trim() || !l.video) && <article className="card">{l.body.trim() ? <Rich md={l.body} /> : <p className="muted">This lesson has no text yet.</p>}</article>}
       {k !== 'lesson' && l.body.trim() && <article className="card">{<Rich md={l.body} />}</article>}
@@ -285,7 +286,7 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
           : k === 'lesson' && auth.status === 'user' && <Button variant="primary" onClick={() => actions.markCourseLesson(c.id, l.id, l.title)}>Mark as done</Button>}
         {next ? <LinkButton href={href('courses', c.slug, 'lesson', next.id)}>{kindOf(next) === 'quiz' ? 'Next: quiz' : kindOf(next) === 'assignment' ? 'Next: assignment' : 'Next lesson'}</LinkButton>
           : quiz ? <LinkButton href={href('courses', c.slug, 'quiz')}>Go to the quiz</LinkButton>
-          : <LinkButton href={href('courses', c.slug)}>Finish</LinkButton>}
+          : <LinkButton href={href('courses', c.slug)}>Back to course</LinkButton>}
       </div>
     </div>
   );
@@ -372,12 +373,14 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
 
 function QuizView({ c }: { c: Course }) {
   const p = useProgress();
+  const admin = roleOf(useAuth().user) === 'admin';
   const quiz = c.body!.quiz;
-  if (!quiz.length) return <Problem error="This course has no quiz." what="quiz" />;
+  if (!quiz.length) return <Problem error="This course has no quiz." what="quiz" back={{ href: href('courses', c.slug), label: 'Back to the course' }} />;
+  const last = c.body!.lessons[c.body!.lessons.length - 1];
   return (
     <div className="stack">
-      <Crumbs c={c} here="Quiz" />
-      <PageHead kicker="Quiz" title={c.title} />
+      <CourseCrumbs c={c} here="Quiz" />
+      <PageHead kicker="Quiz" title={c.title} back={editorBack(c, admin) ?? (last ? { href: href('courses', c.slug, 'lesson', last.id), label: 'Back to last lesson' } : undefined)} />
       <QuizBox questions={quiz} passMark={c.body!.passMark} open={c.status === 'published'} closedText={`This course is ${c.status}, so the quiz is closed.`}
         url={`/api/courses/${encodeURIComponent(c.slug)}/quiz`} best={p.courses[c.id]?.quiz}
         onGraded={(j) => { if (j.progress?.quiz) actions.setCourseQuiz(c.id, j.progress.quiz, c.title, j.score, j.total); }}
@@ -479,7 +482,7 @@ export function ProfilePage() {
   const mine = courses.state === 'ok' ? courses.data.filter((c) => c.builtin || p.courses[c.id]) : [];
   return (
     <div className="stack">
-      <PageHead kicker="My profile" title={u.name} />
+      <PageHead kicker="My profile" title={u.name} back={{ href: href(), label: 'Home' }} />
       <div className="grid c2 profgrid">
         <div className="card stack profcard">
           <div className="row"><span className="avatar big" aria-hidden="true">{(u.name || u.email)[0]!.toUpperCase()}</span><div><b>{u.name}</b><div className="muted">{u.email}</div></div></div>

@@ -6,7 +6,10 @@ import { utcDay } from '../../shared/insights';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import type { CohortRow, CourseCard } from '../lib/people';
+import { href } from '../lib/router';
+import { useQueryText } from '../lib/hashQuery';
 import { Badge, Button, PageHead } from '../ui';
+import { ask } from '../ui/confirm';
 
 interface DueRow { userId: string; name: string; email: string; courseId: string; courseTitle: string; due: string; done: boolean; setBy: string | null }
 type Kind = 'user' | 'team' | 'group' | 'all';
@@ -38,8 +41,11 @@ export function DueDatesPage() {
   const [day, setDay] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useQueryText('filter');
 
+  // Assigned-only courses: the server touches only enrolled people. Admins can read that list; a manager cannot, so the count there stays an upper bound.
+  const assignedOnly = courses.state === 'ok' && courses.data.find((c) => c.id === courseId)?.access === 'assigned';
+  const enrolled = useApi(admin && assignedOnly ? `/api/admin/courses/${courseId}/members` : null, (j) => new Set(((j.members ?? []) as { userId: string }[]).map((m) => m.userId)));
   const all = people.state === 'ok' ? people.data.filter((p) => !p.disabled) : [];
   // A manager sees only their reports here; an admin picks among learners and managers.
   const learners = all.filter((p) => (admin ? p.role !== 'admin' : p.managerId === me));
@@ -47,6 +53,10 @@ export function DueDatesPage() {
   const teamOf = admin ? managerId : me;
   const groupList = groups.state === 'ok' ? groups.data : [];
   const reach = kind === 'all' ? learners.length : kind === 'team' ? all.filter((p) => p.managerId === teamOf).length : kind === 'group' ? (groupList.find((g) => g.id === groupId)?.memberIds.filter((m) => all.some((p) => p.id === m)).length ?? 0) : userId ? 1 : 0;
+
+  // Of the people the target reaches, how many have a date on this course: only they can have one removed.
+  const reached = new Set(kind === 'all' ? learners.map((p) => p.id) : kind === 'team' ? all.filter((p) => p.managerId === teamOf).map((p) => p.id) : kind === 'group' ? (groupList.find((g) => g.id === groupId)?.memberIds ?? []).filter((m) => all.some((p) => p.id === m)) : userId ? [userId] : []);
+  const withDue = list.state === 'ok' ? list.data.due.filter((r) => r.courseId === courseId && reached.has(r.userId) && (!assignedOnly || enrolled.state !== 'ok' || enrolled.data.has(r.userId))).length : 0;
 
   const rows = useMemo(() => {
     const d = list.state === 'ok' ? list.data.due : [];
@@ -70,7 +80,12 @@ export function DueDatesPage() {
       list.reload();
     }
   };
+  const removeAll = async () => {
+    const title = courseList.find((c) => c.id === courseId)?.title ?? 'the course';
+    if (await ask({ title: `Remove the due date of ${title}?`, body: `Applies to ${withDue} ${withDue === 1 ? 'person' : 'people'} who ${withDue === 1 ? 'has' : 'have'} a due date now.`, confirmLabel: 'Remove due date', tone: 'danger' })) void save(null);
+  };
   const removeOne = async (r: DueRow) => {
+    if (!(await ask({ title: `Remove the due date of ${r.courseId === 'fde' ? 'FDE Program' : r.courseTitle} for ${r.name}?`, confirmLabel: 'Remove due date', tone: 'danger' }))) return;
     const res = await post({ courseId: r.courseId, due: null, target: { kind: 'user', id: r.userId } });
     setNote(res.error ? { text: res.error, bad: true } : { text: `Removed the due date of ${r.courseId === 'fde' ? 'FDE Program' : r.courseTitle} for ${r.name}.`, bad: false });
     if (!res.error) list.reload();
@@ -78,7 +93,7 @@ export function DueDatesPage() {
 
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Due dates">
+      <PageHead kicker="Manage" title="Due dates" back={{ href: href(), label: 'Home' }}>
         {admin ? 'Set the date a course should be finished by, for one person, a team or everyone.' : 'Set the date a course should be finished by, for one of your direct reports or your whole team.'} Each person is told, and gets a reminder 7 days and 1 day before, and once if it is missed.
       </PageHead>
 
@@ -129,7 +144,7 @@ export function DueDatesPage() {
         </div>
         <div className="row duebar">
           <Button variant="primary" disabled={busy || !!problem} onClick={() => void save(day)}>{busy ? 'Saving...' : 'Set due date'}</Button>
-          <Button disabled={busy || !courseId || (kind === 'user' && !userId) || (kind === 'team' && !teamOf) || (kind === 'group' && !groupId)} onClick={() => void save(null)}>Remove due date</Button>
+          <Button disabled={busy || !courseId || !withDue || (kind === 'user' && !userId) || (kind === 'team' && !teamOf) || (kind === 'group' && !groupId)} onClick={() => void removeAll()}>Remove due date</Button>
           <span className="small muted">{problem && problem !== 'Pick a date' ? problem : reach ? `Applies to ${reach} ${reach === 1 ? 'person' : 'people'} now. People who join later get no date until you set one.` : kind === 'team' ? 'This team has no members yet.' : ''}</span>
         </div>
         {note && <p className={`small ${note.bad ? 'warnText' : 'muted'}`} role="status">{note.text}</p>}

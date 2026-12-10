@@ -8,6 +8,7 @@ import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { ago, pctOf, shortTitle, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
+import { useQueryText } from '../lib/hashQuery';
 import { lessonById } from '../content';
 import { Badge, Button, PageHead, Progress } from '../ui';
 import { Icon } from '../ui/icons';
@@ -25,7 +26,7 @@ export function InsightsPage({ tab }: { tab?: string }) {
   const on: Tab = tabs.some(([k]) => k === tab) ? (tab as Tab) : 'me';
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Insights" title={on === 'me' ? 'My learning insights' : on === 'team' ? 'My team' : 'Organisation'}>
+      <PageHead kicker="Insights" title={on === 'me' ? 'My learning insights' : on === 'team' ? 'My team' : 'Organisation'} back={{ href: href(), label: 'Home' }}>
         {on === 'me' ? 'Where your time goes, how your quizzes are going, and what to look at again.' : on === 'team' ? 'Your direct reports: completion, last active and time spent on lessons.' : 'Every course from started to completed, with time spent and a CSV export.'}
       </PageHead>
       {tabs.length > 1 && (
@@ -108,7 +109,7 @@ function PeopleView({ org }: { org: boolean }) {
   const cohort = useApi('/api/admin/cohort', (j) => (j.learners ?? []) as CohortRow[]);
   const courses = useApi('/api/courses', (j) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.status === 'published'));
   const times = useApi(`/api/insights/people?today=${localDay()}`, (j) => (j.people ?? []) as PersonTime[]);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useQueryText();
   const ready = cohort.state === 'ok' && courses.state === 'ok' && times.state === 'ok';
   const people = useMemo(() => (ready ? summarize(cohort.data.filter((r) => !r.disabled), courses.data) : []), [ready, cohort, courses]);
   if (!ready) {
@@ -177,7 +178,7 @@ function PeopleView({ org }: { org: boolean }) {
       )}
       <Panel title={org ? 'Everyone' : 'Direct reports'} action={!org ? <Button size="sm" onClick={exportCsv}><Icon name="list" size={15} />Export CSV</Button> : undefined}>
         <div className="ins-pad"><input className="input catq" type="search" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" /></div>
-        {people.length === 0 ? <p className="muted ins-pad">{org ? 'No learners yet.' : 'Nobody reports to you yet. An admin sets this on Members and roles.'}</p> : (
+        {people.length === 0 ? <p className="muted ins-pad">{org ? 'No learners yet.' : 'Nobody reports to you yet. An admin sets this on Members and roles.'}</p> : shown.length === 0 ? <p className="muted ins-pad">No people match this search. <button type="button" className="admlink" onClick={() => setQ('')}>Clear search</button></p> : (
           <div className="matrixwrap">
             <table className="matrix ins-table">
               <thead><tr><th>Person</th><th>Last active</th><th>Time this week</th><th>Time in all</th>{list.map((c) => <th key={c.id}>{courseName(c)}</th>)}<th>Completed</th></tr></thead>

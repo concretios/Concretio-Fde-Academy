@@ -1,15 +1,16 @@
 // Academy UI kit. Every page and block builds on these primitives only.
 // This is the single adapter layer: replacing these with Focus UI components later is a one-folder change.
-import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode, type ButtonHTMLAttributes } from 'react';
+import { Fragment, forwardRef, useState, useSyncExternalStore, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { conceptMap } from '../content';
 import { MEDIA_LINE, mediaSrc } from '../../shared/media';
 import { parseYouTube } from '../../shared/youtube';
 import { YouTubePlayer } from '../components/YouTubePlayer';
 import { Icon } from './icons';
+import { CloseButton, Modal } from './Modal';
 
-export function Button({ variant, size, className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost'; size?: 'sm' }) {
-  return <button {...p} className={`btn ${variant ?? ''} ${size ?? ''} ${className}`} />;
-}
+export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger'; size?: 'sm' }>(
+  ({ variant, size, className = '', ...p }, ref) => <button ref={ref} {...p} className={`btn ${variant ?? ''} ${size ?? ''} ${className}`} />,
+);
 
 export function LinkButton({ href, variant, size, children }: { href: string; variant?: 'primary' | 'ghost'; size?: 'sm'; children: ReactNode }) {
   return <a href={href} className={`btn ${variant ?? ''} ${size ?? ''}`}>{children}</a>;
@@ -27,7 +28,7 @@ export function Badge({ tone, children }: { tone?: 'ok' | 'accent' | 'warn' | 'b
 export function Progress({ value, tone }: { value: number; tone?: 'ok' }) {
   return (
     <div className={`progress ${tone ?? ''}`} role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
-      <i style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+      {value >= 1 && <i style={{ width: `${Math.min(100, value)}%` }} />}
     </div>
   );
 }
@@ -35,14 +36,37 @@ export function Progress({ value, tone }: { value: number; tone?: 'ok' }) {
 export function Ring({ value, label }: { value: number; label?: string }) {
   return (
     <div className="ring" style={{ ['--p' as string]: value }} aria-label={`${value}% complete`}>
-      <div><span>{value}%{label && <small className="muted" style={{ display: 'block', fontSize: '.65rem', fontWeight: 500 }}>{label}</small>}</span></div>
+      <div><span>{value}%{label && <small className="muted" style={{ display: 'block', fontSize: '.75rem', fontWeight: 500 }}>{label}</small>}</span></div>
     </div>
   );
 }
 
-export function PageHead({ kicker, title, children }: { kicker?: string; title: string; children?: ReactNode }) {
+/** The way back, with a chevron. Use it for one parent page; use Crumbs for a trail. */
+export function BackLink({ href, children }: { href: string; children: ReactNode }) {
+  return <a href={href} className="backlink"><Icon name="chevronLeft" size={16} />{children}</a>;
+}
+
+/** A trail of pages. An item with an href is a link; the last item is the page you are on. */
+export function Crumbs({ items }: { items: { label: string; href?: string }[] }) {
+  return (
+    <nav className="crumbs muted" aria-label="Breadcrumb">
+      {items.map((it, i) => {
+        const last = i === items.length - 1;
+        return (
+          <Fragment key={i}>
+            {i > 0 && ' / '}
+            {it.href && !last ? <a href={it.href}>{it.label}</a> : <span aria-current={last ? 'page' : undefined}>{it.label}</span>}
+          </Fragment>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function PageHead({ kicker, title, back, children }: { kicker?: string; title: string; back?: { href: string; label: string }; children?: ReactNode }) {
   return (
     <div className="page-head">
+      {back && <BackLink href={back.href}>{back.label}</BackLink>}
       {kicker && <div className="kicker">{kicker}</div>}
       <h1>{title}</h1>
       {children && <p>{children}</p>}
@@ -92,12 +116,6 @@ export const showConcept = (id: string | null) => { openConcept = id; csubs.forE
 
 export function ConceptDrawer() {
   const id = useSyncExternalStore((cb) => { csubs.add(cb); return () => { csubs.delete(cb); }; }, () => openConcept);
-  useEffect(() => {
-    if (!id) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') showConcept(null); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [id]);
   if (!id) return null;
   const c = conceptMap[id];
   if (!c) return null;
@@ -106,19 +124,16 @@ export function ConceptDrawer() {
     ['When to use it', c.when], ['Practical example', c.example], ['Common mistakes', c.mistakes],
   ];
   return (
-    <>
-      <div className="overlay" onClick={() => showConcept(null)} />
-      <aside className="drawer" role="dialog" aria-label={c.name}>
-        <div className="row spread">
-          <span className="badge accent">{c.kind ?? 'concept'}</span>
-          <Button size="sm" onClick={() => showConcept(null)}>Close</Button>
-        </div>
-        <h2 style={{ marginTop: 10 }}>{c.name}</h2>
-        {sections.map(([l, t]) => (
-          <div className="sec" key={l}><div className="lbl">{l}</div><Rich md={t} /></div>
-        ))}
-      </aside>
-    </>
+    <Modal open onClose={() => showConcept(null)} label={c.name} kind="drawer" className="drawer">
+      <div className="row spread">
+        <span className="badge accent">{c.kind ?? 'concept'}</span>
+        <CloseButton onClick={() => showConcept(null)} />
+      </div>
+      <h2 style={{ marginTop: 10 }}>{c.name}</h2>
+      {sections.map(([l, t]) => (
+        <div className="sec" key={l}><div className="lbl">{l}</div><Rich md={t} /></div>
+      ))}
+    </Modal>
   );
 }
 

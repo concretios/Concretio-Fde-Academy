@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { nextAction } from '../lib/stats';
 import { ScopeToggle } from '../components/Scope';
 import { planOf } from '../lib/plan';
-import { allLessons, lessonById, moduleById, modules, nextLessonAfter } from '../content';
+import { allLessons, lessonById, moduleById, modules, nextLessonAfter, prevLessonBefore } from '../content';
 import { BlockView } from '../components/Blocks';
 import { GoDeeper } from '../components/GoDeeper';
 import { Quiz } from '../components/Quiz';
 import { href } from '../lib/router';
 import { day1Done, hours, lessonDone, moduleStats, startNumber, totalMinutes, unmetRequirements } from '../lib/stats';
 import { actions, useProgress } from '../lib/store';
-import { Badge, Button, Card, LinkButton, PageHead, Progress, Rich } from '../ui';
+import { Badge, Button, Card, Crumbs, LinkButton, PageHead, Progress, Rich } from '../ui';
 
 export function PathPage() {
   const p = useProgress();
@@ -86,14 +86,19 @@ export function LessonPage({ id, scrollToQuiz }: { id: string; scrollToQuiz?: bo
   }, [id]);
   const jump = (target: string) => document.getElementById(target)?.scrollIntoView({ block: 'start' });
   useEffect(() => { if (scrollToQuiz) setTimeout(() => document.getElementById("quiz")?.scrollIntoView({ behavior: "smooth" }), 300); }, [scrollToQuiz, id]);
-  if (!found) return <PageHead title="Lesson not found">Pick a lesson from the <a href={href('path')}>learning path</a>.</PageHead>;
+  if (!found) return <><PageHead title="Lesson not found">Pick a lesson from the learning path.</PageHead><LinkButton href={href('path')}>Back to the path</LinkButton></>;
   const { lesson, module: m, index } = found;
   const next = nextLessonAfter(lesson.id);
+  // Previous crosses module edges. The path hides modules outside a Salesforce plan, so skip those; with none left, go to the path.
+  const plan = planOf(p);
+  const hidden = (mod: typeof m) => !!plan?.sf && !p.profile.all && !plan.modules.includes(mod);
+  let prev = prevLessonBefore(lesson.id);
+  while (prev && hidden(prev.module)) prev = prevLessonBefore(prev.lesson.id);
   const done = lessonDone(p, lesson);
   const q = p.quiz[lesson.id];
   return (
     <>
-      <div className="small muted"><a href={href('path')}>Path</a> / Module {m.number}: {m.title}</div>
+      <Crumbs items={[{ label: 'FDE Program', href: href('fde') }, { label: 'Path', href: href('path') }, { label: `Module ${m.number}` }, { label: lesson.title }]} />
       <PageHead kicker={`Module ${m.number}, lesson ${index + 1} of ${m.lessons.length}`} title={lesson.title} />
       {m.number >= 3 && !day1Done(p) && (
         <div className="callout warn" style={{ marginBottom: 12 }}>
@@ -137,7 +142,7 @@ export function LessonPage({ id, scrollToQuiz }: { id: string; scrollToQuiz?: bo
           <LinkButton variant="primary" href={n.href}>Continue</LinkButton>
         </div>); })()}
       <div className="row spread" style={{ marginTop: 24 }}>
-        {index > 0 ? <LinkButton href={href('lesson', m.lessons[index - 1].id)}>Previous lesson</LinkButton> : <span />}
+        {prev ? <LinkButton href={href('lesson', prev.lesson.id)}>Previous lesson</LinkButton> : <LinkButton href={href('path')}>Back to the path</LinkButton>}
         {next ? <LinkButton href={href('lesson', next.lesson.id)}>Next: {next.lesson.title}</LinkButton>
           : <LinkButton href={href('final')}>Go to final assessment</LinkButton>}
       </div>
@@ -149,11 +154,11 @@ export function KnowledgePage({ lessonId }: { lessonId?: string }) {
   const p = useProgress();
   if (lessonId) {
     const f = lessonById(lessonId);
-    if (!f) return <PageHead title="Quiz not found" />;
+    if (!f) return <><PageHead title="Quiz not found" /><LinkButton href={href('knowledge')}>Back to knowledge checks</LinkButton></>;
     return (
       <>
-        <div className="small muted"><a href={href('knowledge')}>Knowledge checks</a> / {f.lesson.title}</div>
-        <PageHead kicker={`Module ${f.module.number}`} title={f.lesson.title} />
+        <Crumbs items={[{ label: 'FDE Program', href: href('fde') }, { label: 'Knowledge checks', href: href('knowledge') }, { label: f.lesson.title }]} />
+        <PageHead kicker={`Module ${f.module.number}`} title={f.lesson.title} back={{ href: href('lesson', f.lesson.id), label: `Back to lesson ${f.lesson.title}` }} />
         <Quiz questions={f.lesson.quiz} previous={p.quiz[f.lesson.id]} onFinish={(s, t, a) => actions.recordQuiz(f.lesson.id, f.lesson.title, s, t, a)} />
       </>
     );
