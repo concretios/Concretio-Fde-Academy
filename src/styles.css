@@ -1383,7 +1383,11 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .bld-card-facts { margin-top: 4px; }
 .bld-card-acts { gap: 8px; padding: 0 4px 2px; }
 
-.bld-cover-edit { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
+/* Details card: the cover picture on the left, title and summary on the right. Stacks on a narrow screen. */
+.bld-top { display: grid; gap: 20px; align-items: start; }
+.bld-top.with-cover { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); }
+.bld-cover-slot { border: 1px dashed var(--border); border-radius: 12px; padding: 18px; display: grid; place-items: center; text-align: center; min-height: 120px; }
+.bld-cover-edit { display: grid; gap: 10px; align-content: start; }
 .bld-cover-prev { width: 100%; }
 .bld-cover-up { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: #fff; font-weight: 700; }
 .bld-cover-side { gap: 10px; }
@@ -1393,8 +1397,8 @@ tr.mbroff .mbrwho b { color: var(--muted); }
   .bld-stat { padding: 12px; gap: 10px; }
   .bld-stat-ic { width: 36px; height: 36px; border-radius: 10px; }
   .bld-stat-tx b { font-size: 1.25rem; }
-  .bld-cover-edit { grid-template-columns: 1fr; }
 }
+@media (max-width: 760px) { .bld-top.with-cover { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .bld-card { animation: none; } .bld-card:hover, .bld-stat:hover { transform: none; } .bld-card:hover .bld-cover img { transform: none; } }
 
 /* ---- Lesson text: tables, nested lists, spacing around media (imported Zoho lessons use all of these) ---- */

@@ -379,24 +379,26 @@ function CourseEditor({ slug }: { slug: string | null }) {
       )}
       {status === 'published' && <p className="muted small">This course is live. Saving keeps every learner's progress: lessons and questions keep their ids when you edit or reorder them.</p>}
 
-      <Fold id="bld-details" title="Details" defaultOpen summary={d.title.trim() || 'Untitled course'}>
-        <label className="bld-field"><span>Title <Count n={d.title.trim().length} max={LIMITS.title} /></span>
-          <input type="text" value={d.title} maxLength={LIMITS.title} onChange={(e) => set({ title: e.target.value })} placeholder="For example: Security basics" />
-        </label>
-        <label className="bld-field"><span>Summary <Count n={d.summary.trim().length} max={LIMITS.summary} /></span>
-          <textarea value={d.summary} maxLength={LIMITS.summary} rows={2} onChange={(e) => set({ summary: e.target.value })} placeholder="One or two sentences shown on the course card" />
-        </label>
-        {course && <p className="muted small">Link: <a href={href('courses', course.slug)}>#/courses/{course.slug}</a>. It stays the same when you rename the course.</p>}
-      </Fold>
+      <section className="card stack bld-sec" aria-labelledby="bld-details">
+        <h2 id="bld-details">Details</h2>
+        <div className={`bld-top${!course || media.state === 'ok' ? ' with-cover' : ''}`}>
+          {course && media.state === 'ok'
+            ? <CoverPicker course={course} enabled={media.data.enabled} onChange={(cover) => { setCourse({ ...course, cover }); setFilesTick((t) => t + 1); }} />
+            : !course && <div className="bld-cover-slot"><span className="muted small">Save the draft first. Then you can add a cover picture for the course card.</span></div>}
+          <div className="stack bld-top-fields">
+            <label className="bld-field"><span>Title <Count n={d.title.trim().length} max={LIMITS.title} /></span>
+              <input type="text" value={d.title} maxLength={LIMITS.title} onChange={(e) => set({ title: e.target.value })} placeholder="For example: Security basics" />
+            </label>
+            <label className="bld-field"><span>Summary <Count n={d.summary.trim().length} max={LIMITS.summary} /></span>
+              <textarea value={d.summary} maxLength={LIMITS.summary} rows={3} onChange={(e) => set({ summary: e.target.value })} placeholder="One or two sentences shown on the course card" />
+            </label>
+            {course && <p className="muted small">Link: <a href={href('courses', course.slug)}>#/courses/{course.slug}</a>. It stays the same when you rename the course.</p>}
+          </div>
+        </div>
+      </section>
 
-      {course && media.state === 'ok' && <CoverPicker course={course} enabled={media.data.enabled} onChange={(cover) => { setCourse({ ...course, cover }); setFilesTick((t) => t + 1); }} />}
-
-      {course
-        ? <CourseMembers courseId={course.id} title={course.title} status={status} access={accessOf(course)} onAccess={(a) => setCourse({ ...course, access: a })} />
-        : <section className="card stack bld-sec"><h2>Who can take it</h2><p className="muted small">Save the draft first. Then you can keep the course to the people you assign it to, and assign it.</p></section>}
-
-      <Fold id="bld-lessons" title="Lessons" count={d.lessons.length} defaultOpen summary={kindsText || undefined}
-        right={kindsText ? <span className="muted small">{kindsText} among them</span> : undefined}>
+      <section className="card stack bld-sec" aria-labelledby="bld-lessons">
+        <div className="row"><h2 id="bld-lessons" className="grow">Lessons <span className="count">{d.lessons.length}</span></h2>{kindsText && <span className="muted small">{kindsText} among them</span>}</div>
         {d.lessons.length === 0 ? <p className="muted">No lessons yet. A course needs at least one lesson before it can be published.</p>
           : <p className="muted small">Put a quiz after the lessons it checks, and an assignment where learners should hand in work. Learners go through the steps in this order.</p>}
         {groups.length > 1 && (
@@ -448,7 +450,11 @@ function CourseEditor({ slug }: { slug: string | null }) {
           <Button size="sm" variant={picking ? undefined : 'ghost'} aria-expanded={picking} onClick={() => { setPicking(!picking); setPickMsg(''); }}><Icon name="route" size={15} />Reuse a module</Button>
         </div>
         {picking && <ModulePicker items={mods.state === 'ok' ? mods.data : null} error={mods.state === 'error' ? mods.error : ''} inCourse={new Set(d.lessons.flatMap((l) => (l.moduleId ? [l.moduleId] : [])))} thisCourse={course?.id ?? null} message={pickMsg} onTake={addModule} onClose={() => setPicking(false)} />}
-      </Fold>
+      </section>
+
+      {course
+        ? <CourseMembers courseId={course.id} title={course.title} status={status} access={accessOf(course)} onAccess={(a) => setCourse({ ...course, access: a })} />
+        : <section className="card stack bld-sec"><h2>Who can take it</h2><p className="muted small">Save the draft first. Then you can keep the course to the people you assign it to, and assign it.</p></section>}
 
       {course && <ReviewerPicker course={course} onChange={(reviewerId, reviewerName) => setCourse({ ...course, reviewerId, reviewerName })} />}
       {!course && <section className="card stack bld-sec"><h2>Reviewer</h2><p className="muted small">Save the draft first. Then you can pick who reviews hand-ins and approves the final assessment.</p></section>}
@@ -508,7 +514,8 @@ function DeleteCourse({ course, onDeleted }: { course: Course; onDeleted: () => 
     } catch { setErr('The server is not reachable. Nothing was deleted.'); } finally { setBusy(false); }
   };
   return (
-    <Fold id="bld-delete" title="Delete this course" className="bld-danger">
+    <section className="card stack bld-sec bld-danger" aria-labelledby="bld-delete">
+      <h2 id="bld-delete">Delete this course</h2>
       <p className="muted small">Removes the course, its lessons and quiz, who it is assigned to, its due dates and its uploaded files, for everyone. This cannot be undone. Certificates people already earned stay valid. {course.status !== 'archived' && 'To only take it out of the catalog, use Archive instead.'}</p>
       {!open ? <div><Button size="sm" className="bld-del" onClick={() => setOpen(true)}><Icon name="trash" size={15} />Delete course</Button></div> : (
         <div className="stack">
@@ -522,7 +529,7 @@ function DeleteCourse({ course, onDeleted }: { course: Course; onDeleted: () => 
         </div>
       )}
       {err && <p className="small warnText" role="alert">{err}</p>}
-    </Fold>
+    </section>
   );
 }
 
@@ -874,7 +881,8 @@ function ReviewerPicker({ course, onChange }: { course: Course; onChange: (revie
   };
   const list = people.state === 'ok' ? people.data.slice().sort((a, b) => a.name.localeCompare(b.name)) : [];
   return (
-    <Fold id="bld-reviewer" title="Reviewer" summary={course.reviewerName ?? 'No reviewer: admins review'}>
+    <section className="card stack bld-sec" aria-labelledby="bld-reviewer">
+      <h2 id="bld-reviewer">Reviewer</h2>
       <p className="muted small">The reviewer sees every hand-in of this course under Reviews, and decides on the final assessment. Approving the final assessment is what completes the course for a learner. Admins can always review too, and nobody reviews their own work.</p>
       <div className="row">
         <select className="input" value={course.reviewerId ?? ''} disabled={busy || people.state !== 'ok'} onChange={(e) => void pick(e.target.value)} aria-label="Reviewer of this course">
@@ -884,7 +892,7 @@ function ReviewerPicker({ course, onChange }: { course: Course; onChange: (revie
         {course.reviewerName && <Badge tone="ok">{course.reviewerName}</Badge>}
         {err && <span className="small warnText" role="alert">{err}</span>}
       </div>
-    </Fold>
+    </section>
   );
 }
 
@@ -981,8 +989,7 @@ function CoverPicker({ course, enabled, onChange }: { course: Course; enabled: b
   };
   const remove = async () => { setErr(null); try { await set(null); } catch (e) { setErr((e as Error).message); } };
   return (
-    <Fold id="bld-cover" title="Cover picture" summary={course.cover ? 'Has a picture' : 'No picture yet'}>
-      <div className="bld-cover-edit">
+    <div className="bld-cover-edit">
         <div className="bld-cover bld-cover-prev">
           {course.cover ? <img src={`/api/media/${course.cover}`} alt="The current cover" /> : <span className={`bld-cover-plain t${coverTone(course.id)}`} aria-hidden="true">{course.title.trim().charAt(0).toUpperCase()}</span>}
           {pct !== null && <span className="bld-cover-up" role="status">Uploading {pct}%</span>}
@@ -999,6 +1006,6 @@ function CoverPicker({ course, enabled, onChange }: { course: Course; enabled: b
           {err && <p className="small warnText" role="alert">{err}</p>}
         </div>
       </div>
-    </Fold>
+
   );
 }
