@@ -359,8 +359,8 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
         </div>
       )}
       {questions.map((q, qi) => (
-        <fieldset key={q.id} className="card quizq">
-          <legend><b>{qi + 1}. {q.q}</b>{result && <span className={result.results[qi] ? 'qok' : 'qbad'}>{result.results[qi] ? 'Right' : 'Wrong'}</span>}</legend>
+        <div key={q.id} role="group" aria-labelledby={`q-${q.id}`} className="card quizq">
+          <p id={`q-${q.id}`} className="quizqh"><b>{qi + 1}. {q.q}</b>{result && <span className={result.results[qi] ? 'qok' : 'qbad'}>{result.results[qi] ? 'Right' : 'Wrong'}</span>}</p>
           {q.multi && <span className="muted small quizmulti">Select all that apply</span>}
           {q.options.map((o, oi) => {
             const on = isPicked(answers[qi]!, oi);
@@ -372,7 +372,7 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
                 onClick={() => pick(qi, oi)}>{q.multi && <span className="optbox" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>}{o}{missed && <span className="opt-tag">Right answer</span>}</button>
             );
           })}
-        </fieldset>
+        </div>
       ))}
       {!result && open && (
         <div className="row">

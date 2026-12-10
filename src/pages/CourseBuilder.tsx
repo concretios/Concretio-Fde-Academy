@@ -381,11 +381,11 @@ function CourseEditor({ slug }: { slug: string | null }) {
 
       <section className="card stack bld-sec" aria-labelledby="bld-details">
         <h2 id="bld-details">Details</h2>
-        <div className={`bld-top${!course || media.state === 'ok' ? ' with-cover' : ''}`}>
+        <div className={`bld-detailgrid${!course || media.state === 'ok' ? ' with-cover' : ''}`}>
           {course && media.state === 'ok'
             ? <CoverPicker course={course} enabled={media.data.enabled} onChange={(cover) => { setCourse({ ...course, cover }); setFilesTick((t) => t + 1); }} />
             : !course && <div className="bld-cover-slot"><span className="muted small">Save the draft first. Then you can add a cover picture for the course card.</span></div>}
-          <div className="stack bld-top-fields">
+          <div className="stack">
             <label className="bld-field"><span>Title <Count n={d.title.trim().length} max={LIMITS.title} /></span>
               <input type="text" value={d.title} maxLength={LIMITS.title} onChange={(e) => set({ title: e.target.value })} placeholder="For example: Security basics" />
             </label>

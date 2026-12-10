@@ -810,8 +810,8 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .ll-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ll-s { font-size: .85rem; text-align: right; }
 .lessonnav .grow { flex: 1; }
-.quizq { border: 1px solid var(--border); margin: 0; min-width: 0; }
-.quizq legend { display: flex; gap: 10px; align-items: baseline; padding: 0 4px; }
+.quizq { border: 1px solid var(--border); margin: 0; min-width: 0; display: grid; gap: 10px; }
+.quizq .quizqh { display: flex; gap: 10px; align-items: baseline; margin: 0; }
 .qok, .qbad { font-size: .8rem; font-weight: 700; border-radius: 10px; padding: 1px 8px; }
 .qok { color: var(--ok); background: var(--ok-soft); }
 .qbad { color: var(--bad); background: var(--bad-soft); }
@@ -1384,8 +1384,8 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .bld-card-acts { gap: 8px; padding: 0 4px 2px; }
 
 /* Details card: the cover picture on the left, title and summary on the right. Stacks on a narrow screen. */
-.bld-top { display: grid; gap: 20px; align-items: start; }
-.bld-top.with-cover { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); }
+.bld-detailgrid { display: grid; gap: 20px; align-items: start; }
+.bld-detailgrid.with-cover { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); }
 .bld-cover-slot { border: 1px dashed var(--border); border-radius: 12px; padding: 18px; display: grid; place-items: center; text-align: center; min-height: 120px; }
 .bld-cover-edit { display: grid; gap: 10px; align-content: start; }
 .bld-cover-prev { width: 100%; }
@@ -1398,7 +1398,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
   .bld-stat-ic { width: 36px; height: 36px; border-radius: 10px; }
   .bld-stat-tx b { font-size: 1.25rem; }
 }
-@media (max-width: 760px) { .bld-top.with-cover { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .bld-detailgrid.with-cover { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .bld-card { animation: none; } .bld-card:hover, .bld-stat:hover { transform: none; } .bld-card:hover .bld-cover img { transform: none; } }
 
 /* ---- Lesson text: tables, nested lists, spacing around media (imported Zoho lessons use all of these) ---- */
