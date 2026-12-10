@@ -137,3 +137,68 @@
 @keyframes lf-reveal { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lf-quizq .opt, .lf-quizq .opt .why, .lf-result { transition: none; animation: none; } }
 .lf-result > .btn { justify-self: start; margin-top: var(--space-2); }
+
+/* ---------- Playground ---------- */
+.lf-playgrid { margin: 0; }
+.lf-playgrid .pghead { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-playgrid .pgitem { display: grid; gap: 2px; font-weight: 500; }
+
+/* ---------- Resources and Go deeper: one resource card ---------- */
+.lf-filters { display: grid; gap: var(--space-3); }
+.page-gap > .lf-filters + .dsec, .page-gap > .lf-starters { margin: 0; }
+.lf-res { padding: 0; gap: 0; }
+.lf-res:hover { border-color: var(--border-strong); }
+.lf-res .reslink { display: flex; flex-direction: column; gap: var(--space-3); padding: 20px; flex: 1; border-radius: inherit; transition: background var(--fast); }
+.lf-res .reslink:hover { background: var(--hover); }
+.lf-res .reslink b.tcard-title { color: var(--link); }
+.lf-res .reslink:hover b.tcard-title { color: var(--link-hover); text-decoration: underline; }
+.lf-res .tcard-meta { margin-top: auto; }
+.lf-res-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
+.lf-res-lessons { padding: 0 20px 16px; margin-top: calc(-1 * var(--space-1)); }
+.lf-deeper { align-items: start; }
+.lf-deepcol { display: grid; gap: var(--space-3); }
+#go-deeper { display: grid; gap: var(--space-2); }
+#go-deeper > p { margin: 0 0 var(--space-2); }
+
+/* ---------- Final assessment ---------- */
+.lf-part { gap: var(--space-3); }
+.lf-part > p, .lf-part > .card { margin: 0; }
+.lf-part .dsec-head { margin-bottom: 0; }
+.lf-note { margin: 0; }
+.lf-act { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.lf-tasks { display: grid; gap: var(--space-4); }
+.lf-task { display: grid; gap: var(--space-3); margin: 0; }
+.lf-task > * { margin: 0; }
+.lf-proof { gap: var(--space-2) var(--space-5); }
+
+/* ---------- Salesforce program ---------- */
+.lf-notes { display: grid; gap: var(--space-4); }
+.lf-sfnote { margin: 0; line-height: 1.5; }
+.lf-sfnote .t-meta { font-size: var(--fs-desc); }
+.lf-facts { margin-top: 0; }
+.lf-facts > div > span:not(.t-meta) { font-size: var(--fs-card); font-weight: 600; }
+.lf-sfbar { margin: var(--space-3) 0; }
+.lf-sfp { margin: 0; }
+.lf-level { gap: var(--space-3); }
+.lf-stage { display: grid; gap: var(--space-2); margin-top: var(--space-1); }
+.lf-sfrow { align-items: flex-start; padding: 12px 16px; gap: var(--space-3); }
+.lf-sfrow > input { margin-top: 3px; flex: none; }
+.lf-sftext { gap: 2px; }
+.lf-sftext > b { font-size: var(--fs-body); font-weight: 600; overflow-wrap: anywhere; }
+.lf-sftext > small { font-size: var(--fs-meta); line-height: 1.45; }
+.lf-sfbadges { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+.lf-sfbadges:empty { display: none; }
+
+/* ---------- Certificates admin ---------- */
+.lf-certbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+.lf-cert { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin: 0; }
+.lf-cert-main { flex: 1 1 280px; display: grid; gap: var(--space-1); min-width: 0; }
+.lf-cert-main .t-meta { overflow-wrap: anywhere; }
+.lf-cert-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.lf-cert-title b { overflow-wrap: anywhere; }
+.lf-cert-acts { display: flex; gap: var(--space-2); flex: none; }
+
+/* ---------- Mermaid: edge labels keep AA contrast on the dark surface ---------- */
+:root[data-theme='dark'] .diagram .edgeLabel, :root[data-theme='dark'] .diagram .edgeLabel p, :root[data-theme='dark'] .diagram .edgeLabel span { background-color: var(--surface3) !important; color: var(--text) !important; }
+:root[data-theme='dark'] .diagram .edgeLabel rect { fill: var(--surface3) !important; opacity: 1; }
+.lf-caption { margin-top: var(--space-2); }

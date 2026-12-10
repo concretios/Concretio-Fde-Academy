@@ -31,28 +31,27 @@ export function PlaygroundPage({ id }: { id?: string }) {
     const el = panelRef.current;
     if (el && (el.getBoundingClientRect().top < 0 || window.innerWidth <= 860)) el.scrollIntoView({ block: 'start' });
   }, [curId]);
-  if (id && !allExercises.some((e) => e.exercise.id === id)) return <PageHead title="Exercise not found" back={{ href: href('playground'), label: 'Playground' }}>There is no exercise with this address.</PageHead>;
+  if (id && !allExercises.some((e) => e.exercise.id === id)) return <PageHead title="Exercise not found" trail={[{ label: 'FDE Program', href: href('fde') }, { label: 'Playground', href: href('playground') }]}>There is no exercise with this address.</PageHead>;
   return (
-    <>
-      {id && cur && <Crumbs items={[{ label: 'FDE Program', href: href('fde') }, { label: 'Playground', href: href('playground') }, { label: cur.exercise.title }]} />}
-      <PageHead kicker="Playground" title="Hands-on, simulated practice">
+    <div className="lf-doc">
+      <PageHead kicker="Playground" title="Hands-on, simulated practice" trail={id && cur ? [{ label: 'FDE Program', href: href('fde') }, { label: 'Playground', href: href('playground') }] : undefined}>
         Pick the command, order the workflow, fix the prompt, find the vulnerability. {solved}/{allExercises.length} solved.
       </PageHead>
-      <div className="row" style={{ marginBottom: 14 }}>
+      <div className="lf-chips" role="group" aria-label="Filter by category">
         {Object.entries(CATS).map(([k, v]) => (
-          <button key={k} className={`step ${cat === k ? 'on' : ''}`} onClick={() => { setCat(k); setSel(null); }}>{v}</button>
+          <button key={k} type="button" className="lf-chip" aria-pressed={cat === k} onClick={() => { setCat(k); setSel(null); }}>{v}</button>
         ))}
       </div>
-      {list.length === 0 ? <p className="muted">No exercises in this category yet.</p> : (
-        <div className="grid playgrid">
+      {list.length === 0 ? <EmptyState title="No exercises in this category yet." /> : (
+        <div className="grid playgrid lf-playgrid">
           <div className="pglist" aria-label="Exercises by module">
             {groups.map((g) => (
               <div key={g.m.id} className="pgroup">
-                <div className="pghead">Module {g.m.number}: {g.m.title}</div>
+                <div className="pghead t-label" title={`Module ${g.m.number}: ${g.m.title}`}>Module {g.m.number}: {g.m.title}</div>
                 {g.items.map((e) => (
                   <button key={e.exercise.id} className={`opt pgitem ${curId === e.exercise.id ? 'sel' : ''}`} onClick={() => setSel(e.exercise.id)} aria-current={curId === e.exercise.id ? 'true' : undefined}>
                     {p.exercises[e.exercise.id]?.done ? '✓ ' : ''}{e.exercise.title}
-                    <div className="small muted">{CATS[e.exercise.category] ?? e.exercise.category}</div>
+                    <div className="t-meta">{CATS[e.exercise.category] ?? e.exercise.category}</div>
                   </button>
                 ))}
               </div>
@@ -61,7 +60,7 @@ export function PlaygroundPage({ id }: { id?: string }) {
           <div ref={panelRef} className="pgpanel">{cur && <ExerciseView key={cur.exercise.id} ex={cur.exercise} />}</div>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -227,41 +226,43 @@ export function ResourcesPage() {
   });
   const starters = resources.filter((r) => NEW_HERE.includes(r.id));
   return (
-    <>
+    <div className="stack page-gap">
       <PageHead kicker="Resources" title="Find the right video or doc">
         {resources.length} free resources, about {Math.round(total / 6) / 10} hours in total. Every lesson also lists its own picks under <b>Go deeper</b>. Here is everything, grouped by module.
       </PageHead>
-      {resources.length === 0 && <p className="muted">Resources are being verified.</p>}
+      {resources.length === 0 && <EmptyState title="Resources are being verified." />}
       {fmt === 'all' && level === 'all' && starters.length > 0 && (
-        <div className="callout tip" style={{ marginBottom: 18 }}>
-          <div className="ct">New here? Start with one of these</div>
-          <div className="stack" style={{ gap: 8, marginTop: 8 }}>{starters.map((r) => <ResourceItem key={r.id} r={r} />)}</div>
-        </div>
+        <section className="dsec lf-starters" aria-labelledby="res-new">
+          <h2 id="res-new" className="t-section">New here? Start with one of these</h2>
+          <div className="tcards">{starters.map((r) => <ResourceItem key={r.id} r={r} />)}</div>
+        </section>
       )}
-      <div className="row" style={{ marginBottom: 8 }}>
-        {FORMATS.map(([k, v]) => <button key={k} className={`step ${fmt === k ? 'on' : ''}`} onClick={() => setFmt(k)}>{v}</button>)}
+      <div className="lf-filters">
+        <div className="lf-chips" role="group" aria-label="Format">
+          {FORMATS.map(([k, v]) => <button key={k} type="button" className="lf-chip" aria-pressed={fmt === k} onClick={() => setFmt(k)}>{v}</button>)}
+        </div>
+        <div className="lf-chips" role="group" aria-label="Level">
+          {LEVELS_F.map(([k, v]) => <button key={k} type="button" className="lf-chip" aria-pressed={level === k} onClick={() => setLevel(k)}>{v}</button>)}
+        </div>
       </div>
-      <div className="row" style={{ marginBottom: 18 }}>
-        {LEVELS_F.map(([k, v]) => <button key={k} className={`step ${level === k ? 'on' : ''}`} onClick={() => setLevel(k)}>{v}</button>)}
-      </div>
-      {shown.length === 0 && <p className="muted">Nothing matches those filters. Try Everything or Any level.</p>}
+      {shown.length === 0 && <EmptyState title="Nothing matches those filters. Try Everything or Any level." />}
       {modules.map((m) => {
         const items = shown.filter((r) => primary(r)?.id === m.id);
         if (items.length === 0) return null;
         return (
-          <section key={m.id} style={{ marginBottom: 22 }}>
-            <div className="row spread">
-              <h2 style={{ margin: 0 }}>Module {m.number}: {m.title}</h2>
+          <section key={m.id} className="dsec" aria-labelledby={`rm-${m.id}`}>
+            <div className="dsec-head">
+              <h2 id={`rm-${m.id}`} className="t-section">Module {m.number}: {m.title}</h2>
               <Badge tone="accent">{LEVEL_OF[m.level]}</Badge>
             </div>
-            <div className="grid c2" style={{ marginTop: 10, alignItems: 'start' }}>
+            <div className="tcards">
               {items.map((r) => <ResourceItem key={r.id} r={r} showLessons />)}
             </div>
           </section>
         );
       })}
-      <p className="small muted">Links were checked on {resources[0]?.verified}. Anthropic renames pages often; tell us if one is broken.</p>
-    </>
+      <p className="t-meta">Links were checked on {resources[0]?.verified}. Anthropic renames pages often; tell us if one is broken.</p>
+    </div>
   );
 }
 
@@ -280,7 +281,7 @@ export function FinalPage() {
   } : null, [fa, last]);
   const qs = useMemo(() => (scoped ? shuffle(scoped.questions) : []), [scoped, started]);
   const sfQs = useMemo(() => (sfx ? shuffle(sfx.questions) : []), [sfx, sfStarted]);
-  if (!fa || !scoped) return <><PageHead title="Final assessment" kicker="Final">The final assessment is being prepared.</PageHead><LinkButton href={href('fde')}>Back to Overview</LinkButton></>;
+  if (!fa || !scoped) return <div className="lf-doc"><PageHead title="Final assessment" kicker="Final" trail={[{ label: 'FDE Program', href: href('fde') }]}>The final assessment is being prepared.</PageHead><div><LinkButton href={href('fde')}>Back to Overview</LinkButton></div></div>;
   // The server marks the exam and keeps the result, so a pass (and its certificate) cannot be forged in the browser.
   const submitFinal = (answers: number[]) => {
     setMark({ state: 'saving' });
@@ -304,74 +305,80 @@ export function FinalPage() {
   const proof = level ? requiredSfItems().filter((i) => i.kind === 'Superbadge' || i.kind === 'Exam') : [];
   const all = p.profile.sf && p.profile.all;
   return (
-    <>
-      <PageHead kicker="Final assessment" title="Show you can do it" back={{ href: href('fde'), label: 'Overview' }}>
+    <div className="lf-doc">
+      <PageHead kicker="Final assessment" title="Show you can do it" trail={[{ label: 'FDE Program', href: href('fde') }]}>
         {sfx
           ? `Part 1 is a ${scoped.questions.length}-question academy exam. Part 2 is a ${sfx.questions.length}-question Salesforce exam. Part 3 is ${tasks.length} practical tasks you complete in a real repository or sandbox and self-certify. Pass mark ${fa.passMark}%.`
           : `Part 1 is a ${scoped.questions.length}-question scenario exam (pass mark ${fa.passMark}%). Part 2 is ${tasks.length} practical task${tasks.length === 1 ? '' : 's'} you complete in a real repository and self-certify.`}
       </PageHead>
-      {last < ALL_MODULES && <p className="small muted">The academy exam covers Modules 1 to {last}, the modules in your plan. {all ? '' : 'The rest are not tested.'}</p>}
+      {last < ALL_MODULES && <p className="t-meta lf-note">The academy exam covers Modules 1 to {last}, the modules in your plan. {all ? '' : 'The rest are not tested.'}</p>}
       {certified && (
-        <div className="hero" style={{ marginBottom: 18 }}>
+        <div className="hero">
           <div className="kicker">Certified</div>
           <h2>FDE Program complete</h2>
           <p>Theory {fin ? Math.round((fin.score / fin.total) * 100) : 0}%{sfx && sfFin ? `, Salesforce exam ${Math.round((sfFin.score / sfFin.total) * 100)}%` : ''} and all practical tasks done. You are ready to use Claude Code on client work.</p>
         </div>
       )}
-      <h2>Part 1: Theory exam {theoryPassed && <Badge tone="ok">Passed</Badge>}</h2>
-      {fin && <p className="muted small">{fin.server ? 'Best result' : 'Last attempt'}: {fin.score}/{fin.total} ({Math.round((fin.score / fin.total) * 100)}%), {fin.attempts} attempt(s).</p>}
-      {theoryPassed && !fin?.server && <div className="card notice" role="note">You passed before exams were marked by the server. Retake the exam to get a certificate with a credential ID that anyone can verify.</div>}
-      {theoryPassed && fin?.server && <p className="row"><LinkButton variant="primary" href={href('certificate', 'final')}><Icon name="award" size={16} />Get your certificate</LinkButton></p>}
-      {!started ? (
-        <Button variant="primary" onClick={() => { setMark({ state: 'idle' }); setStarted(true); }}>{fin ? 'Retake exam' : 'Start exam'}</Button>
-      ) : (
-        <>
-          <Quiz key={String(started)} questions={qs} mode="exam" passPct={fa.passMark} onFinish={(_s, _t, answers) => submitFinal(answers)} />
-          {mark.state === 'saving' && <p className="muted small" role="status">Saving your result...</p>}
-          {mark.state === 'ok' && <p className="small" role="status">Your result is saved.</p>}
-          {mark.state === 'error' && <div className="card notice" role="alert">{mark.error}</div>}
-        </>
-      )}
+      <section className="dsec lf-part" aria-labelledby="fin-1">
+        <div className="dsec-head"><h2 id="fin-1" className="t-section">Part 1: Theory exam</h2>{theoryPassed && <Badge tone="ok">Passed</Badge>}</div>
+        {fin && <p className="t-meta lf-num">{fin.server ? 'Best result' : 'Last attempt'}: {fin.score}/{fin.total} ({Math.round((fin.score / fin.total) * 100)}%), {fin.attempts} attempt(s).</p>}
+        {theoryPassed && !fin?.server && <div className="card notice" role="note">You passed before exams were marked by the server. Retake the exam to get a certificate with a credential ID that anyone can verify.</div>}
+        {theoryPassed && fin?.server && <div className="lf-act"><LinkButton variant="primary" href={href('certificate', 'final')}><Icon name="award" size={16} />Get your certificate</LinkButton></div>}
+        {!started ? (
+          <div className="lf-act"><Button variant="primary" onClick={() => { setMark({ state: 'idle' }); setStarted(true); }}>{fin ? 'Retake exam' : 'Start exam'}</Button></div>
+        ) : (
+          <>
+            <Quiz key={String(started)} questions={qs} mode="exam" passPct={fa.passMark} onFinish={(_s, _t, answers) => submitFinal(answers)} />
+            {mark.state === 'saving' && <p className="t-meta" role="status">Saving your result...</p>}
+            {mark.state === 'ok' && <p className="t-meta" role="status">Your result is saved.</p>}
+            {mark.state === 'error' && <div className="card notice" role="alert">{mark.error}</div>}
+          </>
+        )}
+      </section>
       {sfx && (
-        <>
-          <h2 style={{ marginTop: 32 }}>Part 2: Salesforce exam {sfPassed && <Badge tone="ok">Passed</Badge>}</h2>
-          <p className="muted small">Judgment when Claude Code writes or changes Salesforce work: bulk safety, access, sandboxes, data in prompts, deployment and agents. It assumes you know Apex, Flow and LWC basics.</p>
-          {sfFin && <p className="muted small">Last attempt: {sfFin.score}/{sfFin.total} ({Math.round((sfFin.score / sfFin.total) * 100)}%), {sfFin.attempts} attempt(s).</p>}
+        <section className="dsec lf-part" aria-labelledby="fin-sf">
+          <div className="dsec-head"><h2 id="fin-sf" className="t-section">Part 2: Salesforce exam</h2>{sfPassed && <Badge tone="ok">Passed</Badge>}</div>
+          <p className="t-meta">Judgment when Claude Code writes or changes Salesforce work: bulk safety, access, sandboxes, data in prompts, deployment and agents. It assumes you know Apex, Flow and LWC basics.</p>
+          {sfFin && <p className="t-meta lf-num">Last attempt: {sfFin.score}/{sfFin.total} ({Math.round((sfFin.score / sfFin.total) * 100)}%), {sfFin.attempts} attempt(s).</p>}
           {!sfStarted ? (
-            <Button variant="primary" onClick={() => setSfStarted(true)}>{sfFin ? 'Retake Salesforce exam' : 'Start Salesforce exam'}</Button>
+            <div className="lf-act"><Button variant="primary" onClick={() => setSfStarted(true)}>{sfFin ? 'Retake Salesforce exam' : 'Start Salesforce exam'}</Button></div>
           ) : (
             <Quiz key={'sf' + String(sfStarted)} questions={sfQs} mode="exam" passPct={sfx.passMark} onFinish={(s, t) => actions.saveSfFinal(s, t, sfx.passMark)} />
           )}
-        </>
+        </section>
       )}
-      <h2 style={{ marginTop: 32 }}>Part {sfx ? 3 : 2}: Practical tasks {practicalDone && <Badge tone="ok">Done</Badge>}</h2>
-      <div className="stack pathgrid">
-        {tasks.map((t) => {
-          const ticks = p.finalPractical[t.id] ?? [];
-          return (
-            <div key={t.id} className="card">
-              <h3>{t.title}</h3>
-              <Rich md={t.brief} />
-              <div className="small muted">Tick each criterion when your work meets it:</div>
-              {t.criteria.map((c, i) => (
-                <label key={i} className="checkrow">
-                  <input type="checkbox" checked={ticks.includes(i)} onChange={() => actions.togglePractical(t.id, i)} /><span>{c}</span>
-                </label>
-              ))}
-            </div>
-          );
-        })}
-      </div>
+      <section className="dsec lf-part" aria-labelledby="fin-pr">
+        <div className="dsec-head"><h2 id="fin-pr" className="t-section">Part {sfx ? 3 : 2}: Practical tasks</h2>{practicalDone && <Badge tone="ok">Done</Badge>}</div>
+        <div className="lf-tasks">
+          {tasks.map((t) => {
+            const ticks = p.finalPractical[t.id] ?? [];
+            return (
+              <div key={t.id} className="card lf-task">
+                <h3 className="t-card">{t.title}</h3>
+                <Rich md={t.brief} />
+                <div className="t-meta">Tick each criterion when your work meets it:</div>
+                <div>
+                  {t.criteria.map((c, i) => (
+                    <label key={i} className="checkrow">
+                      <input type="checkbox" checked={ticks.includes(i)} onChange={() => actions.togglePractical(t.id, i)} /><span>{c}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
       {level && proof.length > 0 && (
-        <>
-          <h2 style={{ marginTop: 32 }}>Proof from Salesforce and Anthropic</h2>
-          <p className="muted small">These are graded by the providers, not here. Tick them on the <a href={href('salesforce')}>Salesforce page</a> when you earn them.</p>
-          <div className="grid c2" style={{ gap: 6 }}>
-            {proof.map((i) => <div key={i.id} className="small">{p.sf[i.id]?.done ? '✓ ' : '○ '}{i.title}</div>)}
+        <section className="dsec lf-part" aria-labelledby="fin-proof">
+          <h2 id="fin-proof" className="t-section">Proof from Salesforce and Anthropic</h2>
+          <p className="t-meta">These are graded by the providers, not here. Tick them on the <a href={href('salesforce')}>Salesforce page</a> when you earn them.</p>
+          <div className="grid c2 lf-proof">
+            {proof.map((i) => <div key={i.id} className="t-meta">{p.sf[i.id]?.done ? '✓ ' : '○ '}{i.title}</div>)}
           </div>
-        </>
+        </section>
       )}
-      <div className="row" style={{ marginTop: 18 }}><LinkButton href={href('progress')}>View my progress</LinkButton></div>
-    </>
+      <div className="lf-act"><LinkButton href={href('progress')}>View my progress</LinkButton></div>
+    </div>
   );
 }
