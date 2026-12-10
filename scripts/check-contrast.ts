@@ -92,6 +92,7 @@ const pairs: [string, string, number, string][] = [
   ['--btn-line', '--surface', UI, 'secondary button border on cards'],
   ['--btn-line', '--bg', UI, 'secondary button border on the page'],
   ['--side-active-text', '--side-active-bg', T, 'active sidebar label on the 14% blue wash'],
+  ['--side-strong', '--side-active-bg', T, 'sidebar group heading when it holds the active page'],
   // Blue accent (Task 5 step 0)
   ['--accent-text', '--accent-hover', T, 'white text on a hovered primary button'],
   ['--accent-ink', '--bg', T, 'accent-ink text on the page'],

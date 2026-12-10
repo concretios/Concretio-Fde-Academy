@@ -1322,6 +1322,10 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .navgroup.fold { margin-bottom: 8px; }
 .navtoggle { display: flex; align-items: center; gap: 8px; width: 100%; height: 24px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--side-muted); font: inherit; font-size: .75rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; text-align: left; }
 .navtoggle:hover { background: var(--side-hover); color: var(--side-strong); }
+/* The group that holds the page you are on is marked too, so the parent shows where the highlighted link lives. */
+.navgroup.has-active > .navtoggle { background: var(--side-active-bg); color: var(--side-strong); }
+.navgroup.has-active > .navtoggle .navtoggle-name::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--side-accent); vertical-align: middle; }
+.navgroup.has-active > .navtoggle .navcount { background: color-mix(in srgb, var(--side-accent) 28%, transparent); color: var(--side-strong); }
 .navtoggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .navtoggle-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .navcount { min-width: 20px; height: 18px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 99px; background: var(--side-hover); color: var(--side-text); font-size: .75rem; letter-spacing: 0; }

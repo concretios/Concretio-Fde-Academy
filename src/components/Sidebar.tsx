@@ -66,7 +66,7 @@ function NavGroup({ id, title, count, rail, holdsActive, children }: { id: strin
   const toggle = () => save(!closed);
   const bodyId = `navgroup-${id}`;
   return (
-    <div className={`navgroup fold${open ? ' open' : ''}`}>
+    <div className={`navgroup fold${open ? ' open' : ''}${holdsActive ? ' has-active' : ''}`}>
       <button type="button" className="navtoggle lbl" onClick={toggle} aria-expanded={open} aria-controls={bodyId}
         title={open ? `Fold ${title}` : `Show ${title}`}>
         <span className="navtoggle-name">{title}</span>

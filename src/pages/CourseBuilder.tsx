@@ -55,7 +55,7 @@ function CourseList() {
   const all = res.state === 'ok' ? res.data : [];
   const count = (s: CourseStatus) => all.filter((c) => c.status === s).length;
   const needle = q.trim().toLowerCase();
-  const shown = all.filter((c) => (f === 'all' || c.status === f) && (!needle || `${c.title} ${c.summary}`.toLowerCase().includes(needle)));
+  const shown = all.filter((c) => (f === 'all' || c.status === f) && (!needle || c.title.toLowerCase().includes(needle)));
   // The numbers double as the filter: click one to see only those courses.
   const stats: { k: Filter; label: string; n: number; icon: IconName; tone: string }[] = [
     { k: 'all', label: 'Total courses', n: all.length, icon: 'layers', tone: 'accent' },
@@ -75,7 +75,7 @@ function CourseList() {
         ))}
       </div>
       <div className="row bld-top">
-        <input className="input catq" type="search" placeholder="Search courses" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search courses by title or summary" />
+        <input className="input catq" type="search" placeholder="Search courses" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search courses by title" />
         <span className="muted small grow">{f === 'all' ? 'Every course' : `${STATUS_LABEL[f as CourseStatus]} courses`}{res.state === 'ok' ? `, ${shown.length}` : ''}</span>
         <LinkButton variant="primary" href={href('build', 'new')}><Icon name="plus" size={16} />New course</LinkButton>
       </div>
