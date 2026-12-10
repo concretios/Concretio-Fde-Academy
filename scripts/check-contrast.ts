@@ -1,0 +1,101 @@
+// WCAG contrast of the colour tokens in src/styles.css, for both themes.
+// Reads the two token blocks (`:root` and `:root[data-theme='dark']`), resolves var(--x) references, composites
+// translucent colours over the surface they sit on, and checks each text pair against 4.5:1 (3:1 for UI parts).
+// Exits 1 if any pair fails or a token is missing. Run: npm run test:contrast
+import { readFileSync } from 'node:fs';
+
+const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+// A block's declarations as a name -> value map. `[^}]*` is safe: token blocks contain no nested braces.
+function block(selector: RegExp): Record<string, string> {
+  const m = css.match(selector);
+  if (!m) throw new Error(`token block not found: ${selector}`);
+  const out: Record<string, string> = {};
+  for (const d of m[1].split(';')) {
+    const i = d.indexOf(':');
+    if (i > 0 && d.trim().startsWith('--')) out[d.slice(0, i).trim()] = d.slice(i + 1).trim();
+  }
+  return out;
+}
+
+const light = block(/(?:^|\n):root\s*\{([^}]*)\}/);
+const dark = { ...light, ...block(/:root\[data-theme='dark'\]\s*\{([^}]*)\}/) }; // dark inherits what it does not override
+
+type RGBA = [number, number, number, number];
+
+function parse(value: string | undefined, tokens: Record<string, string>, depth = 0): RGBA | null {
+  const v = (value ?? '').trim();
+  const ref = v.match(/^var\((--[\w-]+)\)$/);
+  if (ref) return depth > 8 || !(ref[1] in tokens) ? null : parse(tokens[ref[1]], tokens, depth + 1);
+  let m = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (m) {
+    const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1];
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).concat(1) as RGBA;
+  }
+  m = v.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i);
+  if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+  return null;
+}
+
+const over = (top: RGBA, under: RGBA): RGBA => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1) as RGBA;
+const lum = ([r, g, b]: RGBA) => {
+  const f = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+};
+const ratio = (a: RGBA, b: RGBA) => {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+// [foreground, background, minimum ratio, what it is]. 4.5 for text, 3 for large text and UI parts.
+const T = 4.5, UI = 3;
+const pairs: [string, string, number, string][] = [
+  ['--text', '--bg', T, 'body text on the page'],
+  ['--text', '--surface', T, 'body text on cards'],
+  ['--muted', '--surface', T, 'secondary text on cards'],
+  ['--muted', '--bg', T, 'secondary text on the page'],
+  ['--accent-ink', '--surface', T, 'yellow-family text/links on white'],
+  ['--accent-ink', '--accent-soft', T, 'yellow-family text on a selected chip'],
+  ['--accent-text', '--accent', T, 'text on a primary button'],
+  ['--on-bad', '--bad', T, 'text on a danger button'],
+  ['--side-text', '--side-bg', T, 'sidebar links'],
+  ['--side-muted', '--side-bg', T, 'sidebar group labels'],
+  ['--side-strong', '--side-bg', T, 'sidebar hover/emphasis text'],
+  ['--side-accent', '--side-bg', T, 'sidebar product label'],
+  ['--side-ok', '--side-bg', UI, 'sidebar done tick'],
+  ['--side-active-text', '--side-active-bg', T, 'sidebar active link'],
+  ['--ok', '--ok-soft', T, 'status ok'],
+  ['--bad', '--bad-soft', T, 'status bad'],
+  ['--warn', '--warn-soft', T, 'status warn'],
+  ['--info', '--info-soft', T, 'status info'],
+  ['--focus-ring', '--surface', UI, 'focus ring on cards'],
+  ['--focus-ring', '--bg', UI, 'focus ring on the page'],
+  ['--side-accent', '--side-bg', UI, 'focus ring in the sidebar (yellow, see .sidebar :focus-visible)'],
+];
+
+let failed = 0;
+for (const [name, tokens] of [['light', light], ['dark', dark]] as const) {
+  console.log(`\n${name} theme`);
+  for (const [fg, bg, min, what] of pairs) {
+    const label = `${fg} on ${bg}`.padEnd(46);
+    const f = parse(tokens[fg] ?? '', tokens);
+    const b = parse(tokens[bg] ?? '', tokens);
+    if (!f || !b) {
+      const why = !(fg in tokens) || !(bg in tokens) ? 'token missing' : 'not a colour I can resolve';
+      console.log(`  FAIL  ${label} ${why}`);
+      failed++;
+      continue;
+    }
+    // A translucent background sits on the sidebar (side-*) or on the card surface; translucent text sits on its background.
+    const base = parse(tokens[fg.startsWith('--side') ? '--side-bg' : '--surface'], tokens) as RGBA;
+    const bgSolid = b[3] < 1 ? over(b, base) : b;
+    const fgSolid = f[3] < 1 ? over(f, bgSolid) : f;
+    const r = ratio(fgSolid, bgSolid);
+    const ok = r >= min;
+    if (!ok) failed++;
+    console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${label} ${r.toFixed(2).padStart(5)}:1  (min ${min})  ${what}${b[3] < 1 || f[3] < 1 ? '  [translucent, composited]' : ''}`);
+  }
+}
+
+console.log(failed ? `\ncontrast: ${failed} pair(s) failed` : '\ncontrast: all pairs pass');
+process.exit(failed ? 1 : 0);

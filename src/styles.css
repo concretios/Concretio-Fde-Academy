@@ -6,13 +6,17 @@
    ===================================================================================================== */
 :root {
   color-scheme: light;
-  --bg: #f5f6f8; --surface: #ffffff; --surface2: #f0f2f5; --surface3: #e7eaf0;
-  --border: #e2e6ec; --border-strong: #cdd4de;
-  --text: #182131; --muted: #5b6676; --faint: #8a94a3;
-  --accent: #f2b730; --accent-hover: #e8a915; --accent-soft: #fdf3d9; --accent-text: #1a1f2b; --accent-ink: #8a5c00;
-  --ok: #1d7a4c; --ok-soft: #e3f3ea; --bad: #b42318; --on-bad: #fff; --bad-soft: #fdecea; --warn: #8f5e00; --warn-soft: #fdf1d6;
-  --info: #2a61a8; --info-soft: #e6eef9; --code-bg: #141b29; --code-text: #e2e8f2;
+  --bg: #f4f6fa; --surface: #ffffff; --surface2: #eef1f7; --surface3: #e7eaf0;
+  --border: #dfe4ee; --border-strong: #cdd4de;
+  --text: #0f172a; --muted: #5a6578; --faint: #8a94a3;
+  --accent: #f5ba2f; --accent-hover: #e8a915; --accent-soft: #fdf3d6; --accent-text: #0f172a; --accent-ink: #8a5a00;
+  --ok: #1a7648; --ok-soft: #e0f3e8; --bad: #b3261e; --on-bad: #fff; --bad-soft: #fbe4e2; --warn: #8f5e00; --warn-soft: #fcf1d6;
+  --info: #1a66b8; --info-soft: #e3eefa; --code-bg: #141b29; --code-text: #e2e8f2;
   --focus: #2a61a8;
+  /* States: every interactive part reads these, so both themes stay in step */
+  --focus-ring: var(--focus); --hover: var(--surface2); --selected: var(--accent-soft); --disabled: #8a94a3; --disabled-bg: var(--surface2);
+  /* Layering: nothing paints above a modal; toasts sit on top of everything */
+  --z-sticky: 30; --z-sidebar: 40; --z-popover: 70; --z-modal: 250; --z-toast: 300;
   --radius: 12px; --radius-lg: 16px; --radius-sm: 8px;
   --shadow: 0 1px 2px rgba(20, 28, 45, .05), 0 2px 8px rgba(20, 28, 45, .04);
   --shadow-lg: 0 12px 40px rgba(20, 28, 45, .16);
@@ -21,10 +25,11 @@
   --sans: Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --ease: cubic-bezier(.2, .8, .2, 1); --fast: .12s; --mid: .22s; --slow: .36s;
   /* Concretio brand */
-  --navy: #0f172a; --yellow: #f2b730; --blue: #1b8be0;
-  /* Sidebar: light and quiet in the light theme */
-  --side-bg: #fbfcfd; --side-text: #2f3a4c; --side-muted: #616c7d; --side-hover: rgba(24, 33, 49, .06); --side-line: #e6e9ee;
-  --side-active-bg: var(--accent-soft); --side-active-text: #6d4900;
+  --navy: #0f172a; --yellow: #f5ba2f; --blue: #1b8be0;
+  /* Sidebar: navy in both themes. -strong is hover/emphasis text, -accent the yellow label, -ok the done tick, -field the search box. */
+  --side-bg: #0f172a; --side-text: #cbd5e1; --side-muted: #8b98ae; --side-hover: rgba(255, 255, 255, .07); --side-line: rgba(255, 255, 255, .1);
+  --side-active-bg: rgba(245, 186, 47, .14); --side-active-text: #f6cd6a;
+  --side-strong: #ffffff; --side-accent: #f3c35a; --side-ok: #4fbf86; --side-field: rgba(255, 255, 255, .05);
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -39,6 +44,7 @@
   --shadow-lg: 0 16px 48px rgba(0, 0, 0, .5);
   --side-bg: #0a0f17; --side-text: #c6cfdc; --side-muted: #8592a6; --side-hover: rgba(255, 255, 255, .06); --side-line: rgba(255, 255, 255, .08);
   --side-active-bg: rgba(242, 183, 48, .13); --side-active-text: #f3c35a;
+  --side-strong: #e5eaf1; --side-accent: #f3c35a; --side-ok: #4fbf86; --side-field: rgba(255, 255, 255, .04); --disabled: #5d6a7e;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: auto; }
@@ -73,19 +79,19 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 .brand { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 6px 0; min-height: 34px; }
 .brandlink { display: flex; align-items: center; border-radius: 8px; }
 .logo-full { display: block; height: 24px; width: auto; }
-:root:not([data-theme='dark']) .logo-full, :root:not([data-theme='dark']) .mobilebrand img { filter: brightness(0) opacity(.8); }
+/* the Concretio logo is white and the sidebar is navy in both themes: no filter */
 .logo-mark { display: none; width: 28px; height: 28px; border-radius: 8px; }
-.product { padding: 0 8px 10px; font-size: .75rem; letter-spacing: .18em; text-transform: uppercase; color: var(--accent-ink); font-weight: 600; }
+.product { padding: 0 8px 10px; font-size: .75rem; letter-spacing: .18em; text-transform: uppercase; color: var(--side-accent); font-weight: 600; }
 .iconbtn { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--side-muted); cursor: pointer; transition: background var(--fast), color var(--fast); text-decoration: none; }
 .iconbtn:hover { background: var(--side-hover); color: var(--text); }
+.sidebar .iconbtn:hover, .mobilebar .iconbtn:hover { color: var(--side-strong); }
+.sidebar :focus-visible, .mobilebar :focus-visible { outline-color: var(--side-accent); }
 .iconbtn.plain { color: var(--muted); }
 .iconbtn.plain:hover { background: var(--surface2); color: var(--text); }
 .sidebar .collapse-btn { width: 30px; height: 30px; }
-.searchbtn { display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 11px; border-radius: 10px; border: 1px solid var(--side-line); background: var(--surface2); color: var(--side-muted); font-size: .86rem; cursor: pointer; transition: background var(--fast), color var(--fast), border-color var(--fast); }
-:root[data-theme='dark'] .searchbtn { background: rgba(255, 255, 255, .04); }
-.searchbtn:hover { color: var(--text); border-color: var(--border-strong); }
-.searchbtn kbd { margin-left: auto; background: var(--surface); border-color: var(--border); color: var(--side-muted); }
-:root[data-theme='dark'] .searchbtn kbd { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
+.searchbtn { display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 11px; border-radius: 10px; border: 1px solid var(--side-line); background: var(--side-field); color: var(--side-muted); font-size: .86rem; cursor: pointer; transition: background var(--fast), color var(--fast), border-color var(--fast); }
+.searchbtn:hover { color: var(--side-strong); border-color: var(--side-muted); }
+.searchbtn kbd { margin-left: auto; background: var(--side-hover); border-color: var(--side-line); color: var(--side-muted); }
 .nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 6px -12px 0; padding: 0 12px; scrollbar-width: thin; scrollbar-color: var(--side-line) transparent;
   /* Scroll cue: a thin line shows on an edge only while more items lie beyond it (the opaque 'local' covers hide it at the end of the list). */
   background:
@@ -98,7 +104,7 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 .nav a { position: relative; display: flex; align-items: center; gap: 11px; height: 38px; padding: 0 12px; border-radius: 9px; color: var(--side-text); text-decoration: none; font-weight: 450; font-size: .875rem; transition: background var(--fast), color var(--fast); }
 .nav a { min-width: 0; }
 .nav a .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.nav a:hover { background: var(--side-hover); color: var(--text); }
+.nav a:hover { background: var(--side-hover); color: var(--side-strong); }
 .nav a.active { background: var(--side-active-bg); color: var(--side-active-text); font-weight: 600; }
 .nav a.active::before { content: ''; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); animation: bar-in var(--mid) var(--ease); }
 @keyframes bar-in { from { transform: scaleY(0); } to { transform: none; } }
@@ -107,7 +113,7 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 .account { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--side-text); padding: 7px 8px; border-radius: 10px; border: 1px solid transparent; transition: background var(--fast); }
 .account:hover { background: var(--side-hover); }
 .account .lbl { display: grid; line-height: 1.25; min-width: 0; }
-.account b { font-size: .85rem; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account b { font-size: .85rem; font-weight: 600; color: var(--side-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account small { color: var(--side-muted); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; font-weight: 700; font-size: .82rem; }
 .footbtns { display: flex; gap: 6px; }
@@ -137,11 +143,11 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
   .collapse-btn { display: none; }
   .scrim { display: block; position: fixed; inset: 0; background: rgba(8, 12, 20, .45); z-index: 35; animation: fade-in var(--mid) ease both; }
   .mobilebar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: var(--side-bg); border-bottom: 1px solid var(--side-line); position: sticky; top: 0; z-index: 30; min-width: 0; overflow: hidden; }
-  .mobilebar .iconbtn { color: var(--text); }
+  .mobilebar .iconbtn { color: var(--side-strong); }
   .mobilebar .btn { flex: none; white-space: nowrap; }
-  .mobilebrand { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; color: var(--text); text-decoration: none; overflow: hidden; }
+  .mobilebrand { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; color: var(--side-strong); text-decoration: none; overflow: hidden; }
   .mobilebrand img { height: 20px; width: auto; }
-  .mobilebrand span { color: var(--accent-ink); font-size: .75rem; letter-spacing: .16em; text-transform: uppercase; font-weight: 600; white-space: nowrap; }
+  .mobilebrand span { color: var(--side-accent); font-size: .75rem; letter-spacing: .16em; text-transform: uppercase; font-weight: 600; white-space: nowrap; }
   .main { padding: 18px 14px 64px; }
 }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -536,8 +542,7 @@ th { font-weight: 600; }
 .treebtn:hover { background: var(--side-hover); }
 .treebtn .lbl { display: grid; line-height: 1.2; flex: 1; min-width: 0; }
 .treebtn small { color: var(--side-muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; }
-.treebtn b { font-size: .86rem; font-weight: 600; color: var(--text); }
-:root:not([data-theme='dark']) .treebtn b { color: var(--text); }
+.treebtn b { font-size: .86rem; font-weight: 600; color: var(--side-strong); }
 .treebtn .treepct { flex: none; font-size: .8rem; color: var(--side-muted); }
 .treeico { display: grid; place-items: center; width: 30px; height: 30px; flex: none; color: var(--side-text); border-radius: 8px; }
 .treeico.pulse, .iconbtn.pulse { animation: tr-pulse .9s ease 1; }
@@ -654,7 +659,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .notif-desk { position: absolute; top: 18px; right: clamp(16px, 3vw, 48px); z-index: 25; }
 .main { position: relative; }
 .notifbtn { position: relative; width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); display: grid; place-items: center; cursor: pointer; }
-.mobilebar .notifbtn { background: transparent; border-color: transparent; color: var(--text); }
+.mobilebar .notifbtn { background: transparent; border-color: transparent; color: var(--side-strong); }
 .notifdot { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--bad); color: var(--surface); font-size: .75rem; font-weight: 700; display: grid; place-items: center; }
 .notifpanel { position: absolute; right: 0; top: 46px; width: min(360px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); z-index: 40; }
 .notifhead { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); }
@@ -1225,7 +1230,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 /* Folding menu groups (Courses, Manage): a header with a count and a chevron, like Hire. */
 .navgroup.fold { margin-bottom: 6px; }
 .navtoggle { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--side-muted); font: inherit; font-size: .75rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; text-align: left; }
-.navtoggle:hover { background: var(--side-hover); color: var(--text); }
+.navtoggle:hover { background: var(--side-hover); color: var(--side-strong); }
 .navtoggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .navtoggle-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .navcount { min-width: 20px; height: 18px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 99px; background: var(--side-hover); color: var(--side-text); font-size: .75rem; letter-spacing: 0; }
@@ -1233,9 +1238,9 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .navgroup.fold.open .navtoggle svg { transform: none; }
 .navbody { display: grid; gap: 2px; margin-top: 2px; animation: nav-open var(--mid) var(--ease); }
 @keyframes nav-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-.nav a .navdone { margin-left: auto; flex: none; display: grid; place-items: center; color: var(--ok); }
+.nav a .navdone { margin-left: auto; flex: none; display: grid; place-items: center; color: var(--side-ok); }
 .nav a.navmore { color: var(--side-muted); font-size: .82rem; }
-.nav a.navmore:hover { color: var(--text); }
+.nav a.navmore:hover { color: var(--side-strong); }
 @media (prefers-reduced-motion: reduce) { .navbody { animation: none; } .navtoggle svg { transition: none; } }
 /* On the icon rail the groups have no header; a thin line keeps them apart. */
 .app.collapsed .navgroup.fold + .navgroup.fold { border-top: 1px solid var(--border); padding-top: 6px; }
