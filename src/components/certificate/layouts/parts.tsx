@@ -24,6 +24,9 @@ export function PaperLogo({ logo, color = '#0f172a' }: { logo: string; color?: s
   return <span className="cta-logo" aria-hidden="true" style={{ backgroundColor: color, maskImage: m, WebkitMaskImage: m }} />;
 }
 
+/** The award icon (a ribbon medal) on a 24 unit grid, shared by the seal, the medal and the shield header. */
+export const AWARD_PATH = 'M12 14a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11z M8.8 13.2L7.5 21l4.5-2.5 4.5 2.5-1.3-7.8';
+
 /** Round seal: the award icon inside two rings, in the accent colour. */
 export function Seal({ accent }: { accent: string }) {
   return (
@@ -32,7 +35,7 @@ export function Seal({ accent }: { accent: string }) {
       <circle cx="50" cy="50" r="41" fill="none" stroke={accent} strokeWidth=".9" strokeDasharray="1.2 2.6" strokeLinecap="round" />
       <circle cx="50" cy="50" r="35" fill="none" stroke={accent} strokeWidth="1.2" />
       <g transform="translate(50 50) scale(2.2) translate(-12 -11.5)" fill="none" stroke={accent} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 14a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11z M8.8 13.2L7.5 21l4.5-2.5 4.5 2.5-1.3-7.8" />
+        <path d={AWARD_PATH} />
       </g>
     </svg>
   );

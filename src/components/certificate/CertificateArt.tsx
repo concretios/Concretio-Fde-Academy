@@ -5,6 +5,11 @@ import type { ComponentType, CSSProperties } from 'react';
 import { ACCENTS, templateById, type TemplateId, type TemplateTweaks } from '../../../shared/certTemplates';
 import { LOGO_FULL } from '../Sidebar';
 import { Classic } from './layouts/Classic';
+import { Formal } from './layouts/Formal';
+import { Minimal } from './layouts/Minimal';
+import { Modern } from './layouts/Modern';
+import { SealBadge } from './layouts/SealBadge';
+import { Shield } from './layouts/Shield';
 import '../../styles/certificate.css';
 
 export interface CertData {
@@ -14,14 +19,13 @@ export interface CertData {
 }
 export interface LayoutProps { tweaks: TemplateTweaks; data: CertData | null; accent: string; logo: string }
 
-/** Task 3b replaces the Classic fallbacks with the other five layouts. */
 export const LAYOUTS: Record<TemplateId, ComponentType<LayoutProps>> = {
   classic: Classic,
-  modern: Classic,
-  minimal: Classic,
-  formal: Classic,
-  seal: Classic,
-  shield: Classic,
+  modern: Modern,
+  minimal: Minimal,
+  formal: Formal,
+  seal: SealBadge,
+  shield: Shield,
 };
 
 export function CertificateArt({ templateId, tweaks, data, label }: { templateId: TemplateId; tweaks: TemplateTweaks; data: CertData | null; label?: string }) {

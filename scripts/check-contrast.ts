@@ -132,6 +132,24 @@ const pairs: [string, string, number, string][] = [
   ['#86198f', '#fffdf8', T, 'certificate heading, accent plum on paper'],
   ['#475569', '#fffdf8', T, 'certificate heading, accent slate on paper'],
   ['#b42318', '#fffdf8', T, 'certificate REVOKED stamp on paper'],
+  // Template layouts (Modern, Minimal, Formal, Seal, Shield). Modern and Shield and Minimal sit on pure white, the rest on paper.
+  ['#ffffff', '#0f172a', T, 'Modern band heading and Seal/Shield text on navy'],
+  ['#cbd5e1', '#0f172a', T, 'Modern band "Concretio Academy" on navy'],
+  ['#0f172a', '#ffffff', T, 'ink on pure white (Modern, Minimal, Shield names)'],
+  ['#334155', '#ffffff', T, 'body text on pure white'],
+  ['#475569', '#ffffff', T, 'muted text on pure white (Minimal heading and details, Shield date)'],
+  ['#ffffff', '#1d4ed8', T, 'white on accent blue (Seal ring text, Shield gradient end)'],
+  ['#ffffff', '#0b2a5b', T, 'white on accent navy (Seal ring text, Shield gradient end)'],
+  ['#ffffff', '#0f766e', T, 'white on accent teal (Seal ring text, Shield gradient end)'],
+  ['#ffffff', '#15803d', T, 'white on accent green (Seal ring text, Shield gradient end)'],
+  ['#ffffff', '#86198f', T, 'white on accent plum (Seal ring text, Shield gradient end)'],
+  ['#ffffff', '#475569', T, 'white on accent slate (Seal ring text, Shield gradient end)'],
+  ['#1d4ed8', '#ffffff', T, 'accent blue on pure white (Modern course, Shield course)'],
+  ['#0b2a5b', '#ffffff', T, 'accent navy on pure white'],
+  ['#0f766e', '#ffffff', T, 'accent teal on pure white'],
+  ['#15803d', '#ffffff', T, 'accent green on pure white'],
+  ['#86198f', '#ffffff', T, 'accent plum on pure white'],
+  ['#475569', '#ffffff', T, 'accent slate on pure white'],
 ];
 
 let failed = 0;

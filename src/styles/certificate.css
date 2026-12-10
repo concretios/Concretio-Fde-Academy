@@ -54,6 +54,134 @@
 .cta-cl-sig { text-align: center; }
 .cta-cl-sig > span { display: block; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 1.7cqw; color: var(--cta-ink); padding-top: .5cqw; border-top: max(1px, .08cqw) solid var(--cta-ink); max-width: 28cqw; margin: 0 auto; overflow-wrap: anywhere; }
 
+/* Every layout root fills .cta-content. Sans fonts are the ones the app already loads. */
+.cta-modern, .cta-minimal, .cta-formal, .cta-sealb, .cta-shield { position: absolute; inset: 0; }
+.cta-modern, .cta-minimal, .cta-sealb, .cta-shield { font-family: var(--cta-sans); }
+.cta-board { --cta-head: Poppins, Inter, 'Segoe UI', system-ui, sans-serif; --cta-sans: Inter, 'Segoe UI', system-ui, sans-serif; --cta-serif: Georgia, 'Times New Roman', serif; }
+/* Name and course: wrap anywhere, balance, two lines at most. */
+.cta-md-name, .cta-md-course, .cta-mn-name, .cta-mn-course, .cta-fm-name, .cta-fm-course, .cta-sb-name, .cta-sh-name, .cta-sh-course { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.cta-md-small, .cta-mn-small, .cta-fm-small, .cta-sh-small { overflow-wrap: anywhere; }
+
+/* ---------- Modern: navy band left, white grid right ---------- */
+.cta-modern { display: grid; grid-template-columns: 28% 1fr; background: #fff; }
+.cta-md-band { background: var(--cta-ink); color: #fff; display: grid; grid-template-rows: 1fr auto 1fr; justify-items: center; text-align: center; padding: 4cqw 2.4cqw; min-width: 0; }
+.cta-md-top { align-self: start; }
+.cta-md-logo { display: block; width: 15cqw; height: auto; }
+.cta-md-mid { display: grid; justify-items: center; gap: 2.2cqw; min-width: 0; }
+.cta-modern .cta-seal { width: 11.5cqw; height: 11.5cqw; margin: 0; }
+.cta-md-heading { font: 600 1.45cqw/1.45 var(--cta-sans); letter-spacing: .22em; text-transform: uppercase; overflow-wrap: anywhere; text-wrap: balance; }
+.cta-md-org { align-self: end; font-size: 1.2cqw; letter-spacing: .08em; color: #cbd5e1; }
+.cta-md-right { display: flex; flex-direction: column; padding: 4.2cqw 6cqw 4.2cqw 6.4cqw; min-width: 0; }
+.cta-md-rule { display: block; height: max(1.5px, .2cqw); background: var(--cta-accent); flex: none; }
+.cta-md-main { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 1.1cqw; }
+.cta-md-small { font-size: 1.55cqw; line-height: 1.35; color: var(--cta-body); }
+.cta-md-name { font: 600 5.4cqw/1.3 var(--cta-head); color: var(--cta-ink); margin: .4cqw 0; }
+.cta-md-name[data-t='1'] { font-size: 4.2cqw; }
+.cta-md-name[data-t='2'] { font-size: 3.4cqw; }
+.cta-md-name[data-t='3'] { font-size: 2.8cqw; }
+.cta-md-name[data-t='4'] { font-size: 2.3cqw; }
+.cta-md-course { font: 500 2.8cqw/1.35 var(--cta-head); color: var(--cta-accent); margin: .3cqw 0; }
+.cta-md-course[data-t='1'] { font-size: 2.3cqw; }
+.cta-md-course[data-t='2'] { font-size: 2cqw; }
+.cta-md-course[data-t='3'] { font-size: 1.7cqw; }
+.cta-md-foot { flex: none; display: flex; justify-content: space-between; align-items: flex-end; gap: 3cqw; font-size: 1.4cqw; line-height: 1.4; color: var(--cta-body); }
+.cta-md-left { display: grid; gap: 2.2cqw; min-width: 0; }
+.cta-md-sig { display: block; font: italic 1.9cqw/1.3 var(--cta-serif); color: var(--cta-ink); padding-top: .5cqw; border-top: max(1px, .08cqw) solid var(--cta-ink); max-width: 26cqw; overflow-wrap: anywhere; }
+.cta-modern .cta-cred { text-align: right; font-size: 1.15cqw; max-width: 34cqw; }
+
+/* ---------- Minimal: pure white portrait, hairline border, left aligned ---------- */
+.cta-minimal { background: #fff; }
+.cta-mn-frame { position: absolute; inset: 4cqw; border: max(1px, .14cqw) solid #cbd5e1; pointer-events: none; }
+.cta-mn-body { position: absolute; inset: 0; padding: 9.4cqw 11cqw 9cqw; display: flex; flex-direction: column; gap: 3cqw; }
+.cta-mn-top { flex: none; display: flex; align-items: center; min-height: 4.6cqw; }
+.cta-minimal .cta-logo { height: 4.4cqw; }
+.cta-mn-main { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2cqw; }
+.cta-mn-heading { font: 600 1.9cqw/1.5 var(--cta-sans); letter-spacing: .34em; text-transform: uppercase; color: var(--cta-muted); overflow-wrap: anywhere; margin-bottom: 3.4cqw; }
+.cta-mn-small { font: 400 2.2cqw/1.4 var(--cta-sans); color: var(--cta-body); }
+.cta-mn-name { font: 300 9.2cqw/1.25 var(--cta-sans); letter-spacing: -.02em; color: var(--cta-ink); margin: 1cqw 0; }
+.cta-mn-name[data-t='1'] { font-size: 7.2cqw; }
+.cta-mn-name[data-t='2'] { font-size: 5.6cqw; }
+.cta-mn-name[data-t='3'] { font-size: 4.6cqw; }
+.cta-mn-name[data-t='4'] { font-size: 3.8cqw; }
+.cta-mn-course { font: 400 3.8cqw/1.3 var(--cta-sans); color: var(--cta-ink); margin: .6cqw 0 0; }
+.cta-mn-course[data-t='1'] { font-size: 3.2cqw; }
+.cta-mn-course[data-t='2'] { font-size: 2.7cqw; }
+.cta-mn-course[data-t='3'] { font-size: 2.3cqw; }
+.cta-mn-line { display: block; width: 14cqw; height: max(2px, .32cqw); background: var(--cta-accent); margin-top: 3cqw; }
+.cta-mn-foot { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6cqw; padding-top: 3cqw; border-top: max(1px, .1cqw) solid #cbd5e1; font: 400 1.75cqw/1.6 var(--cta-sans); color: var(--cta-muted); }
+.cta-mn-col { display: grid; align-content: start; gap: .4cqw; min-width: 0; }
+.cta-mn-sig { font: italic 2.2cqw/1.3 var(--cta-serif); color: var(--cta-ink); overflow-wrap: anywhere; margin-bottom: 1cqw; }
+.cta-minimal .cta-cred { text-align: left; font-size: 1.6cqw; }
+
+/* ---------- Formal: double rule, flourished corners, centred serif ---------- */
+.cta-fm-outer { position: absolute; inset: 2cqw; border: max(1.5px, .32cqw) solid var(--cta-ink); pointer-events: none; }
+.cta-fm-inner { position: absolute; inset: 3.1cqw; border: max(1px, .14cqw) solid var(--cta-accent); pointer-events: none; }
+.cta-fm-corner { position: absolute; width: 6.6cqw; height: 6.6cqw; overflow: visible; pointer-events: none; }
+.cta-fm-corner[data-at='tl'] { top: 3.7cqw; left: 3.7cqw; }
+.cta-fm-corner[data-at='tr'] { top: 3.7cqw; right: 3.7cqw; transform: scaleX(-1); }
+.cta-fm-corner[data-at='bl'] { bottom: 3.7cqw; left: 3.7cqw; transform: scaleY(-1); }
+.cta-fm-corner[data-at='br'] { bottom: 3.7cqw; right: 3.7cqw; transform: scale(-1, -1); }
+.cta-fm-corner path, .cta-fm-corner circle, .cta-fm-divider path, .cta-fm-divider circle { fill: none; stroke-linecap: round; }
+.cta-fm-corner .ink { stroke: var(--cta-ink); stroke-width: 1.5; }
+.cta-fm-corner .acc, .cta-fm-divider .acc { stroke: var(--cta-accent); stroke-width: .9; }
+.cta-fm-divider .acc { stroke-width: 1; }
+.cta-fm-corner .leaf, .cta-fm-divider .leaf { fill: var(--cta-accent); stroke: none; }
+.cta-fm-corner .dot, .cta-fm-divider .dot { fill: var(--cta-ink); stroke: none; }
+.cta-fm-body { position: absolute; inset: 0; padding: 6.6cqw 11.5cqw 5.8cqw; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1cqw; }
+.cta-fm-body .cta-logo { height: 3.3cqw; flex: none; }
+.cta-fm-main { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9cqw; }
+.cta-fm-heading { font: 700 1.4cqw/1.4 var(--cta-serif); letter-spacing: .4em; text-transform: uppercase; color: var(--cta-accent); overflow-wrap: anywhere; text-wrap: balance; margin-bottom: .4cqw; }
+.cta-fm-small { font: 400 1.55cqw/1.35 var(--cta-serif); color: var(--cta-body); }
+.cta-fm-name { font: italic 400 5.4cqw/1.15 var(--cta-serif); color: var(--cta-ink); padding: .2cqw .5cqw; }
+.cta-fm-name[data-t='1'] { font-size: 4.2cqw; }
+.cta-fm-name[data-t='2'] { font-size: 3.4cqw; }
+.cta-fm-name[data-t='3'] { font-size: 2.8cqw; }
+.cta-fm-name[data-t='4'] { font-size: 2.3cqw; }
+.cta-fm-divider { display: block; width: 22cqw; height: auto; flex: none; margin: .2cqw 0 .6cqw; overflow: visible; }
+.cta-fm-course { font: 700 2.9cqw/1.2 var(--cta-serif); color: var(--cta-ink); margin: .2cqw 0; }
+.cta-fm-course[data-t='1'] { font-size: 2.4cqw; }
+.cta-fm-course[data-t='2'] { font-size: 2.05cqw; }
+.cta-fm-course[data-t='3'] { font-size: 1.8cqw; }
+.cta-fm-foot { flex: none; width: 100%; display: grid; grid-template-columns: 1fr 30cqw 1fr; align-items: end; gap: 2cqw; font: 400 1.3cqw/1.4 var(--cta-serif); color: var(--cta-body); }
+.cta-fm-date { text-align: left; }
+.cta-fm-sign { display: grid; justify-items: center; }
+.cta-fm-sigtext { font: italic 2cqw/1.3 var(--cta-serif); color: var(--cta-ink); min-height: 2.6cqw; max-width: 100%; overflow-wrap: anywhere; }
+.cta-fm-signline { width: 100%; padding-top: .6cqw; border-top: max(1px, .1cqw) solid var(--cta-ink); font-size: 1.15cqw; letter-spacing: .2em; text-transform: uppercase; color: var(--cta-muted); }
+.cta-formal .cta-seal { width: 7.6cqw; height: 7.6cqw; margin: 0; justify-self: end; }
+.cta-formal .cta-cred { flex: none; }
+
+/* ---------- Seal badge: a round medal, course on the ring ---------- */
+.cta-sealb { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 5cqw 7cqw 4.2cqw; gap: 1.6cqw; }
+.cta-sb-heading { flex: none; max-width: 100%; font: 600 3.2cqw/1.25 var(--cta-sans); letter-spacing: .2em; text-transform: uppercase; color: var(--cta-accent); overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.cta-sb-medal { flex: 0 1 54cqw; width: 54cqw; max-width: 100%; min-height: 0; display: block; overflow: visible; }
+.cta-sb-ring { font-family: var(--cta-head); font-weight: 600; letter-spacing: .02em; }
+.cta-sb-name { flex: none; font: 600 7cqw/1.3 var(--cta-head); color: var(--cta-ink); margin-top: .6cqw; }
+.cta-sb-name[data-t='1'] { font-size: 5.6cqw; }
+.cta-sb-name[data-t='2'] { font-size: 4.6cqw; }
+.cta-sb-name[data-t='3'] { font-size: 3.8cqw; }
+.cta-sb-date { flex: none; font: 400 3.2cqw/1.3 var(--cta-sans); color: var(--cta-muted); }
+.cta-sealb .cta-cred { flex: none; font-size: 2.2cqw; line-height: 1.45; }
+
+/* ---------- Shield badge: rounded card, gradient header ---------- */
+.cta-board:has(.cta-shield) { border-radius: 6%; }
+.cta-shield { display: flex; flex-direction: column; background: #fff; }
+.cta-sh-head { flex: 0 0 38%; background: linear-gradient(150deg, var(--cta-ink) 0%, var(--cta-accent) 100%); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4cqw; padding: 3cqw 8cqw; text-align: center; min-height: 0; }
+.cta-sh-icon { width: 18cqw; height: 18cqw; padding: 3.6cqw; box-sizing: border-box; border: .5cqw solid rgba(255, 255, 255, .85); border-radius: 50%; flex: none; }
+.cta-sh-heading { font: 600 3.7cqw/1.25 var(--cta-head); letter-spacing: .16em; text-transform: uppercase; overflow-wrap: anywhere; text-wrap: balance; max-width: 100%; }
+.cta-sh-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.3cqw; padding: 3cqw 8cqw 2cqw; text-align: center; }
+.cta-sh-small { font: 400 2.8cqw/1.35 var(--cta-sans); color: var(--cta-body); }
+.cta-sh-name { font: 600 7.4cqw/1.3 var(--cta-head); color: var(--cta-ink); }
+.cta-sh-name[data-t='1'] { font-size: 6cqw; }
+.cta-sh-name[data-t='2'] { font-size: 4.8cqw; }
+.cta-sh-name[data-t='3'] { font-size: 3.9cqw; }
+.cta-sh-name[data-t='4'] { font-size: 3.2cqw; }
+.cta-sh-course { font: 500 4.6cqw/1.35 var(--cta-head); color: var(--cta-accent); }
+.cta-sh-course[data-t='1'] { font-size: 3.8cqw; }
+.cta-sh-course[data-t='2'] { font-size: 3.2cqw; }
+.cta-sh-course[data-t='3'] { font-size: 2.7cqw; }
+.cta-sh-date { font: 400 2.8cqw/1.3 var(--cta-sans); color: var(--cta-muted); margin-top: .6cqw; }
+.cta-shield .cta-cred { flex: none; font-size: 2.1cqw; padding: 1.6cqw 6cqw 2.2cqw; border-top: max(1px, .1cqw) solid #e2e8f0; }
+
 /* ---------- Learner page around the board ---------- */
 .cta-page { display: grid; gap: 14px; }
 .cta-page > * { min-width: 0; }
