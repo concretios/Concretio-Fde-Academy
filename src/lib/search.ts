@@ -1,4 +1,3 @@
-import { conceptMap } from '../content';
 import { href } from './router';
 import type { Role } from './auth';
 
@@ -10,16 +9,6 @@ export interface Entry {
   concept?: string; // concept id to open in the drawer
   roles?: Role[]; // only these roles find it (pages of other roles are refused anyway)
 }
-
-const strip = (s: string) => s.replace(/\*\*|`|\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2').replace(/\s+/g, ' ');
-
-function collect(v: unknown, out: string[], depth = 0): void {
-  if (depth > 6 || v == null) return;
-  if (typeof v === 'string') { if (v.length > 2) out.push(strip(v)); return; }
-  if (Array.isArray(v)) { for (const x of v) collect(x, out, depth + 1); return; }
-  if (typeof v === 'object') for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (k !== 'type' && k !== 'lang' && k !== 'kind' && k !== 'tone') collect(x, out, depth + 1);
-}
-const bodyOf = (v: unknown) => { const out: string[] = []; collect(v, out); return out.join(' ').toLowerCase(); };
 
 let index: Entry[] | null = null;
 
@@ -84,8 +73,7 @@ export function buildIndex(): Entry[] {
   const e: Entry[] = [];
   for (const [k, title, sub] of PAGES) e.push({ id: 'page-' + k, kind: 'Page', title, sub, text: (title + ' ' + sub).toLowerCase(), go: k ? href(k) : '#/' });
   for (const [k, title, sub, roles] of STAFF_PAGES) e.push({ id: 'staff-' + k, kind: 'Page', title, sub, text: (title + ' ' + sub).toLowerCase(), go: href(k), roles });
-  for (const c of Object.values(conceptMap))
-    e.push({ id: 'c-' + c.id, kind: 'Concept', title: c.name, sub: strip(c.what).slice(0, 90), text: bodyOf(c), concept: c.id });
+  // The built-in concepts belong to the retired FDE program, which learners no longer see, so they are not searched.
   index = e;
   return e;
 }

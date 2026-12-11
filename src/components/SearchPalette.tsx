@@ -61,7 +61,7 @@ export function SearchPalette() {
         <CloseButton onClick={() => setSearchOpen(false)} />
       </div>
       <div className="results" id="search-results" role="listbox" ref={listRef}>
-        {results.length === 0 && <div className="empty">No matches for "{q}". Try a command like "compact" or a topic like "hooks".</div>}
+        {results.length === 0 && <div className="empty">No matches for "{q}". Try a course name, a lesson topic or a page like "Insights".</div>}
         {!q.trim() && <div className="grp">Jump to</div>}
         {results.map((e, k) => (
           <button key={e.id} id={'sr-' + e.id} role="option" aria-selected={k === i} className={`res ${k === i ? 'on' : ''}`} onMouseEnter={() => setI(k)} onClick={() => choose(e)}>
