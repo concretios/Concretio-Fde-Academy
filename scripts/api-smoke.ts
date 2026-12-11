@@ -669,7 +669,7 @@ try {
   const sec = ov.j?.courses?.find((c: { slug: string }) => c.slug === 'security-basics');
   check('the admin overview shows course health', sec?.status === 'archived' && sec?.enrolled === 1 && sec?.quizTakers === 1 && sec?.quizPassed === 1 && sec?.avgScore === 100 && ov.j?.courses?.some((c: { slug: string; quizPassed: number }) => c.slug === 'onboarding' && c.quizPassed === 1), JSON.stringify(sec));
   check('the admin overview lists teams with report counts', ov.j?.teams?.some((t: { name: string; reports: number }) => t.name === 'Lea Learner' && t.reports === 1), JSON.stringify(ov.j?.teams));
-  check('the admin overview has recent activity and no invites', Array.isArray(ov.j?.activity) && ov.j.activity.length > 0 && ov.j.activity.length <= 6 && ov.j?.invites === undefined);
+  check('the admin overview has recent activity and no invites', Array.isArray(ov.j?.activity) && ov.j.activity.length > 0 && ov.j.activity.length <= 30 && ov.j?.invites === undefined);
   check('the admin overview never leaks secrets', !JSON.stringify(ov.j).includes('$2a$') && !JSON.stringify(ov.j).includes('g-lea') && !JSON.stringify(ov.j).includes('passwordHash'));
 
   // ---- ADMIN_EMAILS only bootstraps the first admins: after that, roles are managed in the app with no restart ----

@@ -1,18 +1,22 @@
 // Admin Certificates (#/certificates): two tabs. Issued is every certificate with its verify link and revoke. Templates is the
 // gallery of the six layouts: choose the default of each shape, customise a template, and say which courses use it.
 // The server owns every rule (shared/certTemplates.ts); this page shows its messages as written.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { resolveTweaks, type CertSettings, type TemplateDef, type TemplateId, type TemplateShape } from '../../shared/certTemplates';
 import { useApi } from '../lib/api';
-import { groupByPerson } from '../lib/certGroups';
+import { groupByPerson, type PersonCerts } from '../lib/certGroups';
 import { href } from '../lib/router';
 import { oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
 import { CertificateArt } from '../components/certificate/CertificateArt';
-import { Badge, Button, EmptyState, PageHead, PagedList, Skeleton } from '../ui';
+import { Badge, Button, EmptyState, PageHead, PagedList, Progress, SearchSelect, Skeleton } from '../ui';
+import { Icon } from '../ui/icons';
+import { verifyUrl } from './Certificates';
 import { ask } from '../ui/confirm';
 import { CloseButton, Modal } from '../ui/Modal';
 import type { CourseCard } from './Courses';
 import { Avatar } from './Dashboards';
+import { ago } from '../lib/people';
 import type { MyCertificate } from './Certificates';
 import { CertTemplateEditor } from './CertTemplateEditor';
 import '../styles/cert-templates.css';
@@ -53,15 +57,42 @@ export function CertificatesAdminPage() {
 function IssuedTab() {
   const res = useApi('/api/admin/certificates', (j) => (j.certificates ?? []) as AdminCertificate[]);
   const [q, setQ] = useQueryText();
+  const [qs, setQs] = useHashQuery();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState('');
+  // Team and group names are extras: if they fail to load the other filters still work.
+  const people = useApi('/api/admin/users', (j) => (j.users ?? []) as { id: string; name: string; managerId: string | null; lastActive: number }[]);
+  const groups = useApi('/api/admin/groups', (j) => (j.groups ?? []) as { id: string; name: string; memberIds: string[] }[]);
+  const courses = useApi('/api/courses', (j) => (j.courses ?? []) as { id: string; status: string }[]);
+  const sort = oneOf<'' | 'name' | 'most'>(qs, 'sort', ['', 'name', 'most'], '');
+  const fCourse = qs.get('course') ?? '', fStatus = oneOf<'' | 'valid' | 'revoked'>(qs, 'status', ['', 'valid', 'revoked'], ''), fTeam = qs.get('team') ?? '', fGroup = qs.get('group') ?? '';
+  const active = [fCourse, fStatus, fTeam, fGroup].filter(Boolean).length;
+  const [panel, setPanel] = useState(active > 0);
   if (res.state === 'loading') return <div role="status" aria-label="Loading certificates"><Skeleton lines={4} /></div>;
   if (res.state === 'error') return <div className="card notice">{res.error === 'not-found' ? 'Not found.' : res.error}</div>;
   const n = q.trim().toLowerCase();
-  // A match on one certificate keeps the person's whole card.
-  const people = groupByPerson(res.data);
-  const list = people.filter((g) => !n || `${g.name} ${g.email ?? ''} ${g.certs.map((c) => `${c.course} ${c.id}`).join(' ')}`.toLowerCase().includes(n));
-  const revoked = res.data.filter((c) => c.status === 'revoked').length;
+  const names = people.state === 'ok' ? new Map(people.data.map((p) => [p.id, p])) : new Map<string, { id: string; name: string; managerId: string | null; lastActive: number }>();
+  const members = new Set(groups.state === 'ok' ? groups.data.find((g) => g.id === fGroup)?.memberIds : []);
+  const courseOpts = [...new Map(res.data.map((c) => [c.courseId, c.course])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const teamOpts = people.state === 'ok' ? [...new Set(people.data.map((p) => p.managerId).filter((m): m is string => !!m))].map((m) => [m, names.get(m)?.name ?? 'Unknown manager'] as const).sort((a, b) => a[1].localeCompare(b[1])) : [];
+  const shown = res.data.filter((c) => (!fCourse || c.courseId === fCourse) && (!fStatus || c.status === fStatus));
+  // A match on one certificate keeps the person's whole card (of the certificates that pass the filters).
+  const published = new Set(courses.state === 'ok' ? courses.data.filter((c) => c.status === 'published').map((c) => c.id) : []);
+  const grouped = groupByPerson(shown);
+  if (sort === 'name') grouped.sort((a, b) => a.name.localeCompare(b.name));
+  else if (sort === 'most') grouped.sort((a, b) => b.certs.length - a.certs.length || b.latest - a.latest);
+  const list = grouped.filter((g) => (!fTeam || names.get(g.userId)?.managerId === fTeam) && (!fGroup || members.has(g.userId))
+    && (!n || `${g.name} ${g.email ?? ''} ${g.certs.map((c) => `${c.course} ${c.id}`).join(' ')}`.toLowerCase().includes(n)));
+  const issuedCount = list.reduce((s, g) => s + g.certs.length, 0), revoked = list.reduce((s, g) => s + g.revoked, 0);
+  const setF = (k: string, v: string) => setQs({ [k]: v || null });
+  const sel = (label: string, key: string, value: string, opts: readonly (readonly [string, string])[], all: string) => (
+    <div className="cf-field"><span className="cf-label" id={`cf-f-${key}`}>{label}</span>
+      <SearchSelect value={value} onChange={(v) => setF(key, v)} aria-label={label} options={[{ value: '', label: all }, ...opts.map(([v, t]) => ({ value: v, label: t }))]} />
+    </div>
+  );
+  const chips = ([['course', 'Course', courseOpts.find(([id]) => id === fCourse)?.[1]], ['status', 'Status', fStatus && (fStatus === 'valid' ? 'Valid' : 'Revoked')],
+    ['team', 'Team', fTeam && (names.get(fTeam)?.name ?? 'Unknown manager')], ['group', 'Group', groups.state === 'ok' ? groups.data.find((g) => g.id === fGroup)?.name : undefined]] as [string, string, string | undefined][])
+    .filter((c): c is [string, string, string] => !!c[2]);
   const flip = async (c: AdminCertificate) => {
     const revoke = c.status === 'valid';
     const ok = revoke
@@ -80,47 +111,119 @@ function IssuedTab() {
     <>
       <div className="lf-certbar">
         <input className="input catq" type="search" placeholder="Search name, email, course or ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search certificates" />
-        <span className="t-meta lf-num">{plural(people.length, 'person', 'people')}, {res.data.length} issued{revoked ? `, ${revoked} revoked` : ''}</span>
+        <button type="button" className={`cf-btn${panel ? ' on' : ''}`} aria-expanded={panel} aria-controls="cf-panel" onClick={() => setPanel(!panel)}>Filters{active > 0 && <span className="cf-count">{active}</span>}</button>
+        <div className="cf-sort"><SearchSelect value={sort} onChange={(v) => setF('sort', v)} aria-label="Sort people" options={[{ value: '', label: 'Newest first' }, { value: 'name', label: 'Name A to Z' }, { value: 'most', label: 'Most certificates' }]} /></div>
+        <p className="cf-sum" role="status">
+          <span><b>{list.length}</b> {list.length === 1 ? 'person' : 'people'}</span>
+          <span><b>{issuedCount}</b> {issuedCount === 1 ? 'certificate' : 'certificates'}</span>
+          {revoked > 0 && <span className="cf-sum-bad"><b>{revoked}</b> revoked</span>}
+        </p>
       </div>
+      {panel && (
+        <div className="cf-panel" id="cf-panel" role="group" aria-label="Filter certificates">
+          {sel('Course', 'course', fCourse, courseOpts, 'All courses')}
+          {sel('Status', 'status', fStatus, [['valid', 'Valid'], ['revoked', 'Revoked']], 'Any status')}
+          {people.state === 'ok' && sel('Team', 'team', fTeam, teamOpts.map(([id, name]) => [id, `Team of ${name}`] as const), 'All teams')}
+          {groups.state === 'ok' && groups.data.length > 0 && sel('Group', 'group', fGroup, groups.data.map((g) => [g.id, g.name] as const), 'All groups')}
+        </div>
+      )}
+      {chips.length > 0 && (
+        <div className="cf-chips" aria-label="Active filters">
+          {chips.map(([k, label, text]) => (
+            <button key={k} type="button" className="cf-chip" onClick={() => setF(k, '')} aria-label={`Remove filter ${label}: ${text}`}><span className="cf-chip-k">{label}</span>{text}<Icon name="x" size={13} /></button>
+          ))}
+          <button type="button" className="cf-clear" onClick={() => setQs({ course: null, status: null, team: null, group: null })}>Clear all</button>
+        </div>
+      )}
       {err && <div className="card notice" role="alert">{err}</div>}
       {res.data.length === 0 && <EmptyState title="No certificates yet. A learner gets one when they finish every lesson of a course and pass its quiz." />}
-      {res.data.length > 0 && list.length === 0 && <EmptyState title={`No certificate matches "${q}".`} />}
+      {res.data.length > 0 && list.length === 0 && <EmptyState title={q || active ? 'No certificate matches the search and filters.' : 'No certificates.'} />}
+      <div className="cf-people">
       <PagedList
         label="People with certificates"
         items={list}
-        pageSize={12}
+        pageSize={20}
         getKey={(g) => g.userId}
-        render={(g) => (
-          <div className="card lf-person">
-            <div className="lf-person-head">
-              <Avatar name={g.name} />
-              <div className="lf-person-who">
-                <b className="t-card" title={g.name}>{g.name}</b>
-                {g.email && <span className="t-meta" title={g.email}>{g.email}</span>}
-              </div>
-              <Badge tone={g.revoked ? 'warn' : 'accent'}>{plural(g.certs.length, 'certificate')}{g.revoked ? `, ${g.revoked} revoked` : ''}</Badge>
-            </div>
-            <ul className="lf-tiles" aria-label={`Certificates of ${g.name}`}>
-              {g.certs.map((c) => (
-                <li key={c.id} className={`lf-tile${c.status === 'revoked' ? ' is-revoked' : ''}`}>
-                  <b className="lf-tile-course clamp-2" title={c.course}>{c.course}</b>
-                  <div className="lf-tile-meta">
-                    <Badge tone={c.status === 'valid' ? 'ok' : 'warn'}>{c.status === 'valid' ? 'Valid' : 'Revoked'}</Badge>
-                    <span className="t-meta">Issued {longDate(c.issuedAt)}</span>
-                    {c.revokedAt && <span className="t-meta">Revoked {longDate(c.revokedAt)}{c.revokedBy ? ` by ${c.revokedBy}` : ''}</span>}
-                    <span className="certcode">{c.id}</span>
-                  </div>
-                  <div className="lf-tile-acts">
-                    <a className="btn sm" href={href('verify', c.id)} target="_blank" rel="noopener noreferrer" aria-label={`Verify page of ${c.course} certificate of ${g.name}`}>Verify page</a>
-                    <Button size="sm" disabled={busy === c.id} aria-label={`${c.status === 'valid' ? 'Revoke' : 'Reinstate'} ${c.course} certificate of ${g.name}`} onClick={() => void flip(c)}>{c.status === 'valid' ? 'Revoke' : 'Reinstate'}</Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        render={(g) => {
+          const mgr = names.get(g.userId)?.managerId, team = mgr ? names.get(mgr)?.name : null;
+          const done = new Set(g.certs.filter((c) => c.status === 'valid' && published.has(c.courseId)).map((c) => c.courseId)).size;
+          return <PersonCard g={g} team={team ?? null} lastActive={names.get(g.userId)?.lastActive ?? null} done={done} total={published.size} busy={busy} onFlip={(c) => void flip(c)} />;
+        }}
       />
+      </div>
     </>
+  );
+}
+
+/** One person: the insight (team, courses certified, counts) always, the certificate rows on "View details", three rows tall then a scroller. */
+function PersonCard({ g, team, lastActive, done, total, busy, onFlip }: { g: PersonCerts<AdminCertificate>; team: string | null; lastActive: number | null; done: number; total: number; busy: string | null; onFlip: (c: AdminCertificate) => void }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="card cf-person">
+      <div className="cf-phead">
+        <Avatar name={g.name} />
+        <div className="cf-pwho">
+          <b className="t-card" title={g.name}>{g.name}</b>
+          {g.email && <span className="t-meta" title={g.email}>{g.email}</span>}
+        </div>
+        <Badge tone={g.revoked ? 'warn' : 'accent'}>{plural(g.certs.length, 'certificate')}{g.revoked ? `, ${g.revoked} revoked` : ''}</Badge>
+      </div>
+      {(team || total > 0 || lastActive !== null) && (
+        <div className="cf-pmeta t-meta">
+          {team && <span>Team of {team}</span>}
+          {lastActive !== null && <span>Last active: {ago(lastActive)}</span>}
+          {total > 0 && <span className="cf-meter"><Progress value={Math.round((100 * done) / total)} tone={done === total ? 'ok' : undefined} /><span>{done} of {plural(total, 'course')} certified</span></span>}
+        </div>
+      )}
+      <button type="button" className="cf-more" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? 'Hide details' : 'View details'}<Icon name={open ? 'up' : 'down'} size={14} /></button>
+      {open && (
+        <ul id={id} className="cf-rows" aria-label={`Certificates of ${g.name}`} tabIndex={0}>
+          {g.certs.map((c) => (
+            <li key={c.id} className={`cf-row${c.status === 'revoked' ? ' is-revoked' : ''}`}>
+              <div className="cf-rmain">
+                <b className="clamp-2" title={c.course}>{c.course}</b>
+                <span className="t-meta">Issued {longDate(c.issuedAt)} <span className="certcode">{c.id}</span></span>
+                {c.revokedAt && <span className="t-meta">Revoked {longDate(c.revokedAt)}{c.revokedBy ? ` by ${c.revokedBy}` : ''}</span>}
+              </div>
+              <Badge tone={c.status === 'valid' ? 'ok' : 'warn'}>{c.status === 'valid' ? 'Valid' : 'Revoked'}</Badge>
+              <RowMenu cert={c} owner={g.name} busy={busy === c.id} onFlip={() => onFlip(c)} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The ... menu of one certificate row: the harmless things first, Revoke last and in the warning colour. */
+function RowMenu({ cert, owner, busy, onFlip }: { cert: AdminCertificate; owner: string; busy: boolean; onFlip: () => void }) {
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const close = () => setPos(null);
+  useEffect(() => {
+    if (!pos) return;
+    const away = (e: MouseEvent) => { if (!pop.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) close(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { close(); btn.current?.focus(); } };
+    document.addEventListener('mousedown', away); document.addEventListener('keydown', esc);
+    window.addEventListener('scroll', close, true); window.addEventListener('resize', close);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); };
+  }, [pos]);
+  const toggle = () => { const r = btn.current?.getBoundingClientRect(); if (!r || pos) return close(); setPos({ top: r.bottom + 4, right: window.innerWidth - r.right }); };
+  const copy = () => { navigator.clipboard?.writeText(verifyUrl(cert.id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); }).catch(() => undefined); close(); };
+  return (
+    <div className="cf-menu">
+      <button ref={btn} type="button" className="iconbtn" aria-haspopup="menu" aria-expanded={!!pos} disabled={busy} aria-label={`Actions for the ${cert.course} certificate of ${owner}`} title={copied ? 'Link copied' : 'Actions'} onClick={toggle}><Icon name="more" size={18} /></button>
+      {pos && createPortal(
+        // fixed and in a portal: the certificate list scrolls, and a scroller would clip a menu that sat inside it
+        <div ref={pop} className="cf-pop" role="menu" aria-label={`Actions for ${cert.id}`} style={{ top: pos.top, right: pos.right }}>
+          <a role="menuitem" href={href('verify', cert.id)} target="_blank" rel="noopener noreferrer" onClick={close}>Open verify page</a>
+          <button type="button" role="menuitem" onClick={copy}>Copy verify link</button>
+          <button type="button" role="menuitem" className={cert.status === 'valid' ? 'danger' : ''} onClick={() => { close(); onFlip(); }}>{cert.status === 'valid' ? 'Revoke certificate' : 'Reinstate certificate'}</button>
+        </div>, document.body)}
+    </div>
   );
 }
 

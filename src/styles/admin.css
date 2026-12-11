@@ -47,6 +47,11 @@
 .adm-home .matrix.health th { min-width: 0; white-space: normal; line-height: 1.3; }
 .adm-home .matrix.health th:first-child { min-width: 140px; }
 .adm-home .matrix.health td:first-child { max-width: 210px; }
+/* The status badge never gets cut: only the title shrinks and ends in an ellipsis. */
+.adm-home .matrix.health .hc-name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.adm-home .matrix.health .hc-name > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-home .matrix.health .hc-name > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-home .matrix.health .hc-name > .badge { flex: none; }
 .adm-home .matrix.health .mcell .progress { width: 56px; }
 
 /* Five KPI tiles: one row from 1280 px, three plus two between 700 and 1279 px (the shared rule takes 2 across below). */
@@ -220,3 +225,54 @@
 
 /* Course builder list: the search box is a normal field, not the full row. */
 .bld-top .catq { flex: 0 1 320px; max-width: 320px; }
+
+/* ---------- Admin Home: Needs your action first on narrow widths, names under each action, grouped changes ---------- */
+/* Below 1200 px the two columns dissolve into the page grid, so Needs your action (order -1) sits right under the KPIs. */
+@media (max-width: 1199px) {
+  .adm-home > .adm-col { display: contents; }
+  .adm-home .adm-needs { order: -1; }
+}
+
+/* A "Needs your action" row: count, what it is, and who (up to three avatars and names) on a second line. */
+.alist a .al-main { display: grid; gap: 2px; min-width: 0; }
+.alist a .al-text { font-weight: 500; }
+.alist .al-who { display: flex; align-items: center; gap: var(--space-2); min-width: 0; color: var(--muted); font-size: var(--fs-meta); }
+.alist .al-who > * { flex: none; }
+.alist .al-who .pavatar { width: 22px; height: 22px; font-size: .625rem; border: 2px solid var(--surface); box-sizing: content-box; }
+.alist .al-who .pavatar + .pavatar { margin-left: -12px; }
+.alist .al-who small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; }
+.alist .al-who .pavatar ~ small { margin-left: var(--space-1); }
+
+/* Course health: the line under the table that folds the drafts. */
+.hc-drafts { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border); }
+.panel-head .row { gap: var(--space-3); }
+
+/* Teams: the Unassigned row's icon chip and a linked attention count. */
+.pavatar.unassigned { background: var(--surface3); color: var(--muted); }
+.matrix.teams a.reason { text-decoration: none; }
+.matrix.teams a.reason:hover { text-decoration: underline; }
+
+/* Recent changes: avatar, type icon with the text (two lines at most), a repeat count, and a short relative time. */
+.feed li:has(> .fd-row) { padding: 9px 10px; }
+.feed .fd-row { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-width: 0; }
+.feed .fd-row .pavatar { width: 26px; height: 26px; font-size: .6875rem; }
+.feed .fd-main { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.45; }
+.feed .fd-main .icon { display: inline-block; vertical-align: -2px; margin-right: var(--space-2); color: var(--muted); }
+.feed .fd-count { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--surface3); color: var(--text-2); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.panel-head .row > a { display: inline-flex; align-items: center; gap: 4px; color: var(--link); font-weight: 600; font-size: var(--fs-meta); text-decoration: none; }
+.panel-head .row > a:hover { text-decoration: underline; }
+
+/* ---------- Teams: Progress by course ---------- */
+/* Last active sits right after the person, so a wide table (many courses) scrolls its course columns, never the column that says who is stuck.
+   The bars are shorter so four courses fit a 1440 px page without a sideways scroll. */
+.matrix.prog :is(th, td) { padding-inline: var(--space-3); }
+.matrix.prog th:first-child, .matrix.prog td:first-child { padding-inline-start: var(--space-4); }
+.matrix.prog th { white-space: nowrap; }
+.matrix.prog th:first-child { min-width: 176px; }
+.matrix.prog .mcell .progress { width: 56px; }
+.matrix.prog td:nth-child(2) { white-space: nowrap; }
+.matrix.prog small i.qbad { margin-left: var(--space-1); }
+/* Filter chips above the table: a count in each, the chosen one filled. */
+.admchip-n { margin-left: 4px; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; }
+.admchip.on .admchip-n { color: inherit; }
+.panel > .admchips { padding: var(--space-3) var(--space-4) var(--space-1); margin-bottom: 0; }

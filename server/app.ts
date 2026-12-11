@@ -614,7 +614,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // Admin dashboard: the health of the whole platform in one call. Counts only, never a password, hash or Google id.
   app.get('/api/admin/overview', requireUser, requireRole('admin'), wrap(async (_req, res) => {
     const store = await getStore();
-    const [rows, courses, activity] = await Promise.all([store.listAll(), store.listCourses(), store.listActivity(6)]);
+    const [rows, courses, activity] = await Promise.all([store.listAll(), store.listCourses(), store.listActivity(30)]);
     const now = Date.now();
     const live = rows.filter((r) => !r.user.disabled);
     const roles: Record<Role, number> = { admin: 0, manager: 0, learner: 0 };

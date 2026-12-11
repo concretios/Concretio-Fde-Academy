@@ -44,6 +44,8 @@
   --side-bg: #0f172a; --side-text: #cbd5e1; --side-muted: #8b98ae; --side-hover: rgba(255, 255, 255, .07); --side-line: rgba(255, 255, 255, .1);
   --side-active-bg: rgba(91, 157, 255, .14); --side-active-text: #ffffff;
   --side-strong: #ffffff; --side-accent: #5b9dff; --side-ok: #4fbf86; --side-field: rgba(255, 255, 255, .05);
+  /* Initials avatar palette: 8 hues, picked per name (Avatar in pages/Dashboards.tsx). Checked by npm run test:contrast. */
+  --av0-bg: #dbeafe; --av0-fg: #1e40af; --av1-bg: #cffafe; --av1-fg: #155e75; --av2-bg: #ccfbf1; --av2-fg: #115e59; --av3-bg: #dcfce7; --av3-fg: #166534; --av4-bg: #fef3c7; --av4-fg: #92400e; --av5-bg: #ffe4e6; --av5-fg: #9f1239; --av6-bg: #fae8ff; --av6-fg: #86198f; --av7-bg: #ede9fe; --av7-fg: #5b21b6;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -68,6 +70,8 @@
   --side-bg: #080d16; --side-text: #c9d3e1; --side-muted: #8896ac; --side-hover: rgba(140, 180, 255, .08); --side-line: rgba(140, 180, 255, .1);
   --side-active-bg: rgba(91, 157, 255, .18); --side-active-text: #f8fafc;
   --side-strong: #e9eef6; --side-accent: #6aa8ff; --side-ok: #5fd3a0; --side-field: rgba(140, 180, 255, .06); --disabled: #607089;
+  /* Initials avatar palette: 8 hues, picked per name (Avatar in pages/Dashboards.tsx). Checked by npm run test:contrast. */
+  --av0-bg: #1e3a6e; --av0-fg: #bfdbfe; --av1-bg: #164e63; --av1-fg: #a5f3fc; --av2-bg: #134e4a; --av2-fg: #99f6e4; --av3-bg: #14532d; --av3-fg: #bbf7d0; --av4-bg: #78350f; --av4-fg: #fde68a; --av5-bg: #881337; --av5-fg: #fecdd3; --av6-bg: #701a75; --av6-fg: #f5d0fe; --av7-bg: #4c1d95; --av7-fg: #ddd6fe;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: auto; }
@@ -173,8 +177,12 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 .nav a { transition: background var(--fast), color var(--fast), padding var(--mid) var(--ease); }
 .searchbtn { transition: background var(--fast), color var(--fast), border-color var(--fast), padding var(--mid) var(--ease); }
 .account { transition: background var(--fast), padding var(--mid) var(--ease); }
-.sidebar .lbl, .sidebar .navhead, .sidebar .product, .logo-full, .logo-mark { animation: fade-in var(--mid) ease both; }
-@media (prefers-reduced-motion: reduce) { .app, .sidebar, .nav a, .searchbtn, .account { transition: none; } .sidebar .lbl, .sidebar .navhead, .sidebar .product, .logo-full, .logo-mark { animation: none; } }
+.sidebar .lbl, .sidebar .navhead, .sidebar .product, .logo-full, .logo-mark { animation: fade-in var(--mid) ease backwards; } /* backwards, not both: after it ends the normal opacity applies, so the fold-out transition below can run */
+/* Desktop fold: the labels beside the icons fade out first, then leave the layout (display is a discrete transition; browsers without it just hide them at once). */
+@media (min-width: 980px) {
+  .app.collapsed .sidebar :is(.nav a, .searchbtn, .account) .lbl { opacity: 0; transition: opacity var(--fast) ease, display var(--fast) allow-discrete; }
+}
+@media (prefers-reduced-motion: reduce) { .app, .sidebar, .nav a, .searchbtn, .account, .app.collapsed .sidebar :is(.nav a, .searchbtn, .account) .lbl { transition: none; } .sidebar .lbl, .sidebar .navhead, .sidebar .product, .logo-full, .logo-mark { animation: none; } }
 .app.collapsed .footbtns { flex-direction: column; align-items: center; }
 .mobilebar { display: none; }
 @media (max-width: 979px) {
@@ -1053,7 +1061,15 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .panel-tools { gap: 8px; }
 .panel-tools .input { flex: 1 1 160px; }
 .panel-empty { margin: 0; padding: 22px 16px; color: var(--muted); }
-.pavatar { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; font-weight: 700; background: var(--accent-soft); color: var(--accent-ink); }
+.pavatar { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; font-weight: 700; background: var(--av-bg, var(--accent-soft)); color: var(--av-fg, var(--accent-ink)); }
+.pavatar.av0 { --av-bg: var(--av0-bg); --av-fg: var(--av0-fg); }
+.pavatar.av1 { --av-bg: var(--av1-bg); --av-fg: var(--av1-fg); }
+.pavatar.av2 { --av-bg: var(--av2-bg); --av-fg: var(--av2-fg); }
+.pavatar.av3 { --av-bg: var(--av3-bg); --av-fg: var(--av3-fg); }
+.pavatar.av4 { --av-bg: var(--av4-bg); --av-fg: var(--av4-fg); }
+.pavatar.av5 { --av-bg: var(--av5-bg); --av-fg: var(--av5-fg); }
+.pavatar.av6 { --av-bg: var(--av6-bg); --av-fg: var(--av6-fg); }
+.pavatar.av7 { --av-bg: var(--av7-bg); --av-fg: var(--av7-fg); }
 .pwho { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .pwho > span:last-child { display: grid; min-width: 0; line-height: 1.3; }
 .pwho b, .pwho small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1105,7 +1121,7 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .app.rail { grid-template-columns: 72px minmax(0, 1fr); }
 .app.rail .sidebar { width: 100%; z-index: 45; transition: width var(--mid) var(--ease), box-shadow var(--mid) ease, padding var(--mid) var(--ease); } /* 100% of the 72 px rail column, so the width animates to the 256 px peek and follows the column when folding */
 .app.peek .sidebar { width: 256px; box-shadow: var(--shadow-lg); }
-.app.peek .sidebar .lbl, .app.peek .sidebar .navhead, .app.peek .sidebar .product { animation: fade-in .2s ease both; }
+.app.peek .sidebar .lbl, .app.peek .sidebar .navhead, .app.peek .sidebar .product { animation: fade-in .2s ease backwards; }
 @media (max-width: 979px) {
   .app.rail { grid-template-columns: minmax(0, 1fr); }
   .app.rail .sidebar, .app.peek .sidebar { width: 284px; transition: transform var(--mid) var(--ease), visibility 0s linear var(--mid); }

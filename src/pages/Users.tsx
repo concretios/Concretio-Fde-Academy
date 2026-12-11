@@ -151,7 +151,9 @@ export function UsersPage() {
   const setRoleFilter = (v: 'all' | Role) => setQs({ role: orNull(v, 'all') });
 
   const [invites, setInvites] = useState<Invite[]>([]);
-  const [inviting, setInviting] = useState(false);
+  // #/users?invite=1 (the admin Home's Invite people button) opens the invite form at once; the key is dropped so a reload does not reopen it.
+  const [inviting, setInviting] = useState(() => qs.get('invite') === '1');
+  useEffect(() => { if (qs.get('invite')) setQs({ invite: null }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const loadInvites = () => {
     fetch('/api/admin/invites', { credentials: 'same-origin' })
       .then(async (r) => { const j = await r.json(); if (r.ok) setInvites(j.invites ?? []); })

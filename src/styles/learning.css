@@ -192,19 +192,58 @@
 /* ---------- Certificates admin ---------- */
 .lf-certbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
 .lf-certbar .catq { flex: 0 1 280px; max-width: 280px; }
-.lf-person { display: grid; gap: var(--space-4); margin: 0; }
-.lf-person-head { display: flex; align-items: center; gap: var(--space-3); }
-.lf-person-who { display: grid; min-width: 0; flex: 1; }
-.lf-person-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lf-tiles { list-style: none; margin: 0; padding: 0 0 var(--space-2); display: flex; gap: var(--space-3); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; } /* a person with many certificates scrolls sideways */
-.lf-tile { flex: 0 0 min(260px, 85%); scroll-snap-align: start; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-3); background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.lf-tile.is-revoked { border-left: 3px solid var(--warn); }
-.lf-tile-course { font-weight: 600; overflow-wrap: anywhere; }
-@media (min-width: 600px) { .lf-tile-course { min-height: 2lh; } } /* tiles sit side by side: keep their chips level */
-.lf-tile-meta { display: grid; justify-items: start; gap: var(--space-1); color: var(--muted); }
-.lf-tile-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; padding-top: var(--space-2); }
 
 /* ---------- Mermaid: edge labels keep AA contrast on the dark surface ---------- */
 :root[data-theme='dark'] .diagram .edgeLabel, :root[data-theme='dark'] .diagram .edgeLabel p, :root[data-theme='dark'] .diagram .edgeLabel span { background-color: var(--surface3) !important; color: var(--text) !important; }
 :root[data-theme='dark'] .diagram .edgeLabel rect { fill: var(--surface3) !important; opacity: 1; }
 .lf-caption { margin-top: var(--space-2); }
+
+/* ---------- Certificates admin: filters ---------- */
+.lf-certbar .catq, .cf-btn { min-height: 40px; border-radius: var(--radius); }
+.cf-btn { display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; }
+.cf-btn:hover, .cf-btn.on { border-color: var(--accent-ink); }
+.cf-btn.on { background: var(--accent-soft); }
+.cf-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--accent-ink); color: var(--surface); font-size: .75rem; }
+.cf-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); padding: var(--space-4); background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.cf-field { display: grid; gap: var(--space-2); min-width: 0; }
+.cf-label { font-size: .78rem; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+.cf-panel .ss-trigger { min-height: 40px; border-radius: var(--radius); }
+.cf-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cf-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px 0 12px; border: 1px solid var(--border); border-radius: 99px; background: var(--accent-soft); color: var(--text); font: inherit; font-size: .84rem; cursor: pointer; max-width: 100%; }
+.cf-chip:hover { border-color: var(--accent-ink); }
+.cf-chip-k { color: var(--muted); }
+.cf-chip svg { flex: none; color: var(--muted); }
+.cf-clear { background: none; border: 0; padding: 0 var(--space-2); min-height: 32px; font: inherit; font-size: .84rem; color: var(--accent-ink); cursor: pointer; text-decoration: underline; }
+.cf-sum { margin: 0 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: .88rem; color: var(--muted); }
+.cf-sum > span { display: inline-flex; align-items: baseline; gap: 5px; min-height: 32px; padding: 0 12px; align-items: center; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); }
+.cf-sum b { color: var(--text); font-variant-numeric: tabular-nums; }
+.cf-sum-bad { background: var(--warn-soft, var(--surface2)) !important; }
+
+/* ---------- Certificates admin: person cards ---------- */
+.cf-people .paged-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: var(--space-4); align-items: start; }
+.cf-people .paged-list > li { display: grid; }
+.cf-person { display: grid; align-content: start; gap: var(--space-3); margin: 0; padding: var(--space-4); border-radius: var(--radius-lg); }
+.cf-phead { display: flex; align-items: center; gap: var(--space-3); }
+.cf-pwho { display: grid; min-width: 0; flex: 1; }
+.cf-pwho > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-pmeta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
+.cf-meter { display: inline-flex; align-items: center; gap: var(--space-2); }
+.cf-meter .progress { width: 72px; }
+.cf-rows { list-style: none; margin: 0; padding: 0; display: grid; align-content: start; border-top: 1px solid var(--border); max-height: 216px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; padding-right: var(--space-3); } /* about three rows, then scroll */
+.cf-rows:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.cf-more { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: var(--text); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; }
+.cf-more:hover, .cf-more[aria-expanded='true'] { border-color: var(--accent-ink); background: var(--accent-soft); }
+.cf-row { display: flex; align-items: center; gap: var(--space-3); padding: 10px 0; border-bottom: 1px solid var(--border); }
+.cf-row:last-child { border-bottom: 0; }
+.cf-row.is-revoked { background: var(--warn-soft); border-radius: var(--radius-sm); padding: 10px var(--space-3); border-bottom-color: transparent; }
+.cf-rmain { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.cf-rmain > b { font-weight: 600; overflow-wrap: anywhere; }
+.cf-menu { position: relative; flex: none; }
+.cf-pop { position: fixed; z-index: calc(var(--z-modal) + 40); min-width: 200px; display: grid; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg, 0 8px 24px rgba(0,0,0,.18)); }
+.cf-pop > a, .cf-pop > button { display: block; width: 100%; text-align: left; padding: 9px 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; font-size: .9rem; cursor: pointer; text-decoration: none; }
+.cf-pop > a:hover, .cf-pop > button:hover { background: var(--hover); }
+.cf-pop > .danger { color: var(--bad); border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm); margin-top: 4px; }
+.cf-sort { width: 190px; }
+.cf-sort .ss-trigger { min-height: 40px; border-radius: var(--radius); }
+.cf-menu .iconbtn { width: 32px; height: 32px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); background: var(--surface); }
+.cf-menu .iconbtn:hover, .cf-menu .iconbtn[aria-expanded='true'] { border-color: var(--accent-ink); background: var(--accent-soft); }

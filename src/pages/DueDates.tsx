@@ -1,13 +1,14 @@
 // Due dates (#/due). Admins set a date on a course for one person, a manager's team or everyone; managers for one
 // direct report or their whole team. Below the form: every date this person may see, with who has finished.
 import { useMemo, useState } from 'react';
-import { dueLabel, dueProblem, longDay } from '../../shared/due';
+import { daysLeft, dueLabel, dueProblem, longDay } from '../../shared/due';
 import { utcDay } from '../../shared/insights';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import type { CohortRow, CourseCard } from '../lib/people';
-import { useQueryText } from '../lib/hashQuery';
+import { useHashQuery, useQueryText } from '../lib/hashQuery';
 import { Badge, Button, EmptyState, IconButton, LoadError, PageHead, SearchSelect, Skeleton } from '../ui';
+import { Icon } from '../ui/icons';
 import { ask } from '../ui/confirm';
 import { useTablePage } from './Dashboards';
 
@@ -42,6 +43,9 @@ export function DueDatesPage() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
   const [filter, setFilter] = useQueryText('filter');
+  // #/due?show=overdue (linked from the admin Home) lists only dates that passed with the course not finished.
+  const [qs, setQs] = useHashQuery();
+  const overdueOnly = qs.get('show') === 'overdue';
 
   // Assigned-only courses: the server touches only enrolled people. Admins can read that list; a manager cannot, so the count there stays an upper bound.
   const assignedOnly = courses.state === 'ok' && courses.data.find((c) => c.id === courseId)?.access === 'assigned';
@@ -61,8 +65,8 @@ export function DueDatesPage() {
   const rows = useMemo(() => {
     const d = list.state === 'ok' ? list.data.due : [];
     const n = filter.trim().toLowerCase();
-    return d.filter((r) => !n || `${r.name} ${r.email} ${r.courseTitle}`.toLowerCase().includes(n));
-  }, [list, filter]);
+    return d.filter((r) => (!overdueOnly || (!r.done && daysLeft(r.due, today) < 0)) && (!n || `${r.name} ${r.email} ${r.courseTitle}`.toLowerCase().includes(n)));
+  }, [list, filter, overdueOnly, today]);
 
   if (people.state === 'loading' || courses.state === 'loading') return <div className="stack page-gap"><PageHead kicker="Manage" title="Due dates" /><Skeleton className="adm-skel" lines={5} /><Skeleton className="adm-skel" lines={4} /></div>;
   const failed = [people, courses].filter((x) => x.state === 'error');
@@ -157,9 +161,14 @@ export function DueDatesPage() {
           <h2 id="due-list" className="h3">{admin ? 'Every due date' : 'Due dates of your team'} {list.state === 'ok' && <span className="count">{list.data.due.length}</span>}</h2>
           <input className="duefind" type="search" placeholder="Search person or course" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Search due dates" />
         </div>
+        {overdueOnly && (
+          <div className="admchips">
+            <button type="button" className="admchip on" onClick={() => setQs({ show: null })} aria-label="Showing only overdue dates. Clear this filter">Overdue only: {rows.length} <Icon name="x" size={12} /></button>
+          </div>
+        )}
         {list.state === 'loading' ? <Skeleton className="adm-skel" lines={4} />
           : list.state === 'error' ? <LoadError error={list.error} onRetry={list.reload} />
-          : rows.length === 0 ? <EmptyState title={list.data.due.length ? 'No due date matches this search.' : 'No due dates yet. Set one above.'} />
+          : rows.length === 0 ? <EmptyState title={list.data.due.length ? (overdueOnly ? 'Nothing is overdue.' : 'No due date matches this search.') : 'No due dates yet. Set one above.'} />
           : <DueTable rows={rows} today={today} removeOne={removeOne} />}
       </section>
     </div>
