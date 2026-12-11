@@ -29,8 +29,11 @@ interface SearchCourse { slug: string; title: string; summary: string; status: s
 let courseEntries: Entry[] = [];
 let courseAt = 0;
 let loading: Promise<void> | null = null;
+// Reviewing is per course (any member can be given a course to review), so the Reviews page is offered only to people who review something.
+let reviewer = false;
 export function loadCourseIndex(force = false): Promise<void> {
   if (!force && Date.now() - courseAt < 60_000) return Promise.resolve();
+  const who = loading ? Promise.resolve() : fetch('/api/reviews/summary', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => { reviewer = !!j?.reviewer; }).catch(() => undefined);
   loading ??= fetch('/api/search/courses', { credentials: 'same-origin' })
     .then((r) => { if (!r.ok) throw new Error(`search courses ${r.status}`); return r.json(); }) // a failure is not cached: the next open tries again
     .then((j) => {
@@ -44,10 +47,10 @@ export function loadCourseIndex(force = false): Promise<void> {
     })
     .catch(() => { /* search still finds pages and concepts */ })
     .finally(() => { loading = null; });
-  return loading;
+  return Promise.all([who, loading]).then(() => undefined);
 }
 /** After signing out or switching account, forget what the last person could open. */
-export function clearCourseIndex() { courseEntries = []; courseAt = 0; }
+export function clearCourseIndex() { courseEntries = []; courseAt = 0; reviewer = false; }
 
 export const PAGES: [string, string, string][] = [
   ['', 'Home', 'Your home: your courses, or your team or admin dashboard'],
@@ -72,7 +75,8 @@ export function pagesFor(role: Role): [string, string, string][] {
   const home: [string, string, string] = ['', 'Home', role === 'admin' ? 'Admin dashboard: what needs action and recent changes' : role === 'manager' ? 'Team dashboard: who needs attention' : 'Your courses and what to do next'];
   const staff = STAFF_PAGES.filter(([, , , r]) => r.includes(role)).map(([k, t, s]) => [k, t, s] as [string, string, string]);
   const own = PAGES.slice(1).filter(([k]) => role === 'learner' || k !== 'insights');
-  return [home, ...staff, ...own];
+  const reviews: [string, string, string][] = reviewer ? [['reviews', 'Reviews', 'Hand-ins and final assessments waiting for your review']] : [];
+  return [home, ...staff, ...reviews, ...own];
 }
 
 export function buildIndex(): Entry[] {
@@ -92,7 +96,8 @@ export function search(query: string, role: Role = 'learner', limit = 14): Entry
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const scored: { e: Entry; s: number }[] = [];
-  for (const e of [...buildIndex(), ...courseEntries]) {
+  const reviewsPage: Entry[] = reviewer ? [{ id: 'page-reviews', kind: 'Page', title: 'Reviews', sub: 'Hand-ins and final assessments waiting for your review', text: 'reviews review hand-ins hand in final assessments waiting for your review', go: href('reviews') }] : [];
+  for (const e of [...buildIndex(), ...reviewsPage, ...courseEntries]) {
     if (e.roles && !e.roles.includes(role)) continue;
     const t = e.title.toLowerCase();
     let s = 0, miss = false;
