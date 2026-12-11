@@ -357,7 +357,7 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
   );
 }
 
-interface Graded { score: number; total: number; passMark: number; passed: boolean; results: boolean[]; key?: number[][] | null; progress: CourseProgress }
+interface Graded { score: number; total: number; passMark: number; passed: boolean; results: boolean[] | null; key?: number[][] | null; progress: CourseProgress }
 const answered = (a: Picked) => (Array.isArray(a) ? a.length > 0 : a >= 0);
 
 /**
@@ -405,20 +405,20 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
       {result && (
         <div className={`card quizresult ${result.passed ? 'pass' : 'fail'}`} role="status">
           <b>{result.passed ? 'Passed' : 'Not passed yet'}: {result.score} of {result.total} ({Math.round((result.score / result.total) * 100)}%)</b>
-          <span className="muted">{result.passed ? 'Well done. Your result is saved.' : `You need ${result.passMark}%. Read the lessons again and retry. The right answers show once you pass.`}</span>
+          <span className="muted">{result.passed ? 'Well done. Your result is saved.' : `You need ${result.passMark}%. Read the lessons again and retry. Which answers were right shows once you pass.`}</span>
           <div className="row">{extra?.(result)}<Button onClick={retry}>Try again</Button></div>
         </div>
       )}
       {questions.map((q, qi) => (
         <div key={q.id} role="group" aria-labelledby={`q-${q.id}`} className="card quizq">
-          <p id={`q-${q.id}`} className="quizqh"><b>{qi + 1}. {q.q}</b>{result && <span className={result.results[qi] ? 'qok' : 'qbad'}>{result.results[qi] ? 'Right' : 'Wrong'}</span>}</p>
+          <p id={`q-${q.id}`} className="quizqh"><b>{qi + 1}. {q.q}</b>{result?.results && <span className={result.results[qi] ? 'qok' : 'qbad'}>{result.results[qi] ? 'Right' : 'Wrong'}</span>}</p>
           {q.multi && <span className="muted small quizmulti">Select all that apply</span>}
           {q.options.map((o, oi) => {
             const on = isPicked(answers[qi]!, oi);
-            const missed = !!result && !result.results[qi] && !on && !!result.key?.[qi]?.includes(oi);
+            const missed = !!result?.results && !result.results[qi] && !on && !!result.key?.[qi]?.includes(oi);
             return (
               <button key={oi} type="button" disabled={!!result || !open}
-                className={`opt${q.multi ? ' multi' : ''}${on ? ' sel' : ''}${result && on ? (result.results[qi] ? ' right' : ' wrong') : ''}${missed ? ' answer' : ''}`}
+                className={`opt${q.multi ? ' multi' : ''}${on ? ' sel' : ''}${result?.results && on ? (result.results[qi] ? ' right' : ' wrong') : ''}${missed ? ' answer' : ''}`}
                 role={q.multi ? 'checkbox' : undefined} aria-checked={q.multi ? on : undefined} aria-pressed={q.multi ? undefined : on}
                 onClick={() => pick(qi, oi)}>{q.multi && <span className="optbox" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>}{o}{missed && <span className="opt-tag">Right answer</span>}</button>
             );
