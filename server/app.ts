@@ -1121,11 +1121,13 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (!people.length) return res.status(400).json({ error: `Nobody to set a date for: ${req.body?.target?.kind === 'group' ? 'this group' : 'this team'} has no members yet` });
     // A course for assigned people only: a date applies to the people on its list. Assign it first to add someone.
     if (accessOf(c) === 'assigned') {
+      // Managers cannot open the course builder, so they are sent to an admin instead.
+      const assignHow = role === 'admin' ? 'Assign the course to them first, from the course builder.' : 'Ask an admin to assign the course to them first.';
       const on = new Set((await store.listEnrollments({ courseId: c.id })).map((e) => e.userId));
       const off = people.filter((u) => !on.has(u.id));
-      if (due !== null && off.length && req.body?.target?.kind === 'user') return res.status(400).json({ error: `${off[0]!.name} is not assigned ${c.title}. Assign the course to them first, from the course builder.` });
+      if (due !== null && off.length && req.body?.target?.kind === 'user') return res.status(400).json({ error: `${off[0]!.name} is not assigned ${c.title}. ${assignHow}` });
       people = people.filter((u) => on.has(u.id));
-      if (!people.length) return res.status(400).json({ error: `Nobody here is assigned ${c.title} yet. Assign the course first, from the course builder.` });
+      if (!people.length) return res.status(400).json({ error: `Nobody here is assigned ${c.title} yet. ${assignHow}` });
     }
 
     const had = new Map((await store.listDue({ courseId: c.id, userIds: people.map((u) => u.id) })).map((d) => [d.userId, d]));
