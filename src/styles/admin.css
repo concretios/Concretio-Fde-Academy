@@ -161,8 +161,13 @@
 /* Leaderboard: one card row per person. A narrow list stacks rank and person, the progress bar, then the counts; from 720 px
    of list width everything sits on one line. The only blue is rank 1 (shared by ties). */
 .lb-body { container: lb / inline-size; padding: var(--space-3) var(--space-4) var(--space-4); }
-.lb-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); transition: background var(--fast); }
+.lb-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); transition: background var(--fast); }
 .lb-row:hover { background: var(--hover); }
+.lb-row.is-you { border-color: var(--accent); background: var(--accent-soft); }
+.lb-you { font-weight: 400; color: var(--muted); }
+.lb-count { display: grid; justify-items: end; line-height: 1.15; }
+.lb-count b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.lb-count small { font-size: var(--fs-label); color: var(--muted); }
 .lb-rank { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border); color: var(--text-2); font-weight: 700; font-variant-numeric: tabular-nums; }
 .lb-rank.is-first { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); }
 .lb-who { display: flex; align-items: center; gap: var(--space-3); min-width: 0; color: var(--text); }
@@ -178,21 +183,6 @@
 :root[data-theme='dark'] .lb-trophy.p2 { --medal: #b4c0d2; }
 :root[data-theme='dark'] .lb-trophy.p3 { --medal: #e0a070; }
 .lb-who small { color: var(--muted); font-size: var(--fs-meta); }
-.lb-progress { grid-column: 1 / -1; display: grid; gap: var(--space-1); }
-.lb-cap { font-size: var(--fs-label); color: var(--muted); }
-.lb-bar { display: flex; align-items: center; gap: var(--space-2); }
-.lb-bar .progress { flex: 1; min-width: 0; }
-.lb-bar b { min-width: 3.5ch; text-align: right; font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
-.lb-stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.lb-stats > div { display: flex; flex-direction: column-reverse; gap: 2px; }
-.lb-stats dd { margin: 0; font-weight: 600; font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
-.lb-stats dt { font-size: var(--fs-label); color: var(--muted); }
-@container lb (min-width: 720px) { .lb-stats dt { white-space: nowrap; } }
-@container lb (min-width: 720px) {
-  .lb-row { grid-template-columns: 40px minmax(0, 1.3fr) minmax(140px, 1fr) auto; gap: var(--space-4); }
-  .lb-progress { grid-column: auto; }
-  .lb-stats { grid-column: auto; grid-template-columns: 116px 96px 104px; gap: var(--space-3); padding-top: 0; border-top: 0; text-align: right; }
-}
 /* Leaderboard stat cards: the round icon chip (the rank badge's shape) sits beside label, number and hint instead of
    floating in the top right corner, so each tile reads as one compact block. Scoped here; other StatCard rows keep theirs. */
 .lb-kpis > .kpi { grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: var(--space-4); row-gap: 2px; padding: var(--space-5); }

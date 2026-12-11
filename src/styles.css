@@ -712,6 +712,13 @@ th { font-weight: 600; }
 .inv-field > span { font-weight: 600; font-size: .9rem; }
 .inv-emails { width: 100%; resize: vertical; min-height: 96px; font: inherit; }
 .inv-row { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.inv-body { gap: var(--space-4); }
+.inv-emails:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.inv-emails[aria-invalid='true'] { border-color: var(--bad) !important; } /* the dark theme border rules out-rank the shared invalid rule */
+.inv-roletip { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface2); border: 1px solid var(--border); color: var(--muted); font-size: .875rem; line-height: 1.45; }
+.inv-roletip b { color: var(--text, inherit); }
+.inv-roletip.warn { background: var(--warn-soft); border-color: transparent; color: var(--warn); }
+.inv-roletip.warn b { color: inherit; }
 .inv-pending { margin: 4px 0 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
 .inv-title { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; font-size: .95rem; border-bottom: 1px solid var(--border); background: var(--surface2); }
 .inv-list { list-style: none; margin: 0; padding: 0; }

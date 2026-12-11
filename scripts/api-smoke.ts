@@ -257,7 +257,7 @@ try {
   check('after a cancel, they join as a learner with no manager', (await cm.call('GET', '/api/auth/me')).j?.user?.role === 'learner' && !(await cm.call('GET', '/api/auth/me')).j?.user?.managerId);
   // Leave the people the rest of the test counts as they were: Ana, Gina and Cancel Me are disabled, and Lea has no reports.
   const ids = ((await boss.call('GET', '/api/admin/users')).j?.users ?? []).filter((x: { email: string }) => ['ana.invite@concret.io', 'gina@concret.io', 'cancel.me@concret.io'].includes(x.email)).map((x: { id: string }) => x.id);
-  for (const id of ids) { await boss.call('PATCH', `/api/admin/users/${id}/manager`, { managerId: null }); await boss.call('PATCH', `/api/admin/users/${id}/status`, { disabled: true }); }
+  for (const id of ids) { await boss.call('PATCH', `/api/admin/users/${id}/manager`, { managerId: null }); await boss.call('PATCH', `/api/admin/users/${id}/status`, { disabled: true, reason: 'Left the company' }); }
   clearRateLimits(); // the invite checks used three of the ten sign ups an address may make in 15 minutes
 
   // ---- joining without an invite: anyone on an allowed domain joins as a learner, then an admin sets role and manager ----
@@ -271,11 +271,16 @@ try {
   check('the new role applies at once', ivy?.role === 'manager' && ivy?.managerId === leaId, JSON.stringify(ivy));
 
   // ---- disable and enable ----
-  check('admin cannot disable themselves', (await boss.call('PATCH', `/api/admin/users/${bossId}/status`, { disabled: true })).s === 409);
-  check('a manager cannot disable anyone', (await lea.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: true })).s === 403);
-  check('admin disables pat', (await boss.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: true })).s === 200);
+  check('admin cannot disable themselves', (await boss.call('PATCH', `/api/admin/users/${bossId}/status`, { disabled: true, reason: 'Left the company' })).s === 409);
+  check('a manager cannot disable anyone', (await lea.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: true, reason: 'Left the company' })).s === 403);
+  for (const bad of [{ disabled: true }, { disabled: true, reason: '   ' }, { disabled: true, reason: 7 }]) check('disable needs a reason: 400', (await boss.call('PATCH', `/api/admin/users/${patId}/status`, bad)).s === 400);
+  check('a rejected disable changes nothing', (await pw.call('GET', '/api/auth/me')).s === 200);
+  await boss.call('PATCH', `/api/admin/users/${patId}/manager`, { managerId: leaId });
+  check('admin disables pat', (await boss.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: true, reason: 'Left the company' })).s === 200);
   await settle();
+  check('disabled: the manager is emailed too, and both emails give the reason', !!mailTo('lea@concret.io', /account of Pat Password has been disabled/) && /Left the company/.test(mailTo('lea@concret.io', /has been disabled/)?.text ?? '') && /Left the company/.test(mailTo('pat@concret.io', /has been disabled/)?.text ?? ''));
   check('disabled: the person is emailed that the account is disabled', !!mailTo('pat@concret.io', /has been disabled/));
+  await boss.call('PATCH', `/api/admin/users/${patId}/manager`, { managerId: null });
   check('a disabled person is shut out at once', (await pw.call('GET', '/api/auth/me')).s === 403 && (await pw.call('GET', '/api/progress')).s === 403);
   check('a disabled person cannot sign in', (await new Client().call('POST', '/api/auth/login', { email: 'pat@concret.io', password: 'longenough1' })).s === 403);
   check('the member list shows the disabled status', (await boss.call('GET', '/api/admin/users')).j?.users?.find((x: { id: string }) => x.id === patId)?.disabled === true);
@@ -446,8 +451,13 @@ try {
   check('asking for changes is saved', (await boss.call('PUT', revUrl, { status: 'redo', feedback: 'Add an example.' })).j?.submission?.status === 'redo');
   const mineNow = (await pw.call('GET', subUrl())).j?.submission;
   check('the learner sees what to change and who asked', mineNow?.status === 'redo' && mineNow?.feedback === 'Add an example.' && !!mineNow?.reviewer, JSON.stringify(mineNow));
+  const nc = '/api/handins/needs-changes';
+  const sentBack = (await pw.call('GET', nc)).j?.handins ?? [];
+  check('home: a hand-in sent back is listed for its owner, with the step, course and feedback', sentBack.length === 1 && sentBack[0]?.slug === 'chapter-quizzes' && sentBack[0]?.lessonId === 'task' && sentBack[0]?.title === 'Write a summary' && sentBack[0]?.feedback === 'Add an example.' && sentBack[0]?.isFinal === false, JSON.stringify(sentBack));
+  check('home: it is private to its owner and needs a session', ((await boss.call('GET', nc)).j?.handins ?? []).length === 0 && ((await lea.call('GET', nc)).j?.handins ?? []).length === 0 && (await new Client().call('GET', nc)).s === 401);
   const handed2 = await pw.call('POST', subUrl(), { text: 'My five lines, with an example.' });
   check('handing in again asks for a new review', handed2.j?.submission?.status === 'submitted' && handed2.j?.submission?.attempts === 2 && handed2.j?.submission?.link === null);
+  check('home: handing in again clears it from the list', ((await pw.call('GET', nc)).j?.handins ?? []).length === 0);
   check('accepting is saved', (await boss.call('PUT', revUrl, { status: 'reviewed', feedback: 'Good.' })).j?.submission?.status === 'reviewed');
   check('an accepted hand-in cannot be changed', (await pw.call('POST', subUrl(), { text: 'changed' })).s === 409);
 
@@ -495,6 +505,8 @@ try {
   check('review: a learner cannot review', (await lea.call('PUT', rUrl, { status: 'reviewed' })).s === 403);
   check('review: asking for changes needs feedback', (await riya.call('PUT', rUrl, { status: 'redo', feedback: '' })).s === 400);
   check('review: the reviewer sends it back', (await riya.call('PUT', rUrl, { status: 'redo', feedback: 'Explain how it runs.' })).j?.submission?.status === 'redo');
+  const finalBack = ((await pw.call('GET', nc)).j?.handins ?? []).find((h: { isFinal: boolean }) => h.isFinal);
+  check('home: a final assessment sent back is listed too', finalBack?.slug === 'reviewed-course' && finalBack?.lessonId === 'final' && finalBack?.feedback === 'Explain how it runs.', JSON.stringify(finalBack));
   check('review: sent back, the course is still not complete', (await claim2(pw)).s === 400);
   const resent = await pw.call('POST', fUrl, { text: 'Now with an explanation.' });
   check('review: the learner hands in again', resent.j?.submission?.status === 'submitted' && resent.j?.submission?.attempts === 2);
@@ -571,17 +583,36 @@ try {
   check('IN3-T557: the verify answer has no email, score or user id', !/@|score|best|userId|email|courseId/i.test(JSON.stringify(pub.j)), JSON.stringify(pub.j));
   check('IN3-T557: a typed id in lower case with spaces still verifies', (await new Client().call('GET', `/api/verify/${encodeURIComponent(cid.toLowerCase().replace('cio-', 'cio ').slice(0, 9) + ' ' + cid.toLowerCase().slice(9))}`)).j?.certificate?.id === cid);
   check('IN3-T557: an unknown id is not found', (await new Client().call('GET', '/api/verify/CIO-2222222222')).s === 404 && (await new Client().call('GET', '/api/verify/nonsense')).s === 404);
-  check('IN3-T557: a learner or manager cannot revoke', (await pw.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true })).s === 403 && (await lea.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true })).s === 403);
+  check('IN3-T557: a learner or manager cannot revoke', (await pw.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true, reason: 'Issued by mistake' })).s === 403 && (await lea.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true, reason: 'Issued by mistake' })).s === 403);
   check('IN3-T557: a learner cannot list every certificate', (await pw.call('GET', '/api/admin/certificates')).s === 403);
   const adminList = (await boss.call('GET', '/api/admin/certificates')).j?.certificates ?? [];
   check('IN3-T557: admins list certificates with the email', adminList.some((c: { id: string; email: string }) => c.id === cid && c.email === 'pat@concret.io'), JSON.stringify(adminList));
   check('certificates: every admin row carries its owner userId', adminList.length > 0 && adminList.every((c: { userId: unknown }) => typeof c.userId === 'string' && c.userId.length > 0));
-  check('IN3-T557: an admin revokes a certificate', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true })).j?.certificate?.status === 'revoked');
+  for (const bad of [{ revoked: true }, { revoked: true, reason: ' ' }]) check('revoke needs a reason: 400', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, bad)).s === 400);
+  check('a rejected revoke changes nothing', (await new Client().call('GET', `/api/verify/${cid}`)).j?.certificate?.status === 'valid');
+  await boss.call('PATCH', `/api/admin/users/${patId}/manager`, { managerId: leaId });
+  check('IN3-T557: an admin revokes a certificate', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true, reason: 'Issued by mistake' })).j?.certificate?.status === 'revoked');
+  await settle();
+  check('revoke: the learner and the manager are emailed with the reason', /Issued by mistake/.test(mailTo('pat@concret.io', /certificate has been revoked/)?.text ?? '') && /Issued by mistake/.test(mailTo('lea@concret.io', /certificate of Pat Password has been revoked/)?.text ?? ''));
+  await boss.call('PATCH', `/api/admin/users/${patId}/manager`, { managerId: null });
   const rev = (await new Client().call('GET', `/api/verify/${cid}`)).j?.certificate;
   check('IN3-T557: the verify page shows revoked at once', rev?.status === 'revoked' && rev?.revokedAt > 0);
   check('IN3-T557: claiming again does not issue a fresh valid one', (await claim(pw)).j?.certificate?.id === cid && (await claim(pw)).j?.certificate?.status === 'revoked');
   check('IN3-T557: the learner is told about the revoke', (await pw.call('GET', '/api/notifications')).j?.notifications?.some((n: { text: string }) => n.text === 'Your certificate for Expense policy was revoked by an admin.'));
+  const reasonOn = async (via: Client) => (await via.call('GET', '/api/admin/certificates')).j?.certificates?.find((c: { id: string }) => c.id === cid)?.revokeReason;
+  const storedReason = () => JSON.parse(readFileSync(DATA_FILE, 'utf8')).certificates.find((c: { id: string }) => c.id === cid)?.revokeReason;
+  check('revoke reason: stored on revoke and visible in the admin listing', (await reasonOn(boss)) === 'Issued by mistake' && storedReason() === 'Issued by mistake');
+  check('revoke reason: not in the public verify view or the learner list', !JSON.stringify((await new Client().call('GET', `/api/verify/${cid}`)).j).includes('Issued by mistake') && !JSON.stringify((await pw.call('GET', '/api/certificates/mine')).j).includes('Issued by mistake'));
+  const lbId: string = (await pw.call('GET', '/api/auth/me')).j?.user?.id;
+  const heldBy = async (via: Client) => ((await via.call('GET', '/api/leaderboard')).j?.people ?? []).find((x: { id: string }) => x.id === lbId)?.certificates;
+  const heldWhileRevoked: number = await heldBy(pw);
+  const lb = await pw.call('GET', '/api/leaderboard');
+  check('leaderboard: a learner can read it, and a signed-out visitor cannot', lb.s === 200 && (await new Client().call('GET', '/api/leaderboard')).s === 401);
+  check('leaderboard: names and certificate counts only, no email, course or progress', (lb.j?.people ?? []).every((x: Record<string, unknown>) => Object.keys(x).sort().join() === 'certificates,id,name') && !JSON.stringify(lb.j).includes('@') && lb.j?.me === lbId);
+  check('leaderboard: a revoked certificate does not count', typeof heldWhileRevoked === 'number');
   check('IN3-T557: an admin reinstates it', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: false })).j?.certificate?.status === 'valid' && (await new Client().call('GET', `/api/verify/${cid}`)).j?.certificate?.status === 'valid');
+  check('revoke reason: cleared on reinstate (listing and stored)', (await reasonOn(boss)) === null && storedReason() === null);
+  check('leaderboard: reinstating gives the certificate back, and a manager and an admin see the same board', (await heldBy(pw)) === heldWhileRevoked + 1 && (await heldBy(boss)) === heldWhileRevoked + 1);
   check('IN3-T557: revoke needs a true or false', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: 'yes' })).s === 400);
   // ---- A certificate of the old built-in FDE Program (now removed) still verifies and still shows in the lists ----
   const fia = new Client();
@@ -592,7 +623,7 @@ try {
   const fpub = (await new Client().call('GET', `/api/verify/${fcid}`)).j?.certificate;
   check('legacy FDE cert: anyone can still verify it', fpub?.status === 'valid' && fpub?.name === 'Fia Final' && /^FDE Program/.test(fpub?.course), JSON.stringify(fpub));
   check('legacy FDE cert: it is still in the learner list (no course page) and the admin list', (await fia.call('GET', '/api/certificates/mine')).j?.certificates?.some((c: { id: string; slug: string | null }) => c.id === fcid && c.slug === null) && (await boss.call('GET', '/api/admin/certificates')).j?.certificates?.some((c: { id: string }) => c.id === fcid));
-  check('legacy FDE cert: an admin can still revoke it', (await boss.call('PATCH', `/api/admin/certificates/${fcid}`, { revoked: true })).s === 200 && (await new Client().call('GET', `/api/verify/${fcid}`)).j?.certificate?.status === 'revoked');
+  check('legacy FDE cert: an admin can still revoke it', (await boss.call('PATCH', `/api/admin/certificates/${fcid}`, { revoked: true, reason: 'Issued by mistake' })).s === 200 && (await new Client().call('GET', `/api/verify/${fcid}`)).j?.certificate?.status === 'revoked');
   await boss.call('PATCH', `/api/admin/certificates/${fcid}`, { revoked: false });
   // ---- IN3-T558: learner insights, checked against a seeded set of events ----
   const ins = new Client();
@@ -628,6 +659,7 @@ try {
   check('IN3-T558: a manager never receives quiz answers', leaView.includes('"m1-l1"') && !leaView.includes('"answers"'), leaView.slice(0, 200));
   check('IN3-T558: neither does the insights API', !JSON.stringify(teamIns).includes('answers'));
   check('IN3-T558: a learner cannot read team or org insights', (await pw.call('GET', '/api/insights/people')).s === 403);
+  check('IN3-T558: nor the cohort list', (await pw.call('GET', '/api/admin/cohort')).s === 403);
   const allIns = (await boss.call('GET', `/api/insights/people${tq}`)).j;
   check('IN3-T558: an admin gets everyone', allIns?.scope === 'all' && allIns?.people?.length === (await boss.call('GET', '/api/admin/cohort')).j?.learners?.length);
   check('IN3-T558: the learner still sees their own answers', (await ins.call('GET', '/api/progress')).j?.data?.quiz?.['m1-l1']?.answers?.join() === '0,1,2,3');
@@ -831,7 +863,7 @@ try {
     // Admin rights: every other admin hears; the admin who did it does not.
     await boss.call('PATCH', `/api/admin/users/${niaId}/role`, { role: 'admin' });
     check('T560: other admins hear when someone is made admin', has(await bell(ada), /made Nia Note an admin/) && !has(await bell(boss), /made Nia Note an admin/));
-    await boss.call('PATCH', `/api/admin/users/${niaId}/status`, { disabled: true });
+    await boss.call('PATCH', `/api/admin/users/${niaId}/status`, { disabled: true, reason: 'Left the company' });
     check('T560: other admins hear when an admin account is disabled', has(await bell(ada), /disabled the admin account of Nia Note/));
     await boss.call('PATCH', `/api/admin/users/${niaId}/status`, { disabled: false });
     await boss.call('PATCH', `/api/admin/users/${niaId}/role`, { role: 'learner' });
@@ -840,7 +872,7 @@ try {
 
     // Certificates: the learner hears; the other admins hear about a revoke.
     check('T560: a learner hears that their course certificate is ready', has(await bell(pw), /Your certificate for Expense policy is ready\. Credential ID CIO-/));
-    await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true });
+    await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true, reason: 'Issued by mistake' });
     check('T560: other admins hear about a revoke', has(await bell(ada), new RegExp(`revoked the certificate of Pat Password for Expense policy \\(${cid}\\)`)));
     await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: false });
 

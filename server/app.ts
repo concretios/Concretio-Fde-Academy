@@ -202,7 +202,7 @@ async function afterJoin(user: UserRecord, inv: InviteRecord | null = null) {
 }
 // The first note in a new person's bell: where to start, for their role.
 const WELCOME: Record<Role, string> = {
-  learner: 'Welcome to Concretio Academy. Start with Onboarding; your courses and progress are on Home.',
+  learner: 'Welcome to Concretio Academy. Start with Onboarding. Home shows what to do next, and your courses are under My learning.',
   manager: 'Welcome to Concretio Academy. Your Home shows the progress of the people who report to you.',
   admin: 'Welcome to Concretio Academy. New people from your work domain join as learners; Members and roles is where you set their roles and managers.',
 };
@@ -268,8 +268,35 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // Links in emails use APP_URL. In production it must be set: building them from request headers would let a
   // forged Host header send someone a link to another site.
   const linkBase = (req: Request) => (process.env.APP_URL ? process.env.APP_URL.replace(/\/$/, '') : isProd() ? null : baseUrl(req));
+  /** The reason an admin gives when revoking or disabling: trimmed, at most 500 characters. Null when missing or blank. */
+  const reasonOf = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 500) : null);
+  /** Tells the candidate, and their manager when they have an active one, about a revoke or disable, with the admin's reason. */
+  async function mailCandidateAndManager(req: AuthedRequest, cand: UserRecord, what: 'certificate' | 'account', detail: string, reason: string) {
+    const base = linkBase(req);
+    const admin = req.me!.name;
+    const manager = cand.managerId ? await (await getStore()).findById(cand.managerId) : null;
+    const cert = what === 'certificate';
+    const toCandidate = mail(cand.email, cert ? 'Your Concretio Academy certificate has been revoked' : 'Your Concretio Academy account has been disabled', {
+      heading: cert ? 'Your certificate has been revoked' : 'Your account has been disabled',
+      preheader: cert ? 'An admin revoked one of your certificates.' : 'You cannot sign in to Concretio Academy for now.',
+      lines: [
+        cert ? `${admin}, an admin of Concretio Academy, revoked your certificate for ${detail}. The verify page now shows it as revoked.` : `${admin}, an admin of Concretio Academy, disabled your account, so you cannot sign in for now. Your progress and certificates are kept.`,
+        'If you think this is a mistake, please contact your admin.',
+      ],
+      facts: [[cert ? 'Certificate' : 'Account', cert ? detail : cand.email], ['Reason', reason]],
+      ...(base ? { base } : {}),
+    });
+    const toManager = manager && !manager.disabled ? mail(manager.email, cert ? `A certificate of ${cand.name} has been revoked` : `The account of ${cand.name} has been disabled`, {
+      heading: cert ? 'A certificate of your team member was revoked' : 'An account on your team was disabled',
+      preheader: cert ? `The certificate of ${cand.name} was revoked.` : `${cand.name} cannot sign in for now.`,
+      lines: [cert ? `${admin}, an admin of Concretio Academy, revoked the certificate of ${cand.name}, who reports to you, for ${detail}.` : `${admin}, an admin of Concretio Academy, disabled the account of ${cand.name}, who reports to you, so they cannot sign in for now.`],
+      facts: [['Team member', `${cand.name} (${cand.email})`], ...(cert ? [['Certificate', detail] as [string, string]] : []), ['Reason', reason]],
+      ...(base ? { base } : {}),
+    }) : Promise.resolve();
+    await Promise.all([toCandidate, toManager]);
+  }
   const WELCOME_MAIL: Record<Role, string> = {
-    learner: 'Your account is ready. Start with the Onboarding course; your courses, progress and certificates are all on your Home page.',
+    learner: 'Your account is ready. Start with the Onboarding course. Your Home page shows what to do next, and all your courses are under My learning.',
     manager: 'Your account is ready. Your Home shows the progress of the people who report to you, and you can set due dates for your team.',
     admin: 'Your account is ready. Members and roles is where you set roles and managers, and the Course builder is where you create and publish courses.',
   };
@@ -730,18 +757,19 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.patch('/api/admin/users/:id/status', requireUser, requireRole('admin'), wrap(async (req, res) => {
     const disabled = req.body?.disabled;
     if (typeof disabled !== 'boolean') return res.status(400).json({ error: 'disabled must be true or false' });
+    const reason = reasonOf(req.body?.reason);
+    if (disabled && !reason) return res.status(400).json({ error: 'Give a reason for disabling this account.' });
     const store = await getStore();
     const target = await store.findById(req.params.id);
     if (!target) return res.status(404).json({ error: 'User not found' });
     if (disabled && target.id === req.me!.id) return res.status(409).json({ error: 'You cannot disable your own account.' });
     if (!!target.disabled !== disabled) {
       await store.setDisabled(target.id, disabled);
-      await logActivity(req.me!.id, `${req.me!.name} ${disabled ? 'disabled' : 'enabled'} the account of ${target.name} (${target.email})`);
+      await logActivity(req.me!.id, `${req.me!.name} ${disabled ? 'disabled' : 'enabled'} the account of ${target.name} (${target.email})${disabled ? `. Reason: ${reason}` : ''}`);
       if (!disabled) await notify([{ userId: target.id, text: `${req.me!.name} enabled your account again. Welcome back.`, link: '#/' }]);
       const base = linkBase(req);
-      await mail(target.email, disabled ? 'Your Concretio Academy account has been disabled' : 'Your Concretio Academy account is active again', disabled
-        ? { heading: 'Your account has been disabled', preheader: 'You cannot sign in to Concretio Academy for now.', lines: [`${req.me!.name}, an admin of Concretio Academy, disabled your account, so you cannot sign in for now. Your progress and certificates are kept.`, 'If you think this is a mistake, please contact your admin.'], facts: [['Account', target.email]], ...(base ? { base } : {}) }
-        : { heading: 'Your account is active again', preheader: 'You can sign in to Concretio Academy again.', lines: [`${req.me!.name}, an admin of Concretio Academy, enabled your account again. Welcome back: your progress and certificates are all there.`], facts: [['Account', target.email]], ...(base ? { base, button: { label: 'Sign in', url: `${base}/#/` } } : {}) });
+      if (disabled) await mailCandidateAndManager(req, target, 'account', target.email, reason!);
+      else await mail(target.email, 'Your Concretio Academy account is active again', { heading: 'Your account is active again', preheader: 'You can sign in to Concretio Academy again.', lines: [`${req.me!.name}, an admin of Concretio Academy, enabled your account again. Welcome back: your progress and certificates are all there.`], facts: [['Account', target.email]], ...(base ? { base, button: { label: 'Sign in', url: `${base}/#/` } } : {}) });
       if (roleOf(target) === 'admin') {
         const others = (await store.listAll()).filter((r) => roleOf(r.user) === 'admin' && r.user.id !== req.me!.id && r.user.id !== target.id && !r.user.disabled);
         await notify(others.map((r) => ({ userId: r.user.id, text: `${req.me!.name} ${disabled ? 'disabled' : 'enabled'} the admin account of ${target.name}.`, link: '#/users' })));
@@ -1039,6 +1067,25 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.post('/api/courses/:slug/lessons/:lessonId/submission', requireUser, putHandIn(false));
   app.get('/api/courses/:slug/final/submission', requireUser, getHandIn(true));
   app.post('/api/courses/:slug/final/submission', requireUser, putHandIn(true));
+  // The caller's own hand-ins that a reviewer sent back for changes, newest first, for the learner Home. Only their own, and only
+  // in courses they can still open and hand in to (a course that is not published takes no hand-ins).
+  app.get('/api/handins/needs-changes', requireUser, wrap(async (req, res) => {
+    const store = await getStore();
+    const admin = await isAdmin(req);
+    const assigned = await assignedTo(req.userId!);
+    const courses = new Map((await store.listCourses()).map((c) => [c.id, c]));
+    const handins = [];
+    for (const x of await store.listSubmissions({ userId: req.userId! })) {
+      const c = courses.get(x.courseId);
+      if (x.status !== 'redo' || !c?.body || c.status !== 'published' || !mayOpen(c, admin, assigned)) continue;
+      const isFinal = x.lessonId === FINAL_STEP;
+      const title = isFinal ? c.body.final?.title : c.body.lessons.find((l) => l.id === x.lessonId && kindOf(l) === 'assignment')?.title;
+      if (!title) continue;
+      handins.push({ slug: c.slug, courseTitle: c.title, lessonId: x.lessonId, title, isFinal, feedback: x.feedback, reviewedAt: x.reviewedAt });
+    }
+    handins.sort((a, b) => (b.reviewedAt ?? 0) - (a.reviewedAt ?? 0));
+    res.json({ handins });
+  }));
 
   // What a reviewer sees of one hand-in: the learner, the task, the answer and the decision so far.
   const reviewRow = (c: Course, x: SubmissionRecord, people: Map<string, UserRecord>, meId: string) => {
@@ -1888,20 +1935,23 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const store = await getStore();
     const users = new Map((await store.listAll()).map((r) => [r.user.id, r.user]));
     const slugs = new Map((await store.listCourses()).map((c) => [c.id, c.slug] as [string, string]));
-    res.json({ certificates: (await store.listCertificates()).map((c) => ({ ...mineView(c, slugs.get(c.courseId) ?? null), userId: c.userId, email: users.get(c.userId)?.email ?? null, revokedBy: c.revokedBy ? users.get(c.revokedBy)?.name ?? null : null })) });
+    res.json({ certificates: (await store.listCertificates()).map((c) => ({ ...mineView(c, slugs.get(c.courseId) ?? null), userId: c.userId, email: users.get(c.userId)?.email ?? null, revokedBy: c.revokedBy ? users.get(c.revokedBy)?.name ?? null : null, revokeReason: c.revokeReason ?? null })) });
   }));
 
   // Revoke (revoked: true) or reinstate (revoked: false). The verify page shows the change at once.
   app.patch('/api/admin/certificates/:id', requireUser, requireRole('admin'), wrap(async (req, res) => {
     const revoked = req.body?.revoked;
     if (typeof revoked !== 'boolean') return res.status(400).json({ error: 'Send revoked: true or false' });
+    const reason = reasonOf(req.body?.reason);
+    if (revoked && !reason) return res.status(400).json({ error: 'Give a reason for revoking this certificate.' });
     const store = await getStore();
     const c = await store.getCertificate(String(req.params.id));
     if (!c) return res.status(404).json({ error: 'Certificate not found' });
     if (!!c.revokedAt === revoked) return res.json({ certificate: toPublic(c) });
     const at = revoked ? Date.now() : null;
-    await store.setCertificateRevoked(c.id, at, revoked ? req.me!.id : null);
-    await logActivity(req.me!.id, `${req.me!.name} ${revoked ? 'revoked' : 'reinstated'} the certificate ${c.id} of ${c.name} for ${c.courseTitle}`);
+    await store.setCertificateRevoked(c.id, at, revoked ? req.me!.id : null, revoked ? reason : null);
+    await logActivity(req.me!.id, `${req.me!.name} ${revoked ? 'revoked' : 'reinstated'} the certificate ${c.id} of ${c.name} for ${c.courseTitle}${revoked ? `. Reason: ${reason}` : ''}`);
+    if (revoked) { const owner = await store.findById(c.userId); if (owner) await mailCandidateAndManager(req, owner, 'certificate', c.courseTitle, reason!); }
     await notify([{ userId: c.userId, text: revoked ? `Your certificate for ${c.courseTitle} was revoked by an admin.` : `Your certificate for ${c.courseTitle} is valid again.`, link: '#/profile' }]);
     const admins = (await store.listAll()).filter((r) => roleOf(r.user) === 'admin' && r.user.id !== req.me!.id && !r.user.disabled);
     await notify(admins.map((r) => ({ userId: r.user.id, text: `${req.me!.name} ${revoked ? 'revoked' : 'reinstated'} the certificate of ${c.name} for ${c.courseTitle} (${c.id}).`, link: '#/certificates' })));
@@ -1964,6 +2014,16 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.json({ ok: true, saved: v.events.length });
   }));
   const todayOf = (req: Request) => (plausibleDay(req.query.today, Date.now()) ? (req.query.today as string) : utcDay(Date.now()));
+
+  // The leaderboard: everyone signed in sees every active member's name and how many valid certificates they hold. Nothing
+  // else: no email, no course, no progress. A revoked certificate does not count. Ranking happens in the browser.
+  app.get('/api/leaderboard', requireUser, wrap(async (req, res) => {
+    const store = await getStore();
+    const held = new Map<string, number>();
+    for (const c of await store.listCertificates()) if (!c.revokedAt) held.set(c.userId, (held.get(c.userId) ?? 0) + 1);
+    const people = (await store.listAll()).filter((r) => !r.user.disabled).map((r) => ({ id: r.user.id, name: r.user.name, certificates: held.get(r.user.id) ?? 0 }));
+    res.json({ people, me: req.userId });
+  }));
 
   app.get('/api/insights/me', requireUser, wrap(async (req, res) => {
     const store = await getStore();

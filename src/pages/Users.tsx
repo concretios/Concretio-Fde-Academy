@@ -5,7 +5,7 @@ import { Icon } from '../ui/icons';
 import { CloseButton, Modal } from '../ui/Modal';
 import '../styles/cert-templates.css';
 import { oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
-import { ask } from '../ui/confirm';
+import { ask, askReason } from '../ui/confirm';
 import { useTablePage } from './Dashboards';
 
 interface Person { id: string; name: string; email: string; joined: number; lastActive: number; role: Role; managerId: string | null; disabled: boolean; lockedUntil: number | null; password: boolean }
@@ -13,6 +13,7 @@ type Tab = 'members' | 'teams' | 'roles';
 interface Invite { email: string; role: Role; managerId: string | null; manager: string | null; invitedBy: string | null; at: number }
 interface InviteResult { invited: string[]; skipped: { email: string; why: string }[]; emailed: boolean }
 
+const ROLE_TIP: Record<Role, string> = { learner: 'Takes courses and tracks their own progress.', manager: 'Sees and assigns courses to their team, and sets due dates for their direct reports.', admin: 'Manages every member, course and setting, and can see all progress.' };
 const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', manager: 'Manager', learner: 'Learner' };
 const DAY = 86_400_000;
 
@@ -85,10 +86,16 @@ function InviteModal({ managers, onClose, onSent }: { managers: Person[]; onClos
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const first = useRef<HTMLTextAreaElement>(null);
+  const [typing, setTyping] = useState(false); // true while the cursor may still be inside the last address
+  const [tried, setTried] = useState(false); // Send was pressed with a bad address: show every problem
   const emails = splitEmails(text);
   const bad = emails.filter((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+  const good = emails.length - bad.length;
+  // Do not call the address being typed invalid until the person moves on (separator, blur or Send).
+  const inProgress = typing && !tried && !/[\s,;]$/.test(text) ? text.split(/[\s,;]+/).pop()!.toLowerCase() : '';
+  const shownBad = bad.filter((e) => e !== inProgress);
   const submit = async () => {
-    if (bad.length) { setErr(`Check ${bad.length === 1 ? 'this address' : 'these addresses'}: ${bad.join(', ')}`); return; }
+    if (bad.length) { setTried(true); first.current?.focus(); return; }
     setBusy(true); setErr('');
     const { data, error } = await post<InviteResult>('/api/admin/invites', { emails, role, managerId: managerId || null });
     setBusy(false);
@@ -105,7 +112,8 @@ function InviteModal({ managers, onClose, onSent }: { managers: Person[]; onClos
       <div className="ctt-mbody inv-body">
         <label className="inv-field">
           <span>Work emails</span>
-          <textarea ref={first} className="input inv-emails" rows={4} value={text} onChange={(e) => { setText(e.target.value); setErr(''); }} placeholder="name@concret.io, another@concret.io" aria-describedby="inv-hint" />
+          <textarea ref={first} className="input inv-emails" rows={4} value={text} onChange={(e) => { setText(e.target.value); setErr(''); setTyping(true); setTried(false); }} onBlur={() => setTyping(false)} placeholder="name@concret.io, another@concret.io" aria-invalid={shownBad.length > 0} aria-describedby={shownBad.length ? 'inv-bad inv-hint' : 'inv-hint'} />
+          {shownBad.length > 0 && <p id="inv-bad" className="field-error">{shownBad.length === 1 ? 'This is not a valid email address' : 'These are not valid email addresses'}: {shownBad.join(', ')}</p>}
           <small id="inv-hint" className="t-meta">One per line, or separated by commas. Up to 50 at a time.</small>
         </label>
         <div className="inv-row">
@@ -123,13 +131,13 @@ function InviteModal({ managers, onClose, onSent }: { managers: Person[]; onClos
             />
           </div>
         </div>
-        {role === 'admin' && <p className="small warnText">Admins manage every member, course and setting, and can see all progress.</p>}
+        <p className={`inv-roletip${role === 'admin' ? ' warn' : ''}`} role="note"><b>{ROLE_LABEL[role]}.</b> {ROLE_TIP[role]}</p>
       </div>
       <div className="ctt-mfoot">
         {err && <p className="ctt-err" role="alert">{err}</p>}
-        <span className="t-meta ctt-grow" role="status">{emails.length ? plural(emails.length, 'person', 'people') : 'No emails yet'}</span>
+        <span className="t-meta ctt-grow" role="status">{good ? plural(good, 'person', 'people') : emails.length ? 'No valid emails yet' : 'No emails yet'}</span>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" loading={busy} disabled={busy || !emails.length} onClick={() => void submit()}><Icon name="send" size={16} />Send {emails.length > 1 ? 'invites' : 'invite'}</Button>
+        <Button variant="primary" loading={busy} disabled={busy || !good} onClick={() => void submit()}><Icon name="send" size={16} />Send {good > 1 ? 'invites' : 'invite'}</Button>
       </div>
     </Modal>
   );
@@ -200,9 +208,14 @@ export function UsersPage() {
     if (!e) setPeople((all) => all && all.map((x) => (x.id === p.id ? { ...x, managerId } : x)));
   };
   const setStatus = async (p: Person, disabled: boolean) => {
-    if (disabled && !(await ask({ title: `Disable ${p.name}?`, body: 'They are signed out now and cannot sign in until you enable them again.', confirmLabel: 'Disable', tone: 'danger' }))) return;
+    let reason = '';
+    if (disabled) {
+      const r = await askReason({ title: `Disable ${p.name}?`, body: 'They are signed out now and cannot sign in until you enable them again.', facts: [['Member', `${p.name} (${p.email})`], ['Emailed', `${p.name} and their manager`]], presets: ['Left the organization', 'Security concern', 'Account created in error', 'Policy violation'], confirmLabel: 'Disable', tone: 'danger', reasonLabel: 'Reason for disabling' });
+      if (r === null) return;
+      reason = r;
+    }
     if (!disabled && !(await ask({ title: `Enable ${p.name}?`, confirmLabel: 'Enable', tone: 'primary' }))) return;
-    const e = await send('PATCH', `/api/admin/users/${encodeURIComponent(p.id)}/status`, { disabled });
+    const e = await send('PATCH', `/api/admin/users/${encodeURIComponent(p.id)}/status`, disabled ? { disabled, reason } : { disabled });
     setNote({ text: e ?? `${p.name} is now ${disabled ? 'disabled and signed out' : 'active again'}.`, bad: !!e });
     if (!e) setPeople((all) => all && all.map((x) => (x.id === p.id ? { ...x, disabled } : x)));
   };

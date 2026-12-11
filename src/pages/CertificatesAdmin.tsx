@@ -12,7 +12,7 @@ import { CertificateArt } from '../components/certificate/CertificateArt';
 import { Badge, Button, EmptyState, PageHead, PagedList, Progress, SearchSelect, Skeleton } from '../ui';
 import { Icon } from '../ui/icons';
 import { verifyUrl } from './Certificates';
-import { ask } from '../ui/confirm';
+import { ask, askReason } from '../ui/confirm';
 import { CloseButton, Modal } from '../ui/Modal';
 import type { CourseCard } from './Courses';
 import { Avatar } from './Dashboards';
@@ -21,7 +21,7 @@ import type { MyCertificate } from './Certificates';
 import { CertTemplateEditor } from './CertTemplateEditor';
 import '../styles/cert-templates.css';
 
-interface AdminCertificate extends MyCertificate { userId: string; email: string | null; revokedBy: string | null }
+interface AdminCertificate extends MyCertificate { userId: string; email: string | null; revokedBy: string | null; revokeReason: string | null }
 interface CourseRef { id: string; title: string }
 interface Payload { settings: CertSettings; templates: TemplateDef[]; usage: Record<TemplateId, CourseRef[]> }
 
@@ -95,13 +95,13 @@ function IssuedTab() {
     .filter((c): c is [string, string, string] => !!c[2]);
   const flip = async (c: AdminCertificate) => {
     const revoke = c.status === 'valid';
-    const ok = revoke
-      ? await ask({ title: `Revoke ${c.id} of ${c.name} for ${c.course}?`, body: `The verify page will show it as revoked, and ${c.name} gets a notification.`, confirmLabel: 'Revoke', tone: 'danger' })
-      : await ask({ title: `Reinstate ${c.id} of ${c.name} for ${c.course}?`, body: 'The verify page will show it as valid again.', confirmLabel: 'Reinstate', tone: 'primary' });
-    if (!ok) return;
+    const reason = revoke
+      ? await askReason({ title: `Revoke this certificate?`, body: 'The verify page will show it as revoked at once.', facts: [['Certificate', c.id], ['Holder', c.name], ['Course', c.course], ['Emailed', `${c.name} and their manager`]], presets: ['Issued in error', 'Assessment integrity issue', 'Left the program', 'Requested by the holder'], confirmLabel: 'Revoke', tone: 'danger', reasonLabel: 'Reason for revoking' })
+      : (await ask({ title: `Reinstate ${c.id} of ${c.name} for ${c.course}?`, body: 'The verify page will show it as valid again.', confirmLabel: 'Reinstate', tone: 'primary' })) ? '' : null;
+    if (reason === null) return;
     setBusy(c.id); setErr('');
     try {
-      const r = await fetch(`/api/admin/certificates/${c.id}`, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revoked: revoke }) });
+      const r = await fetch(`/api/admin/certificates/${c.id}`, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(revoke ? { revoked: true, reason } : { revoked: false }) });
       if (!r.ok) setErr((await r.json().catch(() => ({}))).error || `Could not change it (${r.status})`);
       res.reload();
     } catch { setErr('The server is not reachable. Try again.'); }
@@ -185,6 +185,7 @@ function PersonCard({ g, team, lastActive, done, total, busy, onFlip }: { g: Per
                 <b className="clamp-2" title={c.course}>{c.course}</b>
                 <span className="t-meta">Issued {longDate(c.issuedAt)} <span className="certcode">{c.id}</span></span>
                 {c.revokedAt && <span className="t-meta">Revoked {longDate(c.revokedAt)}{c.revokedBy ? ` by ${c.revokedBy}` : ''}</span>}
+                {c.revokedAt && c.revokeReason && <span className="t-meta clamp-2" title={c.revokeReason}>Reason: {c.revokeReason}</span>}
               </div>
               <Badge tone={c.status === 'valid' ? 'ok' : 'warn'}>{c.status === 'valid' ? 'Valid' : 'Revoked'}</Badge>
               <RowMenu cert={c} owner={g.name} busy={busy === c.id} onFlip={() => onFlip(c)} />
