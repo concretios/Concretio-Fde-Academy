@@ -10,9 +10,10 @@ import { roleOf, useAuth } from '../lib/auth';
 import { ago, pctOf, shortTitle, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
 import { useQueryText } from '../lib/hashQuery';
-import { Badge, Button, EmptyState, PageHead, PagedList, Progress, Skeleton, StatCard } from '../ui';
+import { Badge, Button, EmptyState, LoadError, PageHead, PagedList, Progress, Skeleton, StatCard } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { Avatar, Panel, useTablePage } from './Dashboards';
+import { LeaderboardView } from './Leaderboard';
 
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dateOf = (day: string) => new Date(day + 'T00:00:00');
@@ -20,23 +21,23 @@ const dateOf = (day: string) => new Date(day + 'T00:00:00');
 const fullDay = (day: string) => { const d = dateOf(day); return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${d.getDate()} ${d.toLocaleDateString(undefined, { month: 'short' })}`; };
 const courseName = (c: CourseCard) => shortTitle(c.title);
 
-type Tab = 'me' | 'team' | 'org';
+type Tab = 'me' | 'team' | 'org' | 'leaderboard';
 
 export function InsightsPage({ tab }: { tab?: string }) {
   const role = roleOf(useAuth().user);
-  const tabs: [Tab, string][] = [['me', 'Me'], ...(role === 'manager' ? [['team', 'My team'] as [Tab, string]] : []), ...(role === 'admin' ? [['org', 'Organisation'] as [Tab, string]] : [])];
+  const tabs: [Tab, string][] = [['me', 'Me'], ...(role === 'manager' ? [['team', 'My team'] as [Tab, string]] : []), ...(role === 'admin' ? [['org', 'Organisation'] as [Tab, string]] : []), ...(role !== 'learner' ? [['leaderboard', 'Leaderboard'] as [Tab, string]] : [])];
   const on: Tab = tabs.some(([k]) => k === tab) ? (tab as Tab) : 'me';
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Insights" title={on === 'me' ? 'My learning insights' : on === 'team' ? 'My team' : 'Organisation'}>
-        {on === 'me' ? 'Where your time goes, how your quizzes are going, and what to look at again.' : on === 'team' ? 'Your direct reports: completion, last active and time spent on lessons.' : 'Every course from started to completed, with time spent and a CSV export.'}
+      <PageHead kicker="Insights" title={on === 'me' ? 'My learning insights' : on === 'team' ? 'My team' : on === 'leaderboard' ? 'Leaderboard' : 'Organisation'}>
+        {on === 'me' ? 'Where your time goes, how your quizzes are going, and what to look at again.' : on === 'team' ? 'Your direct reports: completion, last active and time spent on lessons.' : on === 'leaderboard' ? 'Who has completed the most, ranked by courses completed, then lessons done.' : 'Every course from started to completed, with time spent and a CSV export.'}
       </PageHead>
       {tabs.length > 1 && (
-        <div className="bld-filter" role="tablist" aria-label="Insights view">
-          {tabs.map(([k, label]) => <a key={k} role="tab" aria-selected={on === k} className={`bld-tab${on === k ? ' on' : ''}`} href={k === 'me' ? href('insights') : href('insights', k)}>{label}</a>)}
+        <div className="bld-filter" role="group" aria-label="Insights view">
+          {tabs.map(([k, label]) => <a key={k} aria-current={on === k ? 'page' : undefined} className={`bld-tab${on === k ? ' on' : ''}`} href={k === 'me' ? href('insights') : href('insights', k)}>{label}</a>)}
         </div>
       )}
-      {on === 'me' ? <MeView /> : <PeopleView org={on === 'org'} />}
+      {on === 'me' ? <MeView /> : on === 'leaderboard' ? <LeaderboardView admin={role === 'admin'} /> : <PeopleView org={on === 'org'} />}
     </div>
   );
 }
@@ -166,13 +167,14 @@ function MeView() {
       <Skeleton className="adm-skel" lines={3} />
     </>
   );
-  if (res.state === 'error') return <div className="card notice">{res.error === 'not-found' ? 'Insights are not available.' : res.error}</div>;
+  if (res.state === 'error') return <LoadError error={res.error === 'not-found' ? 'Insights are not available.' : res.error} onRetry={res.error === 'not-found' ? undefined : res.reload} />;
   const m = res.data;
   const list = courses.state === 'ok' ? courses.data : [];
   const byId = new Map(list.map((c) => [c.id, c]));
   const perCourse = Object.entries(m.time.byCourse).sort((a, b) => b[1] - a[1]);
   return (
     <>
+      {courses.state === 'error' && <LoadError error={courses.error} onRetry={courses.reload} title="Course names could not load, so some rows say “a course”" />}
       <div className="kpis">
         <StatCard icon="chart" label="Time this week" value={fmtSeconds(m.time.week)} hint={`${fmtSeconds(m.time.total)} in all`} />
         <StatCard icon="flag" label="Streak" value={`${m.streak.current} day${m.streak.current === 1 ? '' : 's'}`} hint={`Best ${m.streak.best}, ${m.activeDays} active day${m.activeDays === 1 ? '' : 's'}`} tone={m.streak.current >= 3 ? 'ok' : undefined} />
@@ -188,7 +190,7 @@ function MeView() {
         </Panel>
         <Panel title="Time by course">
           {perCourse.length === 0 ? <InsEmpty icon="chart">No time recorded yet. Open a lesson to start.</InsEmpty> : (
-            <TimeByCourse total={m.time.total} rows={perCourse.map(([id, s]) => ({ id, s, name: byId.get(id) ? courseName(byId.get(id)!) : 'A course no longer listed' }))} />
+            <TimeByCourse total={m.time.total} rows={perCourse.map(([id, s]) => ({ id, s, name: byId.get(id) ? courseName(byId.get(id)!) : 'Other course' }))} />
           )}
         </Panel>
       </div>
@@ -225,7 +227,7 @@ function PeopleView({ org }: { org: boolean }) {
   const people = useMemo(() => (ready ? summarize(cohort.data.filter((r) => !r.disabled), courses.data) : []), [ready, cohort, courses]);
   if (!ready) {
     const err = [cohort, courses, times].find((x) => x.state === 'error');
-    return err && err.state === 'error' ? <div className="card notice">{err.error}</div> : <><div className="kpis">{[0, 1, 2].map((i) => <div key={i} className="kpi skel" />)}</div><Skeleton className="adm-skel" lines={8} /></>;
+    return err && err.state === 'error' ? <LoadError error={err.error} onRetry={() => [cohort, courses, times].forEach((x) => x.state === 'error' && x.reload())} /> : <><div className="kpis">{[0, 1, 2].map((i) => <div key={i} className="kpi skel" />)}</div><Skeleton className="adm-skel" lines={8} /></>;
   }
   const list = courses.data;
   const time = new Map(times.data.map((t) => [t.id, t]));

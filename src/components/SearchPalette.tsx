@@ -55,13 +55,13 @@ export function SearchPalette() {
       <div className="phead">
         <input
           ref={inputRef} type="text" value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder="Search courses, lessons, concepts, exercises..." aria-label="Search"
+          placeholder="Search courses, lessons, pages..." aria-label="Search"
           role="combobox" aria-expanded aria-controls="search-results" aria-activedescendant={results[i] ? 'sr-' + results[i].id : undefined}
         />
         <CloseButton onClick={() => setSearchOpen(false)} />
       </div>
       <div className="results" id="search-results" role="listbox" ref={listRef}>
-        {results.length === 0 && <div className="empty">No matches for "{q}". Try a command like "compact" or a topic like "hooks".</div>}
+        {results.length === 0 && <div className="empty">No matches for "{q}". Try a course name, a lesson topic or a page like "Insights".</div>}
         {!q.trim() && <div className="grp">Jump to</div>}
         {results.map((e, k) => (
           <button key={e.id} id={'sr-' + e.id} role="option" aria-selected={k === i} className={`res ${k === i ? 'on' : ''}`} onMouseEnter={() => setI(k)} onClick={() => choose(e)}>

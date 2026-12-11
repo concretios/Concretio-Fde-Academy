@@ -27,3 +27,4 @@
 .tbc-take { margin: auto 0 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
 @media (prefers-reduced-motion: reduce) { .tbc-bar > i { animation: none; } }
 .ins-pad .catq { width: 100%; max-width: 320px; }
+.lb-note { margin: 0; padding: 0 16px 12px; }

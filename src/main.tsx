@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { App } from './App';
+import { ErrorBoundary } from './ErrorBoundary';
 import './styles.css';
 import './styles/learner-core.css';
 import './styles/learning.css';
@@ -18,7 +19,7 @@ createRoot(document.getElementById('root')!).render(
     <MotionConfig reducedMotion="user">
       <LazyMotion features={domAnimation}>
         <Tooltip.Provider delayDuration={300} skipDelayDuration={150}>
-          <App />
+          <ErrorBoundary><App /></ErrorBoundary>
         </Tooltip.Provider>
       </LazyMotion>
     </MotionConfig>

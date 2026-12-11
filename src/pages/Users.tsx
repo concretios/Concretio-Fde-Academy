@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
-import { Button, EmptyState, IconButton, PageHead, SearchSelect, Skeleton } from '../ui';
+import { Button, EmptyState, IconButton, LoadError, PageHead, ResultCount, SearchSelect, Skeleton } from '../ui';
 import { Icon } from '../ui/icons';
 import { CloseButton, Modal } from '../ui/Modal';
 import '../styles/cert-templates.css';
@@ -161,7 +161,7 @@ export function UsersPage() {
     setErr('');
     fetch('/api/admin/users', { credentials: 'same-origin' })
       .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Failed'); setPeople(j.users); })
-      .catch((e) => setErr(e.message));
+      .catch((e) => { setErr(e.message); setNote({ text: `Could not refresh the list: ${e.message}`, bad: true }); });
     loadInvites();
   };
   useEffect(() => { if (auth.status === 'user') load(); }, [auth.status]);
@@ -179,7 +179,8 @@ export function UsersPage() {
   const title = 'Members and roles';
   if (auth.status !== 'user') return <PageHead title={title}>Sign in with an admin account to see this page.</PageHead>;
   if (roleOf(auth.user) !== 'admin' || err === 'Admins only') return <PageHead title={title}>This page is for admins only.</PageHead>;
-  if (err) return <PageHead title={title}>{err}</PageHead>;
+  // A failed first load replaces the page; a failed Refresh keeps the list that is already on screen (the note above it says so).
+  if (err && !people) return <div className="stack page-gap"><PageHead title={title} /><LoadError error={err} onRetry={load} /></div>;
   if (!people) return <div className="admwide"><PageHead title={title}>Loading...</PageHead><Skeleton className="adm-skel" lines={8} /></div>;
 
   const setRole = async (p: Person, role: Role) => {
@@ -237,13 +238,14 @@ export function UsersPage() {
     </div>
   );
   const tabBtn = (t: Tab, label: string, count?: number) => (
-    <button type="button" role="tab" aria-selected={tab === t} className={`mbrtab${tab === t ? ' on' : ''}`} onClick={() => setTab(t)}>
+    <button type="button" aria-pressed={tab === t} className={`mbrtab${tab === t ? ' on' : ''}`} onClick={() => setTab(t)}>
       {label}{count !== undefined && <span className="mbrcount">{count}</span>}
     </button>
   );
   const filters = (
     <div className="admbar mbrbar">
       <input type="text" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search members" />
+      <ResultCount n={shown.length} what="members" />
       <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | Role)} aria-label="Role">
         <option value="all">All members</option><option value="admin">Admins</option><option value="manager">Managers</option><option value="learner">Learners</option>
       </select>
@@ -258,7 +260,7 @@ export function UsersPage() {
         <PageHead kicker="Manage" title={title} actions={<Button variant="primary" onClick={() => setInviting(true)}><Icon name="send" size={16} />Invite members</Button>}>Who is on the platform and what they can do. Invite people with their role and manager set in advance, or let anyone with a work email on an allowed domain join as a learner and change their role here. Changes apply at once, with no restart.</PageHead>
       </div>
 
-      <div className="mbrtabs" role="tablist">
+      <div className="mbrtabs" role="group" aria-label="Members view">
         {tabBtn('members', 'Members', people.length)}
         {tabBtn('teams', 'Teams', managers.filter((m) => m.role === 'manager').length)}
         {tabBtn('roles', 'Roles')}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SearchPalette, ShortcutsHelp, modKey, setSearchOpen } from './components/SearchPalette';
 import { Sidebar, LOGO_FULL } from './components/Sidebar';
-import { initAuth, roleOf, useAuth } from './lib/auth';
+import { initAuth, roleOf, signInAgain, useAuth } from './lib/auth';
 import { isModalOpen, useFocusTrap, useScrollLock } from './lib/dialog';
 import { href, useRouteState } from './lib/router';
 import { useProgress } from './lib/store';
@@ -102,7 +102,12 @@ function AppInner() {
     main?.setAttribute('inert', '');
     const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', onEsc);
-    return () => { main?.removeAttribute('inert'); window.removeEventListener('keydown', onEsc); };
+    // Widening to the desktop layout (a rotate or a resize) has no drawer: close it, or the page stays inert and locked.
+    // The menu button is hidden there, so the keyboard lands on the page instead (after the focus trap hands focus back).
+    const wide = window.matchMedia('(min-width: 980px)');
+    const onWide = () => { if (wide.matches) { setOpen(false); requestAnimationFrame(() => main?.focus({ preventScroll: true })); } };
+    wide.addEventListener('change', onWide);
+    return () => { main?.removeAttribute('inert'); window.removeEventListener('keydown', onEsc); wide.removeEventListener('change', onWide); };
   }, [open]);
   // Each page gets its own tab title (its heading), and after a move to another page the keyboard starts at the top of it.
   const mainRef = useRef<HTMLElement>(null);
@@ -204,6 +209,12 @@ function AppInner() {
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <main className="main" id="main" tabIndex={-1} ref={mainRef}>
         <NotificationBell className="notif-desk" />
+        {auth.expired && (
+          <div className="card notice row spread sessionbar" role="alert">
+            <span><b>Your session has ended.</b> What is on this page is still here, but it cannot be saved until you sign in again.</span>
+            <button type="button" className="btn sm primary" onClick={signInAgain}>Sign in again</button>
+          </div>
+        )}
         {/* A short fade when moving between sections; pages inside one section keep their state. */}
         <div className="page-enter" key={a ?? ''}>{page}</div>
       </main>

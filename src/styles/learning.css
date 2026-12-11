@@ -192,12 +192,17 @@
 /* ---------- Certificates admin ---------- */
 .lf-certbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
 .lf-certbar .catq { flex: 0 1 280px; max-width: 280px; }
-.lf-cert { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin: 0; }
-.lf-cert-main { flex: 1 1 280px; display: grid; gap: var(--space-1); min-width: 0; }
-.lf-cert-main .t-meta { overflow-wrap: anywhere; }
-.lf-cert-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.lf-cert-title b { overflow-wrap: anywhere; }
-.lf-cert-acts { display: flex; gap: var(--space-2); flex: none; }
+.lf-person { display: grid; gap: var(--space-4); margin: 0; }
+.lf-person-head { display: flex; align-items: center; gap: var(--space-3); }
+.lf-person-who { display: grid; min-width: 0; flex: 1; }
+.lf-person-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-tiles { list-style: none; margin: 0; padding: 0 0 var(--space-2); display: flex; gap: var(--space-3); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; } /* a person with many certificates scrolls sideways */
+.lf-tile { flex: 0 0 min(260px, 85%); scroll-snap-align: start; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-3); background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.lf-tile.is-revoked { border-left: 3px solid var(--warn); }
+.lf-tile-course { font-weight: 600; overflow-wrap: anywhere; }
+@media (min-width: 600px) { .lf-tile-course { min-height: 2lh; } } /* tiles sit side by side: keep their chips level */
+.lf-tile-meta { display: grid; justify-items: start; gap: var(--space-1); color: var(--muted); }
+.lf-tile-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; padding-top: var(--space-2); }
 
 /* ---------- Mermaid: edge labels keep AA contrast on the dark surface ---------- */
 :root[data-theme='dark'] .diagram .edgeLabel, :root[data-theme='dark'] .diagram .edgeLabel p, :root[data-theme='dark'] .diagram .edgeLabel span { background-color: var(--surface3) !important; color: var(--text) !important; }

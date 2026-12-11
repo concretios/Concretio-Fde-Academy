@@ -7,7 +7,7 @@ import { roleOf, useAuth } from '../lib/auth';
 import { ago, DAY, initials, pctOf, shortTitle, STALL_DAYS, STATE_LABEL, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
 import { closeKey, oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
-import { Badge, EmptyState, LinkButton, PageHead, PagedList, Pager, Progress, Skeleton, StatCard, usePaging } from '../ui';
+import { Badge, EmptyState, LinkButton, LoadError, PageHead, PagedList, Pager, Progress, ResultCount, Skeleton, StatCard, usePaging } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { CloseButton, Modal } from '../ui/Modal';
 import { greeting } from './Courses';
@@ -205,6 +205,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
       <Panel title="Progress by course" action={
         <div className="row panel-tools">
           <input type="search" className="input" placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
+          <ResultCount n={rows.length} />
           <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort people">
             <option value="attention">Needs attention first</option><option value="avg">Highest progress</option><option value="active">Recently active</option><option value="name">Name A to Z</option>
           </select>
@@ -254,7 +255,9 @@ export function TeamPage({ home = false, teamId }: { home?: boolean; teamId?: st
   useEffect(() => { setTeam(teamId ?? 'all'); }, [teamId]);
   const people = useMemo(() => (cohort.state === 'ok' && courses.state === 'ok' ? summarize(cohort.data, courses.data) : []), [cohort, courses]);
   const title = admin ? 'Teams' : home ? greeting(auth.user?.name) : 'My team';
-  if (cohort.state === 'error') return <PageHead title={title}>{cohort.error === 'Not allowed for your role' ? 'This page is for managers and admins.' : cohort.error}</PageHead>;
+  if (cohort.state === 'error' && cohort.error === 'Not allowed for your role') return <PageHead title={title}>This page is for managers and admins.</PageHead>;
+  const failed = [cohort, courses].filter((x) => x.state === 'error');
+  if (failed.length) return <div className="stack page-gap"><PageHead title={title} /><LoadError error={(failed[0] as { error: string }).error} onRetry={() => failed.forEach((x) => x.reload())} /></div>;
   if (cohort.state !== 'ok' || courses.state !== 'ok') return <Loading title={title} />;
 
   const managers = people.filter((p) => people.some((x) => x.managerId === p.id)).sort((a, b) => a.name.localeCompare(b.name));
@@ -351,7 +354,8 @@ export function AdminHome() {
   const courses = useApi('/api/courses', pickCourses);
   const people = useMemo(() => (cohort.state === 'ok' && courses.state === 'ok' ? summarize(cohort.data, courses.data) : []), [cohort, courses]);
   const title = greeting(auth.user?.name);
-  if (ov.state === 'error') return <PageHead title={title}>{ov.error}</PageHead>;
+  const failed = [ov, cohort, courses].filter((x) => x.state === 'error');
+  if (failed.length) return <div className="stack page-gap"><PageHead title={title} /><LoadError error={(failed[0] as { error: string }).error} onRetry={() => failed.forEach((x) => x.reload())} /></div>;
   if (ov.state !== 'ok' || cohort.state !== 'ok' || courses.state !== 'ok') return <Loading title={title} />;
   const o = ov.data, m = o.members;
   const live = people.filter((p) => !p.disabled);

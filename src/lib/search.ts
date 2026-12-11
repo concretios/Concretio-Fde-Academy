@@ -1,4 +1,3 @@
-import { conceptMap } from '../content';
 import { href } from './router';
 import type { Role } from './auth';
 
@@ -11,16 +10,6 @@ export interface Entry {
   roles?: Role[]; // only these roles find it (pages of other roles are refused anyway)
 }
 
-const strip = (s: string) => s.replace(/\*\*|`|\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2').replace(/\s+/g, ' ');
-
-function collect(v: unknown, out: string[], depth = 0): void {
-  if (depth > 6 || v == null) return;
-  if (typeof v === 'string') { if (v.length > 2) out.push(strip(v)); return; }
-  if (Array.isArray(v)) { for (const x of v) collect(x, out, depth + 1); return; }
-  if (typeof v === 'object') for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (k !== 'type' && k !== 'lang' && k !== 'kind' && k !== 'tone') collect(x, out, depth + 1);
-}
-const bodyOf = (v: unknown) => { const out: string[] = []; collect(v, out); return out.join(' ').toLowerCase(); };
-
 let index: Entry[] | null = null;
 
 /* Courses made by admins come from the server (only the ones this person may open), so they are loaded when the
@@ -29,10 +18,13 @@ interface SearchCourse { slug: string; title: string; summary: string; status: s
 let courseEntries: Entry[] = [];
 let courseAt = 0;
 let loading: Promise<void> | null = null;
+// Reviewing is per course (any member can be given a course to review), so the Reviews page is offered only to people who review something.
+let reviewer = false;
 export function loadCourseIndex(force = false): Promise<void> {
   if (!force && Date.now() - courseAt < 60_000) return Promise.resolve();
+  const who = loading ? Promise.resolve() : fetch('/api/reviews/summary', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => { reviewer = !!j?.reviewer; }).catch(() => undefined);
   loading ??= fetch('/api/search/courses', { credentials: 'same-origin' })
-    .then((r) => (r.ok ? r.json() : { courses: [] }))
+    .then((r) => { if (!r.ok) throw new Error(`search courses ${r.status}`); return r.json(); }) // a failure is not cached: the next open tries again
     .then((j) => {
       const e: Entry[] = [];
       for (const c of (j.courses ?? []) as SearchCourse[]) {
@@ -42,12 +34,12 @@ export function loadCourseIndex(force = false): Promise<void> {
       }
       courseEntries = e; courseAt = Date.now();
     })
-    .catch(() => { /* search still finds pages and concepts */ })
+    .catch(() => { /* search still finds pages */ })
     .finally(() => { loading = null; });
-  return loading;
+  return Promise.all([who, loading]).then(() => undefined);
 }
 /** After signing out or switching account, forget what the last person could open. */
-export function clearCourseIndex() { courseEntries = []; courseAt = 0; }
+export function clearCourseIndex() { courseEntries = []; courseAt = 0; reviewer = false; }
 
 export const PAGES: [string, string, string][] = [
   ['', 'Home', 'Your home: your courses, or your team or admin dashboard'],
@@ -72,7 +64,8 @@ export function pagesFor(role: Role): [string, string, string][] {
   const home: [string, string, string] = ['', 'Home', role === 'admin' ? 'Admin dashboard: what needs action and recent changes' : role === 'manager' ? 'Team dashboard: who needs attention' : 'Your courses and what to do next'];
   const staff = STAFF_PAGES.filter(([, , , r]) => r.includes(role)).map(([k, t, s]) => [k, t, s] as [string, string, string]);
   const own = PAGES.slice(1).filter(([k]) => role === 'learner' || k !== 'insights');
-  return [home, ...staff, ...own];
+  const reviews: [string, string, string][] = reviewer ? [['reviews', 'Reviews', 'Hand-ins and final assessments waiting for your review']] : [];
+  return [home, ...staff, ...reviews, ...own];
 }
 
 export function buildIndex(): Entry[] {
@@ -80,8 +73,7 @@ export function buildIndex(): Entry[] {
   const e: Entry[] = [];
   for (const [k, title, sub] of PAGES) e.push({ id: 'page-' + k, kind: 'Page', title, sub, text: (title + ' ' + sub).toLowerCase(), go: k ? href(k) : '#/' });
   for (const [k, title, sub, roles] of STAFF_PAGES) e.push({ id: 'staff-' + k, kind: 'Page', title, sub, text: (title + ' ' + sub).toLowerCase(), go: href(k), roles });
-  for (const c of Object.values(conceptMap))
-    e.push({ id: 'c-' + c.id, kind: 'Concept', title: c.name, sub: strip(c.what).slice(0, 90), text: bodyOf(c), concept: c.id });
+  // The built-in concepts belong to the retired FDE program, which learners no longer see, so they are not searched.
   index = e;
   return e;
 }
@@ -92,7 +84,8 @@ export function search(query: string, role: Role = 'learner', limit = 14): Entry
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const scored: { e: Entry; s: number }[] = [];
-  for (const e of [...buildIndex(), ...courseEntries]) {
+  const reviewsPage: Entry[] = reviewer ? [{ id: 'page-reviews', kind: 'Page', title: 'Reviews', sub: 'Hand-ins and final assessments waiting for your review', text: 'reviews review hand-ins hand in final assessments waiting for your review', go: href('reviews') }] : [];
+  for (const e of [...buildIndex(), ...reviewsPage, ...courseEntries]) {
     if (e.roles && !e.roles.includes(role)) continue;
     const t = e.title.toLowerCase();
     let s = 0, miss = false;

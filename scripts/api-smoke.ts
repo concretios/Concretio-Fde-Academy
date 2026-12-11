@@ -575,6 +575,7 @@ try {
   check('IN3-T557: a learner cannot list every certificate', (await pw.call('GET', '/api/admin/certificates')).s === 403);
   const adminList = (await boss.call('GET', '/api/admin/certificates')).j?.certificates ?? [];
   check('IN3-T557: admins list certificates with the email', adminList.some((c: { id: string; email: string }) => c.id === cid && c.email === 'pat@concret.io'), JSON.stringify(adminList));
+  check('certificates: every admin row carries its owner userId', adminList.length > 0 && adminList.every((c: { userId: unknown }) => typeof c.userId === 'string' && c.userId.length > 0));
   check('IN3-T557: an admin revokes a certificate', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true })).j?.certificate?.status === 'revoked');
   const rev = (await new Client().call('GET', `/api/verify/${cid}`)).j?.certificate;
   check('IN3-T557: the verify page shows revoked at once', rev?.status === 'revoked' && rev?.revokedAt > 0);

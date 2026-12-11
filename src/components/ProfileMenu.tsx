@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchOpen } from './SearchPalette';
-import { roleOf, signOut, useAuth } from '../lib/auth';
+import { roleOf, useAuth } from '../lib/auth';
+import { leaveAccount } from '../lib/leave';
 import { useFocusTrap, useScrollLock } from '../lib/dialog';
 import { actions, useProgress } from '../lib/store';
-import { ask } from '../ui/confirm';
 import { Icon } from '../ui/icons';
 
 const ROLE_LABEL = { admin: 'Admin', manager: 'Manager', learner: 'Learner' } as const;
@@ -59,15 +59,15 @@ export function ProfileMenu({ onHelp }: { onHelp: () => void }) {
     if (r) setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - 268)), bottom: window.innerHeight - r.top + 8 });
     setOpen((o) => !o);
   };
-  const out = async (next: string) => { setOpen(false); await signOut(); window.location.hash = next; };
-  const leave = async () => { setOpen(false); if (!(await ask({ title: 'Sign out?', body: 'You will need to sign in again to continue your courses. Your progress is saved.', confirmLabel: 'Sign out', tone: 'primary', cancelFirst: true }))) return; await out('/'); };
+  const out = async (next: string, confirmFirst = false) => { setOpen(false); if (await leaveAccount(confirmFirst)) window.location.hash = next; };
+  const leave = () => out('/', true);
 
   return (
     <>
       <button ref={btn} type="button" className="account profbtn" onClick={toggle} aria-haspopup="menu" aria-expanded={open} title={`${u.name}, ${u.email}`}>
         <span className="avatar">{(u.name || u.email)[0]!.toUpperCase()}</span>
         {/* The role, not "Saved to your account": saving is silent and only shows up here when it is slow or fails. */}
-        <span className="lbl"><b>{u.name}</b><small className={auth.sync === 'error' ? 'warnText' : ''}>{auth.sync === 'error' ? 'Not saved, retrying' : auth.sync === 'saving' ? 'Saving...' : ROLE_LABEL[roleOf(u)]}</small></span>
+        <span className="lbl"><b>{u.name}</b><small className={auth.sync === 'error' ? 'warnText' : ''}>{auth.expired ? 'Session ended' : auth.sync === 'error' ? 'Not saved, retrying' : auth.sync === 'saving' ? 'Saving...' : ROLE_LABEL[roleOf(u)]}</small></span>
         <span className="lbl profchev" aria-hidden="true">⌃</span>
       </button>
       {/* In a portal: the sidebar clips and contains fixed children, which cut the menu at its edge. */}

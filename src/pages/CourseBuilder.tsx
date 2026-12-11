@@ -67,9 +67,9 @@ function CourseList() {
   return (
     <div className="stack page-gap">
       <PageHead kicker="Manage" title="Course builder">Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
-      <div className="bld-stats" role="tablist" aria-label="Show courses">
+      <div className="bld-stats" role="group" aria-label="Show courses">
         {stats.map((s) => (
-          <button key={s.k} role="tab" aria-selected={f === s.k} className={`card bld-stat ${s.tone}${f === s.k ? ' on' : ''}`} onClick={() => setF(s.k)}>
+          <button key={s.k} aria-pressed={f === s.k} className={`card bld-stat ${s.tone}${f === s.k ? ' on' : ''}`} onClick={() => setF(s.k)}>
             <span className="bld-stat-ic" aria-hidden="true"><Icon name={s.icon} size={20} /></span>
             <span className="bld-stat-tx"><b>{res.state === 'ok' ? s.n : '...'}</b><span>{s.label}</span></span>
           </button>
@@ -331,7 +331,9 @@ function CourseEditor({ slug }: { slug: string | null }) {
   });
   const grouped = groups.some((g) => g.section);
   const sectionOptions = groups.map((g, gi) => ({ value: String(gi), label: `${g.section || 'No section'}${g.moduleId ? ' (shared)' : ''}` }));
-  const isUnfolded = (g: StepGroup) => !grouped || g.items.some(({ l }) => unfolded.has(l.id) || open === l.id);
+  // Steps with no section name and no shared module are never folded: folding them would hide steps the author just had in view.
+  const alwaysOpen = (g: StepGroup) => !g.section && !g.moduleId;
+  const isUnfolded = (g: StepGroup) => !grouped || alwaysOpen(g) || g.items.some(({ l }) => unfolded.has(l.id) || open === l.id);
   const fold = (g: StepGroup) => {
     if (isUnfolded(g)) {
       setUnfolded((x) => { const n = new Set(x); g.items.forEach(({ l }) => n.delete(l.id)); return n; });
@@ -368,7 +370,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
         {course && status !== 'archived' && <Button size="sm" disabled={busy} onClick={() => void setStatus('archived')()}>Archive</Button>}
         {status === 'archived' && <Button size="sm" disabled={busy} onClick={() => void setStatus('draft')()}>Restore as draft</Button>}
         <Button size="sm" variant={status === 'published' ? 'primary' : undefined} disabled={busy || (!dirty && !!course)} onClick={() => void onSave()}>{busy ? 'Saving...' : status === 'published' ? 'Save changes' : 'Save draft'}</Button>
-        {status !== 'published' && <Button size="sm" variant="primary" disabled={busy || d.lessons.length === 0} title={d.lessons.length === 0 ? 'Add at least one lesson first' : undefined} onClick={() => void setStatus('published')()}>Publish</Button>}
+        {status === 'draft' && <Button size="sm" variant="primary" disabled={busy || d.lessons.length === 0} title={d.lessons.length === 0 ? 'Add at least one lesson first' : undefined} onClick={() => void setStatus('published')()}>Publish</Button>}
       </div>
 
       <div ref={errRef}>
@@ -425,9 +427,9 @@ function CourseEditor({ slug }: { slug: string | null }) {
                 return (
                   <li key={g.items[0]!.l.id} className={`bld-group${on ? ' on' : ''}${g.moduleId ? ' shared' : ''}`}>
                     <div className="bld-grouphead">
-                      <button type="button" className="iconbtn plain bld-fold" onClick={() => fold(g)} aria-expanded={on} aria-label={`${on ? 'Collapse' : 'Expand'} section ${g.section || 'without a name'}`} title={on ? 'Collapse' : 'Expand'}><Icon name="chevronDown" size={18} /></button>
-                      <input type="text" value={g.section} maxLength={LIMITS.section} onChange={(e) => renameSection(ids, e.target.value)} placeholder="Steps without a section" aria-label="Section name" />
-                      <button type="button" className="bld-groupsum muted small" onClick={() => fold(g)} tabIndex={-1}>
+                      <button type="button" className="iconbtn plain bld-fold" onClick={() => fold(g)} disabled={alwaysOpen(g)} aria-expanded={on} aria-label={`${on ? 'Collapse' : 'Expand'} section ${g.section || 'without a name'}`} title={on ? 'Collapse' : 'Expand'}><Icon name="chevronDown" size={18} /></button>
+                      <input type="text" value={g.section} maxLength={LIMITS.section} onChange={(e) => { if (alwaysOpen(g)) setUnfolded((x) => new Set(x).add(ids[0]!)); renameSection(ids, e.target.value); }} placeholder="Steps without a section" aria-label="Section name" />
+                      <button type="button" className="bld-groupsum muted small" onClick={() => fold(g)} disabled={alwaysOpen(g)} tabIndex={-1}>
                         {g.items.length} step{g.items.length === 1 ? '' : 's'}
                         {quizzes > 0 && `, ${quizzes} quiz${quizzes === 1 ? '' : 'zes'}`}
                         {tasks > 0 && `, ${tasks} assignment${tasks === 1 ? '' : 's'}`}
@@ -778,9 +780,9 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
               : !l.video?.trim() && <span className="muted small">{YOUTUBE_HELP}</span>}
           </label>}
           <div className="row">
-            <div className="bld-filter sm" role="tablist" aria-label="Lesson text view">
-              <button role="tab" aria-selected={!preview} className={!preview ? 'on' : ''} onClick={() => setPreview(false)}>Write</button>
-              <button role="tab" aria-selected={preview} className={preview ? 'on' : ''} onClick={() => setPreview(true)}>Preview</button>
+            <div className="bld-filter sm" role="group" aria-label="Lesson text view">
+              <button aria-pressed={!preview} className={!preview ? 'on' : ''} onClick={() => setPreview(false)}>Write</button>
+              <button aria-pressed={preview} className={preview ? 'on' : ''} onClick={() => setPreview(true)}>Preview</button>
             </div>
             <span className="grow" />
             <input ref={pick} type="file" hidden multiple accept={MEDIA_ACCEPT} onChange={(e) => void onFiles(e.target.files)} />
@@ -856,9 +858,9 @@ function HandIns({ courseId }: { courseId: string }) {
   return (
     <Fold id="bld-handins" title="Hand-ins and reviews" count={all.length} summary={list.state === 'ok' ? `${waiting.length} waiting for review` : undefined}
       right={
-        <div className="bld-filter sm" role="tablist" aria-label="Which hand-ins">
-          <button role="tab" aria-selected={show === 'waiting'} className={show === 'waiting' ? 'on' : ''} onClick={() => setShow('waiting')}>Waiting ({waiting.length})</button>
-          <button role="tab" aria-selected={show === 'all'} className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All</button>
+        <div className="bld-filter sm" role="group" aria-label="Which hand-ins">
+          <button aria-pressed={show === 'waiting'} className={show === 'waiting' ? 'on' : ''} onClick={() => setShow('waiting')}>Waiting ({waiting.length})</button>
+          <button aria-pressed={show === 'all'} className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All</button>
         </div>
       }>
       {list.state === 'loading' && <Skeleton lines={3} />}

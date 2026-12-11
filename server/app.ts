@@ -278,6 +278,14 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  // Basic browser protections on every response. No Content-Security-Policy: fonts, YouTube and media buckets would
+  // need a list kept by hand. SAMEORIGIN only stops other sites framing this app; the app's own YouTube frames still play.
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   // A full course (100 lessons of up to 20,000 characters) is larger than any progress record.
   app.use('/api/admin/courses', express.json({ limit: '4mb' }));
   app.use(express.json({ limit: '512kb' }));
@@ -1121,11 +1129,13 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (!people.length) return res.status(400).json({ error: `Nobody to set a date for: ${req.body?.target?.kind === 'group' ? 'this group' : 'this team'} has no members yet` });
     // A course for assigned people only: a date applies to the people on its list. Assign it first to add someone.
     if (accessOf(c) === 'assigned') {
+      // Managers cannot open the course builder, so they are sent to an admin instead.
+      const assignHow = role === 'admin' ? 'Assign the course to them first, from the course builder.' : 'Ask an admin to assign the course to them first.';
       const on = new Set((await store.listEnrollments({ courseId: c.id })).map((e) => e.userId));
       const off = people.filter((u) => !on.has(u.id));
-      if (due !== null && off.length && req.body?.target?.kind === 'user') return res.status(400).json({ error: `${off[0]!.name} is not assigned ${c.title}. Assign the course to them first, from the course builder.` });
+      if (due !== null && off.length && req.body?.target?.kind === 'user') return res.status(400).json({ error: `${off[0]!.name} is not assigned ${c.title}. ${assignHow}` });
       people = people.filter((u) => on.has(u.id));
-      if (!people.length) return res.status(400).json({ error: `Nobody here is assigned ${c.title} yet. Assign the course first, from the course builder.` });
+      if (!people.length) return res.status(400).json({ error: `Nobody here is assigned ${c.title} yet. ${assignHow}` });
     }
 
     const had = new Map((await store.listDue({ courseId: c.id, userIds: people.map((u) => u.id) })).map((d) => [d.userId, d]));
@@ -1792,7 +1802,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const store = await getStore();
     const users = new Map((await store.listAll()).map((r) => [r.user.id, r.user]));
     const slugs = new Map((await store.listCourses()).map((c) => [c.id, c.slug] as [string, string]));
-    res.json({ certificates: (await store.listCertificates()).map((c) => ({ ...mineView(c, slugs.get(c.courseId) ?? null), email: users.get(c.userId)?.email ?? null, revokedBy: c.revokedBy ? users.get(c.revokedBy)?.name ?? null : null })) });
+    res.json({ certificates: (await store.listCertificates()).map((c) => ({ ...mineView(c, slugs.get(c.courseId) ?? null), userId: c.userId, email: users.get(c.userId)?.email ?? null, revokedBy: c.revokedBy ? users.get(c.revokedBy)?.name ?? null : null })) });
   }));
 
   // Revoke (revoked: true) or reinstate (revoked: false). The verify page shows the change at once.

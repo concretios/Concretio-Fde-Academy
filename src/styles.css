@@ -179,8 +179,9 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface2); 
 .mobilebar { display: none; }
 @media (max-width: 979px) {
   .app, .app.collapsed { grid-template-columns: minmax(0, 1fr); align-content: start; grid-template-rows: auto 1fr; }
-  .sidebar { position: fixed; z-index: 40; width: 284px; transform: translateX(-100%); transition: transform var(--mid) var(--ease); will-change: transform; }
-  .sidebar.open { transform: none; box-shadow: var(--shadow-lg); }
+  /* Closed, the drawer is also hidden, so Tab cannot reach its links off screen; visibility waits for the slide out to end. */
+  .sidebar { position: fixed; z-index: 40; width: 284px; transform: translateX(-100%); visibility: hidden; transition: transform var(--mid) var(--ease), visibility 0s linear var(--mid); will-change: transform; }
+  .sidebar.open { transform: none; box-shadow: var(--shadow-lg); visibility: visible; transition-delay: 0s; }
   .app.collapsed .sidebar .lbl { display: revert; }
   .app.collapsed .sidebar .account .lbl { display: grid; }
   .app.collapsed .navhead, .app.collapsed .logo-full { display: block; }
@@ -1107,7 +1108,8 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .app.peek .sidebar .lbl, .app.peek .sidebar .navhead, .app.peek .sidebar .product { animation: fade-in .2s ease both; }
 @media (max-width: 979px) {
   .app.rail { grid-template-columns: minmax(0, 1fr); }
-  .app.rail .sidebar, .app.peek .sidebar { width: 284px; transition: transform var(--mid) var(--ease); }
+  .app.rail .sidebar, .app.peek .sidebar { width: 284px; transition: transform var(--mid) var(--ease), visibility 0s linear var(--mid); }
+  .app.rail .sidebar.open, .app.peek .sidebar.open { transition-delay: 0s; }
   .app.rail .sidebar:not(.open) { box-shadow: none; }
 }
 
@@ -1199,6 +1201,8 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .bld-grouphead input[type='text']:focus { background: var(--surface); }
 .bld-fold svg { transition: transform var(--fast) var(--ease); }
 .bld-fold[aria-expanded='false'] svg { transform: rotate(-90deg); }
+.bld-fold:disabled, .bld-groupsum:disabled { cursor: default; opacity: .5; }
+.bld-groupsum:disabled { opacity: 1; pointer-events: none; }
 /* Foldable cards of the course builder: the heading row stays, with a one-line summary while folded. */
 .bld-sechead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .bld-sechead .bld-fold { width: 32px; height: 32px; margin-left: -6px; }
@@ -1787,3 +1791,9 @@ h1, h2, h3, h4, .t-page, .t-section, .t-card, .tcard-title, .cc-title, .bld-card
    ===================================================================================================== */
 .bld-cover:has(img)::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); pointer-events: none; }
 :root[data-theme='dark'] .bld-cover:has(img)::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+/* Long unbroken text (a pasted string, a very long name) wraps inside its box instead of widening the page or running over the next card. */
+.empty-state, .empty, .grp-card, .grp-card b, .grp-card p, .actrow, .profcard, .profcard b, .admdfoot .btn { overflow-wrap: anywhere; min-width: 0; }
+.admdfoot .btn { max-width: 100%; white-space: normal; height: auto; }
+/* The session-ended bar sits under the bell, which floats at the top right of the page on desktop. */
+.sessionbar { margin: 0 60px 16px 0; }
+@media (max-width: 979px) { .sessionbar { margin-right: 0; } }
