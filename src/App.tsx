@@ -210,7 +210,7 @@ function AppInner() {
       <main className="main" id="main" tabIndex={-1} ref={mainRef}>
         <NotificationBell className="notif-desk" />
         {auth.expired && (
-          <div className="card notice row spread" role="alert" style={{ marginBottom: 16 }}>
+          <div className="card notice row spread sessionbar" role="alert">
             <span><b>Your session has ended.</b> What is on this page is still here, but it cannot be saved until you sign in again.</span>
             <button type="button" className="btn sm primary" onClick={signInAgain}>Sign in again</button>
           </div>

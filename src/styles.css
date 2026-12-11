@@ -1792,3 +1792,6 @@ h1, h2, h3, h4, .t-page, .t-section, .t-card, .tcard-title, .cc-title, .bld-card
 /* Long unbroken text (a pasted string, a very long name) wraps inside its box instead of widening the page or running over the next card. */
 .empty-state, .empty, .grp-card, .grp-card b, .grp-card p, .actrow, .profcard, .profcard b, .admdfoot .btn { overflow-wrap: anywhere; min-width: 0; }
 .admdfoot .btn { max-width: 100%; white-space: normal; height: auto; }
+/* The session-ended bar sits under the bell, which floats at the top right of the page on desktop. */
+.sessionbar { margin: 0 60px 16px 0; }
+@media (max-width: 979px) { .sessionbar { margin-right: 0; } }
