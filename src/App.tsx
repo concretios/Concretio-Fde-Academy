@@ -102,7 +102,12 @@ function AppInner() {
     main?.setAttribute('inert', '');
     const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', onEsc);
-    return () => { main?.removeAttribute('inert'); window.removeEventListener('keydown', onEsc); };
+    // Widening to the desktop layout (a rotate or a resize) has no drawer: close it, or the page stays inert and locked.
+    // The menu button is hidden there, so the keyboard lands on the page instead (after the focus trap hands focus back).
+    const wide = window.matchMedia('(min-width: 980px)');
+    const onWide = () => { if (wide.matches) { setOpen(false); requestAnimationFrame(() => main?.focus({ preventScroll: true })); } };
+    wide.addEventListener('change', onWide);
+    return () => { main?.removeAttribute('inert'); window.removeEventListener('keydown', onEsc); wide.removeEventListener('change', onWide); };
   }, [open]);
   // Each page gets its own tab title (its heading), and after a move to another page the keyboard starts at the top of it.
   const mainRef = useRef<HTMLElement>(null);
