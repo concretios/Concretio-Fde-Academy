@@ -12,3 +12,9 @@ export function rankPeople(people: LeaderInput[]): LeaderRow[] {
   for (const r of rows) r.rank = 1 + rows.filter((o) => o.certificates > r.certificates).length;
   return rows;
 }
+
+/** The ranking proper (1 or more certificates, ranks as rankPeople gives them) and, apart from it, everyone with none, by name. */
+export function splitLeaders(people: LeaderInput[]): { ranked: LeaderRow[]; unranked: LeaderRow[] } {
+  const rows = rankPeople(people);
+  return { ranked: rows.filter((r) => r.certificates >= 1), unranked: rows.filter((r) => r.certificates < 1) };
+}

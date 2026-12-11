@@ -170,6 +170,12 @@
 .lb-count small { font-size: var(--fs-label); color: var(--muted); }
 .lb-rank { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border); color: var(--text-2); font-weight: 700; font-variant-numeric: tabular-nums; }
 .lb-rank.is-first { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); }
+.lb-row.is-unranked { grid-template-columns: auto minmax(0, 1fr) auto; }
+.lb-rank.is-none { width: auto; height: 40px; padding: 0 var(--space-3); border-radius: 999px; font-size: var(--fs-meta); white-space: nowrap; }
+.lb-after { margin-top: var(--space-3); }
+.lb-more { margin-top: var(--space-3); color: var(--muted); font-size: var(--fs-meta); }
+.lb-more summary { cursor: pointer; }
+.lb-more ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
 .lb-who { display: flex; align-items: center; gap: var(--space-3); min-width: 0; color: var(--text); }
 .lb-who > span:nth-child(2) { display: grid; min-width: 0; }
 .lb-who b, .lb-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,6 +1,6 @@
 // The leaderboard ranking (src/lib/leaderboard.ts). Run: npm run test:leaderboard
 import assert from 'node:assert/strict';
-import { rankPeople } from '../src/lib/leaderboard';
+import { rankPeople, splitLeaders } from '../src/lib/leaderboard';
 
 const p = (id: string, name: string, certificates: number) => ({ id, name, certificates });
 
@@ -23,5 +23,19 @@ assert.deepEqual(rankPeople([]), []);
 const input = [p('b', 'Bea', 1), p('a', 'Ann', 2)];
 rankPeople(input);
 assert.deepEqual(input.map((x) => x.id), ['b', 'a']);
+
+// splitLeaders: zeros leave the ranking and sit apart, by name; ranks of the rest are unchanged (ties share, next skips)
+const s = splitLeaders([p('z', 'Zed', 0), p('d', 'Dee', 1), p('b', 'Bea', 2), p('y', 'Amy', 0), p('a', 'Ann', 2)]);
+assert.deepEqual(s.ranked.map((x) => x.id), ['a', 'b', 'd']);
+assert.deepEqual(s.ranked.map((x) => x.rank), [1, 1, 3]);
+assert.deepEqual(s.unranked.map((x) => x.id), ['y', 'z']);
+assert.ok(s.unranked.every((x) => x.certificates === 0));
+// a viewer with 0 certificates stays in unranked
+assert.ok(s.unranked.some((x) => x.id === 'z'));
+// all-zero input: nothing ranked, everyone unranked
+const z = splitLeaders([p('b', 'Bea', 0), p('a', 'Ann', 0)]);
+assert.deepEqual(z.ranked, []);
+assert.deepEqual(z.unranked.map((x) => x.id), ['a', 'b']);
+assert.deepEqual(splitLeaders([]), { ranked: [], unranked: [] });
 
 console.log('leaderboard: ok');
