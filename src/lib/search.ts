@@ -34,7 +34,7 @@ export function loadCourseIndex(force = false): Promise<void> {
       }
       courseEntries = e; courseAt = Date.now();
     })
-    .catch(() => { /* search still finds pages and concepts */ })
+    .catch(() => { /* search still finds pages */ })
     .finally(() => { loading = null; });
   return Promise.all([who, loading]).then(() => undefined);
 }

@@ -428,7 +428,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
                   <li key={g.items[0]!.l.id} className={`bld-group${on ? ' on' : ''}${g.moduleId ? ' shared' : ''}`}>
                     <div className="bld-grouphead">
                       <button type="button" className="iconbtn plain bld-fold" onClick={() => fold(g)} disabled={alwaysOpen(g)} aria-expanded={on} aria-label={`${on ? 'Collapse' : 'Expand'} section ${g.section || 'without a name'}`} title={on ? 'Collapse' : 'Expand'}><Icon name="chevronDown" size={18} /></button>
-                      <input type="text" value={g.section} maxLength={LIMITS.section} onChange={(e) => renameSection(ids, e.target.value)} placeholder="Steps without a section" aria-label="Section name" />
+                      <input type="text" value={g.section} maxLength={LIMITS.section} onChange={(e) => { if (alwaysOpen(g)) setUnfolded((x) => new Set(x).add(ids[0]!)); renameSection(ids, e.target.value); }} placeholder="Steps without a section" aria-label="Section name" />
                       <button type="button" className="bld-groupsum muted small" onClick={() => fold(g)} disabled={alwaysOpen(g)} tabIndex={-1}>
                         {g.items.length} step{g.items.length === 1 ? '' : 's'}
                         {quizzes > 0 && `, ${quizzes} quiz${quizzes === 1 ? '' : 'zes'}`}

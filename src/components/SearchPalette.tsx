@@ -55,7 +55,7 @@ export function SearchPalette() {
       <div className="phead">
         <input
           ref={inputRef} type="text" value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder="Search courses, lessons, concepts, exercises..." aria-label="Search"
+          placeholder="Search courses, lessons, pages..." aria-label="Search"
           role="combobox" aria-expanded aria-controls="search-results" aria-activedescendant={results[i] ? 'sr-' + results[i].id : undefined}
         />
         <CloseButton onClick={() => setSearchOpen(false)} />
