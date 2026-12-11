@@ -1201,6 +1201,8 @@ tr.mbroff .mbrwho b { color: var(--muted); }
 .bld-grouphead input[type='text']:focus { background: var(--surface); }
 .bld-fold svg { transition: transform var(--fast) var(--ease); }
 .bld-fold[aria-expanded='false'] svg { transform: rotate(-90deg); }
+.bld-fold:disabled, .bld-groupsum:disabled { cursor: default; opacity: .5; }
+.bld-groupsum:disabled { opacity: 1; pointer-events: none; }
 /* Foldable cards of the course builder: the heading row stays, with a one-line summary while folded. */
 .bld-sechead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .bld-sechead .bld-fold { width: 32px; height: 32px; margin-left: -6px; }
