@@ -1,138 +1,198 @@
-import { memo, useState } from 'react';
-import { syncLabel } from '../pages/Login';
-import { useAuth } from '../lib/auth';
+import { memo, useEffect, useState, type ReactNode, type Ref } from 'react';
+import { roleOf, useAuth, type Role } from '../lib/auth';
 import { href } from '../lib/router';
-import { PAGES } from '../lib/search';
-import { nextAction, overall } from '../lib/stats';
-import { actions, streak, useProgress } from '../lib/store';
+import { actions, useProgress } from '../lib/store';
 import { Icon, type IconName } from '../ui/icons';
 import { modKey, setSearchOpen } from './SearchPalette';
-import { TreeButton } from './Tree';
+import { ProfileMenu } from './ProfileMenu';
+import { useMenuCourses } from '../pages/Courses';
+import { coursePct } from '../lib/people';
 
 const BASE = import.meta.env.BASE_URL;
 export const LOGO_FULL = `${BASE}brand/concretio-logo-white.webp`;
 export const LOGO_MARK = `${BASE}brand/concretio-balloon.webp`;
 
-const ICON: Record<string, IconName> = {
-  start: 'flag', '': 'grid', journey: 'route', salesforce: 'award', wall: 'flag', tiers: 'award', setup: 'pencil', path: 'list', resources: 'book', glossary: 'list',
-  playground: 'play', knowledge: 'help', assignments: 'pencil', final: 'award', progress: 'chart',
-};
-
-// Same pages as search, grouped the way a learner thinks: learn it, practice it, prove it.
-const SECTIONS: [string, string[]][] = [
-  ['Learn', ['start', '', 'journey', 'salesforce', 'wall', 'tiers', 'path', 'resources', 'glossary', 'setup']],
-  ['Practice', ['playground', 'knowledge', 'assignments']],
-  ['Prove', ['final', 'progress']],
-];
-// What a first-time visitor sees. Everything else is one click away under "More pages".
-const CORE = new Set(['start', '', 'journey', 'resources', 'glossary', 'playground']);
-const MORE_KEY = 'cca-nav-more';
-const labelOf = (k: string) => PAGES.find((p) => p[0] === k)?.[1] ?? k;
-
 interface Props {
-  active: string; // key of the highlighted page, updates immediately on click
+  active: string; // first part of the route, updates immediately on click
+  /** Second part of the route, for example the course link in #/courses/onboarding. */
+  activeSub?: string;
   open: boolean; // mobile drawer
   collapsed: boolean;
+  /** The sidebar is unlocked (collapsed to a rail) but open for now because the pointer is over it. */
+  peeking?: boolean;
   onToggleCollapsed: () => void;
+  onPeek?: (on: boolean) => void;
   onHelp: () => void;
+  /** The aside itself, so the shell can trap focus in it while it is the mobile drawer. */
+  asideRef?: Ref<HTMLElement>;
 }
 
-function SidebarView({ active, open, collapsed, onToggleCollapsed, onHelp }: Props) {
+/** Does this person review any course, and how many hand-ins wait for them. Looked up again when the page changes. */
+function useReviewSummary(enabled: boolean, page: string): { reviewer: boolean; pending: number } {
+  const [s, set] = useState({ reviewer: false, pending: 0 });
+  useEffect(() => {
+    if (!enabled) { set({ reviewer: false, pending: 0 }); return; }
+    let live = true;
+    fetch('/api/reviews/summary', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (live && j) set({ reviewer: !!j.reviewer, pending: Number(j.pending) || 0 }); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [enabled, page]);
+  return s;
+}
+
+type Link = { to: string; label: string; icon: IconName; title: string; on: boolean };
+
+/** How many courses the menu lists before "View all": the rest are one click away in My learning, which has search. */
+const MENU_COURSES = 5;
+
+// Open or closed, per group, remembered in this browser. Every group starts open.
+const OPEN_KEY = 'nav-groups-closed';
+const readClosed = (): string[] => { try { return JSON.parse(localStorage.getItem(OPEN_KEY) || '[]') as string[]; } catch { return []; } };
+
+/**
+ * A titled group that folds, like the sections of Hire: a header with its count and a chevron. Going to a page in a
+ * folded group opens it, so the highlight is never hidden; it can be folded again. On the icon rail there is no
+ * header to click, so the items always show.
+ */
+function NavGroup({ id, title, count, rail, holdsActive, children }: { id: string; title: string; count: number; rail: boolean; holdsActive: boolean; children: ReactNode }) {
+  const [closed, setClosed] = useState(() => readClosed().includes(id) && !holdsActive);
+  const save = (next: boolean) => {
+    setClosed(next);
+    try { const all = readClosed().filter((x) => x !== id); localStorage.setItem(OPEN_KEY, JSON.stringify(next ? [...all, id] : all)); } catch { /* private mode */ }
+  };
+  useEffect(() => { if (holdsActive && closed) save(false); }, [holdsActive]); // eslint-disable-line react-hooks/exhaustive-deps
+  const open = rail || !closed;
+  const toggle = () => save(!closed);
+  const bodyId = `navgroup-${id}`;
+  return (
+    <div className={`navgroup fold${open ? ' open' : ''}${holdsActive ? ' has-active' : ''}`}>
+      <button type="button" className="navtoggle lbl" onClick={toggle} aria-expanded={open} aria-controls={bodyId}
+        title={open ? `Fold ${title}` : `Show ${title}`}>
+        <span className="navtoggle-name">{title}</span>
+        <span className="navcount">{count}</span>
+        <Icon name="chevronDown" size={14} />
+      </button>
+      {open && <div className="navbody" id={bodyId}>{children}</div>}
+    </div>
+  );
+}
+
+// The menu is the same on every page. A course never expands inside it.
+// What changes is the role: a learner sees Home and courses, a manager adds the team, an admin adds the admin pages.
+function linksFor(role: Role, active: string, sub?: string): { home: Link[]; manage: Link[] } {
+  const home: Link[] = [{ to: '#/', label: 'Home', icon: 'home', title: role === 'admin' ? 'Admin dashboard' : role === 'manager' ? 'Team dashboard' : 'Home: your courses', on: active === '' }];
+  home.push({ to: '#/insights', label: 'Insights', icon: 'chart', title: role === 'learner' ? 'Your time, streak and quiz results' : role === 'manager' ? 'Your insights and your team' : 'Your insights and the whole organisation', on: active === 'insights' });
+  if (role !== 'learner') home.push({ to: '#/courses', label: 'My learning', icon: 'book', title: 'Your own courses and progress', on: active === 'courses' && !sub });
+  const manage: Link[] = [];
+  if (role === 'admin') manage.push({ to: '#/team', label: 'Teams', icon: 'users', title: 'Every team: attention list and progress by course', on: active === 'team' });
+  if (role === 'admin') manage.push({ to: '#/groups', label: 'Groups', icon: 'grid', title: 'People grouped across managers, to assign courses and due dates at once', on: active === 'groups' });
+  if (role !== 'learner') manage.push({ to: '#/due', label: 'Due dates', icon: 'calendar', title: role === 'admin' ? 'Set when a course should be finished, with reminders' : 'Set when your team should finish a course, with reminders', on: active === 'due' });
+  if (role === 'admin') {
+    manage.push({ to: '#/build', label: 'Course builder', icon: 'layers', title: 'Create, edit, publish and archive courses', on: active === 'build' });
+    manage.push({ to: '#/certificates', label: 'Certificates', icon: 'award', title: 'Every certificate issued, with revoke', on: active === 'certificates' });
+    manage.push({ to: '#/users', label: 'Members and roles', icon: 'pencil', title: 'Members, roles and teams', on: active === 'users' });
+    manage.push({ to: '#/activity', label: 'Activity log', icon: 'list', title: 'Who changed what', on: active === 'activity' });
+  }
+  return { home, manage };
+}
+
+function SidebarView({ active, activeSub, open, collapsed, peeking = false, onToggleCollapsed, onPeek, onHelp, asideRef }: Props) {
   const p = useProgress();
   const auth = useAuth();
-  const o = overall(p);
-  const st = streak(p.days);
-  const next = nextAction(p);
   const dark = p.theme === 'dark';
-  const [more, setMore] = useState(() => { try { return localStorage.getItem(MORE_KEY) === '1'; } catch { return false; } });
-  const toggleMore = () => setMore((m) => { const n = !m; try { localStorage.setItem(MORE_KEY, n ? '1' : '0'); } catch { /* ignore */ } return n; });
-  const career = p.profile.goal === 'career';
-  const visible = (k: string) => {
-    if (k === 'start') return !started || active === 'start';
-    if (k === 'setup') return auth.status === 'user' && (more || active === 'setup');
-    if (k === 'salesforce') return !!p.profile.sf || p.profile.all || active === 'salesforce';
-    if (k === 'wall') return !!p.profile.sf || more || active === 'wall';
-    if (k === 'tiers') return career || more || active === 'tiers';
-    return CORE.has(k) || more || active === k;
-  };
-  // "Start here" is for the first visit only. Once a level is picked or a lesson opened it only adds noise.
-  const started = !!p.track || Object.keys(p.lessonsViewed).length > 0 || o.done > 0;
+  const role = roleOf(auth.user);
+  const signedIn = auth.status === 'user' && !!auth.user;
+  const courses = useMenuCourses(signedIn);
+  const { home, manage } = linksFor(role, active, activeSub);
+  const reviews = useReviewSummary(signedIn, active);
+  if (reviews.reviewer) home.push({ to: '#/reviews', label: reviews.pending ? `Reviews (${reviews.pending})` : 'Reviews', icon: 'check', title: 'Hand-ins and final assessments waiting for your review', on: active === 'reviews' });
+  const rail = collapsed && !peeking && !open;
+  // In progress first, then not started, then finished; the course you are on always shows, even past the limit.
+  const pctOf = (c: (typeof courses)[number]) => coursePct(c, p.courses[c.id]);
+  const started = (c: (typeof courses)[number]) => !!p.courses[c.id];
+  const rank = (c: (typeof courses)[number]) => { const v = pctOf(c); return v >= 100 ? 2 : started(c) ? 0 : 1; };
+  const isOn = (c: (typeof courses)[number]) => active === 'courses' && activeSub === c.slug;
+  const ordered = courses.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map((x) => x.c);
+  const shown = ordered.slice(0, MENU_COURSES);
+  const current = ordered.find(isOn);
+  if (current && !shown.includes(current)) shown.push(current);
+  const hidden = ordered.length - shown.length;
+  const link = (l: Link) => (
+    <a key={l.to} href={l.to} className={l.on ? 'active' : ''} title={l.title} aria-current={l.on ? 'page' : undefined}>
+      <Icon name={l.icon} /><span className="lbl">{l.label}</span>
+    </a>
+  );
   return (
-    <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Main navigation">
+    <aside ref={asideRef} className={`sidebar ${open ? 'open' : ''}`} aria-label="Main navigation" onMouseEnter={() => onPeek?.(true)} onMouseLeave={() => onPeek?.(false)}>
       <div className="brand">
-        <a href="#/" className="brandlink" aria-label="Concretio FDE Academy, home">
-          <img className="logo-full" src={LOGO_FULL} alt="Concretio" height={26} />
-          <img className="logo-mark" src={LOGO_MARK} alt="Concretio" width={30} height={30} />
+        <a href="#/" className="brandlink" aria-label="Concretio Academy, home">
+          <img className="logo-full" src={LOGO_FULL} alt="Concretio" height={32} />
+          <img className="logo-mark" src={LOGO_MARK} alt="Concretio" width={32} height={32} />
         </a>
-        <button className="iconbtn collapse-btn" onClick={onToggleCollapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${collapsed ? 'Expand' : 'Collapse'} sidebar ([)`}>
-          <Icon name={collapsed ? 'chevronsRight' : 'chevronsLeft'} />
+        <button className="iconbtn collapse-btn" onClick={onToggleCollapsed}
+          aria-label={collapsed || peeking ? 'Lock the sidebar open' : 'Unlock: collapse the sidebar, open it on hover'}
+          title={collapsed || peeking ? 'Lock the sidebar open ([)' : 'Collapse; it opens when you hover ([)'}>
+          <Icon name={collapsed || peeking ? 'chevronsRight' : 'chevronsLeft'} />
         </button>
       </div>
-      <div className="product lbl">FDE Academy</div>
 
+      <div className="product lbl">Academy</div>
       <button className="searchbtn" onClick={() => setSearchOpen(true)} title={`Search (${modKey} K)`}>
         <Icon name="search" /><span className="lbl">Search</span><kbd className="lbl">{modKey} K</kbd>
       </button>
 
-      <a className="continue" href={next.href} title={`${next.label}: ${next.why}`}>
-        <span className="lbl"><small>{next.verb}</small><b>{next.target}</b></span>
-        <Icon name="arrow" />
-      </a>
-
-      <TreeButton />
-
       <nav className="nav" aria-label="Pages">
-        {SECTIONS.map(([title, keys]) => ({ title, keys: keys.filter(visible) })).filter((s) => s.keys.length > 0).map(({ title, keys }) => (
-          <div key={title} className="navgroup">
-            <div className="navhead lbl">{title}</div>
-            {keys.map((k) => (
-              <a key={k} href={k ? href(k) : '#/'} className={active === k ? 'active' : ''} title={labelOf(k)} aria-current={active === k ? 'page' : undefined}>
-                <Icon name={ICON[k] ?? 'list'} /><span className="lbl">{labelOf(k)}</span>
+        <div className="navgroup">{home.map(link)}</div>
+        {courses.length > 0 && <NavGroup id="courses" title="Courses" count={courses.length} rail={rail} holdsActive={!!current}>
+          {shown.map((c) => {
+            const on = isOn(c);
+            const v = pctOf(c);
+            return (
+              <a key={c.id} href={href('courses', c.slug)} className={on ? 'active' : ''} title={`${c.title}${v ? `, ${v}% done` : ''}`} aria-current={on ? 'page' : undefined}>
+                <Icon name="book" /><span className="lbl">{shortTitle(c.title)}</span>
+                {v >= 100 && <span className="navdone lbl" aria-label="finished"><Icon name="check" size={13} /></span>}
               </a>
-            ))}
-          </div>
-        ))}
-        <button type="button" className="morebtn" onClick={toggleMore} aria-expanded={more} title={more ? 'Show fewer pages' : 'Show every page'}>
-          <Icon name="list" /><span className="lbl">{more ? 'Show fewer pages' : 'More pages'}</span>
-        </button>
-        {auth.user?.admin && (
-          <div className="navgroup">
-            <div className="navhead lbl">Admin</div>
-            <a href="#/admin" className={active === 'admin' ? 'active' : ''} title="Cohort progress" aria-current={active === 'admin' ? 'page' : undefined}>
-              <Icon name="chart" /><span className="lbl">Cohort</span>
+            );
+          })}
+          {hidden > 0 && (
+            <a href="#/courses" className={`navmore${active === 'courses' && !activeSub && role === 'learner' ? ' active' : ''}`} title="Every course, with search">
+              <Icon name="more" /><span className="lbl">View all {courses.length} courses</span>
             </a>
-          </div>
+          )}
+        </NavGroup>}
+        {manage.length > 0 && (
+          <NavGroup id="manage" title={role === 'admin' ? 'Manage' : 'My team'} count={manage.length} rail={rail} holdsActive={manage.some((l) => l.on)}>
+            {manage.map(link)}
+          </NavGroup>
         )}
       </nav>
 
       <div className="side-foot">
-        <div className="sideprogress lbl">
-          <div className="sp-row"><span>{o.pct}% complete</span><span>{st.current} day streak</span></div>
-          <div className="sp-bar" role="progressbar" aria-valuenow={o.pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${o.pct}%` }} /></div>
-        </div>
-        {auth.status === 'user' && auth.user ? (
-          <a className="account" href="#/login" title={`${auth.user.email}: ${syncLabel(auth)}`}>
-            <span className="avatar">{(auth.user.name || auth.user.email)[0].toUpperCase()}</span>
-            <span className="lbl"><b>{auth.user.name}</b><small className={auth.sync === 'error' ? 'warnText' : ''}>{syncLabel(auth)}</small></span>
-          </a>
+        {signedIn ? (
+          <ProfileMenu onHelp={onHelp} />
         ) : (
-          <a className="account" href="#/login" title="Sign in to save progress across devices">
-            <span className="avatar"><Icon name="login" size={16} /></span>
-            <span className="lbl"><b>Sign in</b><small>{auth.status === 'unavailable' ? 'Server offline, saving locally' : 'Save progress to your account'}</small></span>
-          </a>
+          <>
+            <a className="account" href="#/login" title="Sign in to save progress across devices">
+              <span className="avatar"><Icon name="login" size={16} /></span>
+              <span className="lbl"><b>Sign in</b><small>{auth.status === 'unavailable' ? 'Server offline, saving locally' : 'Save progress to your account'}</small></span>
+            </a>
+            {/* Signed-in people get the theme and shortcuts in the profile menu; guests have no menu, so they keep these. */}
+            <div className="footbtns">
+              <button className="iconbtn" onClick={() => actions.setTheme(dark ? 'light' : 'dark')} title={dark ? 'Switch to light theme' : 'Switch to dark theme'} aria-label="Toggle theme">
+                <Icon name={dark ? 'sun' : 'moon'} />
+              </button>
+              <button className="iconbtn" onClick={onHelp} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+                <Icon name="keyboard" />
+              </button>
+            </div>
+          </>
         )}
-        <div className="footbtns">
-          <button className="iconbtn" onClick={() => actions.setTheme(dark ? 'light' : 'dark')} title={dark ? 'Switch to light theme' : 'Switch to dark theme'} aria-label="Toggle theme">
-            <Icon name={dark ? 'sun' : 'moon'} />
-          </button>
-          <button className="iconbtn" onClick={onHelp} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
-            <Icon name="keyboard" />
-          </button>
-        </div>
       </div>
     </aside>
   );
 }
+
+// The menu has little room: "Onboarding: your first week at Concretio" shows as "Onboarding".
+const shortTitle = (t: string) => t.split(':')[0]!.trim();
 
 // Re-render only when navigation or progress actually changes, not when the page content does.
 export const Sidebar = memo(SidebarView);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { signOut, signIn, useAuth } from '../lib/auth';
+import { signIn, useAuth } from '../lib/auth';
+import { leaveAccount } from '../lib/leave';
 import { go } from '../lib/router';
 import { Badge, Button, Card, PageHead } from '../ui';
 
@@ -23,6 +24,9 @@ export function LoginPage() {
   useEffect(() => {
     fetch('/api/auth/config', { credentials: 'same-origin' }).then((r) => r.json()).then((c) => setGoogleOn(!!c.google)).catch(() => setGoogleOn(false));
   }, []);
+  // Signing in from #/login (a bookmark or the sign in link) goes straight to Home, not to this account card.
+  const signedIn = auth.status === 'user' && !!auth.user;
+  useEffect(() => { if (signedIn) window.location.replace(`${window.location.pathname}${window.location.search}#/`); }, [signedIn]);
 
   if (auth.status === 'user' && auth.user) {
     return (
@@ -33,10 +37,10 @@ export function LoginPage() {
             <div><b>{auth.user.name}</b><div className="muted small">{auth.user.email}</div></div>
             <Badge tone={auth.sync === 'error' ? 'warn' : 'ok'}>{syncLabel(auth)}</Badge>
           </div>
-          <p className="muted small" style={{ marginTop: 10 }}>Your progress, quiz scores and assignments sync automatically and follow you to any device.</p>
+          <p className="muted small lc-note">Your progress, quiz scores and assignments sync automatically and follow you to any device.</p>
           <div className="row">
-            <Button variant="primary" onClick={() => go()}>Back to dashboard</Button>
-            <Button onClick={() => { void signOut().then(() => go()); }}>Sign out</Button>
+            <Button variant="primary" onClick={() => go()}>Back to Home</Button>
+            <Button onClick={() => { void leaveAccount(false).then((out) => { if (out) go(); }); }}>Sign out</Button>
           </div>
         </Card>
       </>
@@ -50,7 +54,7 @@ export function LoginPage() {
         <Card>
           <p>The API server is not reachable, so progress is saved in this browser only. Everything else works normally.</p>
           <p className="small muted">Running locally? Start both the web app and the API with <code>npm run dev:full</code>, then reload. On a deployed site, check <code>/api/health</code> and that <code>JWT_SECRET</code> and <code>DATABASE_URL</code> are set.</p>
-          <div className="row"><Button variant="primary" onClick={() => window.location.reload()}>Retry</Button><Button onClick={() => go()}>Back to dashboard</Button></div>
+          <div className="row"><Button variant="primary" onClick={() => window.location.reload()}>Retry</Button><Button onClick={() => go()}>Back to Home</Button></div>
         </Card>
       </>
     );
@@ -69,12 +73,12 @@ export function LoginPage() {
       <PageHead kicker="Account" title={mode === 'login' ? 'Sign in to save your progress' : 'Create your account'}>
         Progress you already made in this browser is kept and merged into your account, so nothing is lost.
       </PageHead>
-      <div style={{ maxWidth: 440 }}>
+      <div className="lc-loginwrap">
         <Card>
           {googleOn && (
             <>
-              <a className="btn" href="/api/auth/google" style={{ display: 'block', textAlign: 'center' }}>Continue with Google</a>
-              <p className="small muted" style={{ textAlign: 'center', margin: '10px 0' }}>or use your email and password</p>
+              <a className="btn lc-google" href="/api/auth/google">Continue with Google</a>
+              <p className="small muted lc-or">or use your email and password</p>
             </>
           )}
           <form onSubmit={submit} className="stack" aria-label={mode === 'login' ? 'Sign in' : 'Create account'}>
@@ -83,17 +87,17 @@ export function LoginPage() {
             )}
             <label>Work email<input type="text" inputMode="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required /></label>
             <label>Password
-              <input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'} required style={{ width: '100%', background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 9, padding: '8px 10px', font: 'inherit' }} />
+              <input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'} required />
             </label>
             {error && <div className="feedback bad" role="alert">{error}</div>}
             <Button variant="primary" type="submit" disabled={busy || !email || !password}>{busy ? 'Please wait...' : mode === 'login' ? 'Sign in' : 'Create account'}</Button>
           </form>
-          <p className="small muted" style={{ marginTop: 12 }}>
+          <p className="small muted lc-note">
             {mode === 'login' ? 'New here? ' : 'Already have an account? '}
             <a href="#/login" onClick={(e) => { e.preventDefault(); setMode(mode === 'login' ? 'signup' : 'login'); setError(''); }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</a>
           </p>
         </Card>
-        <p className="small muted" style={{ marginTop: 10 }}>You can keep learning without an account. Signing in only adds cloud saving.</p>
+        <p className="small muted lc-p0">You can keep learning without an account. Signing in only adds cloud saving.</p>
       </div>
     </>
   );

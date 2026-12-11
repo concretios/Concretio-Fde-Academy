@@ -1,0 +1,20 @@
+/* Confirm dialog (src/ui/confirm.tsx). A tone icon, the question, an optional explanation, and a footer band with the two buttons.
+   Positioned with auto margins, not a transform: motion owns the transform while the dialog animates (see Modal.tsx). */
+.cfm { position: fixed; top: min(18dvh, 140px); left: 0; right: 0; margin-inline: auto; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - min(18dvh, 140px) - 12px); display: flex; flex-direction: column; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow-lg); }
+.cfm-main { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--space-4); padding: var(--space-5) var(--space-5) var(--space-4); overflow-y: auto; }
+.cfm-ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
+.cfm.danger .cfm-ic { background: var(--bad-soft); color: var(--bad); }
+.cfm.primary .cfm-ic { background: var(--accent-soft); color: var(--accent-ink); }
+.cfm-text { min-width: 0; padding-top: 2px; }
+.cfm-title { margin: 0; font-size: 1.125rem; line-height: 1.35; font-weight: 600; letter-spacing: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.cfm-body { margin: var(--space-2) 0 0; color: var(--muted); font-size: .9375rem; line-height: 1.5; overflow-wrap: anywhere; text-wrap: pretty; }
+.cfm-field { display: grid; gap: 6px; margin-top: var(--space-3); font-size: .875rem; }
+.cfm-field > span { display: block; color: var(--text-2, var(--muted)); }
+.cfm-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-5); background: var(--surface2); border-top: 1px solid var(--border); }
+.cfm-foot .btn { min-width: 96px; justify-content: center; }
+@media (max-width: 479px) {
+  .cfm-main { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4); }
+  .cfm-ic { width: 40px; height: 40px; }
+  .cfm-foot { padding: var(--space-3) var(--space-4); }
+  .cfm-foot .btn { flex: 1 1 0; }
+}

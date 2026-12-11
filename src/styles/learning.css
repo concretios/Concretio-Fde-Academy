@@ -1,0 +1,210 @@
+/* Area stylesheet: learning.
+   Owner: the learning page agent (Phase B, Task 6-8). Page-specific CSS for that area moves here; shared tokens,
+   the shell and the table system stay in src/styles.css, which is imported first. */
+
+/* ---------- Shared bits of the learning pages ---------- */
+.lf-num { font-variant-numeric: tabular-nums; }
+.lf-doc { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.lf-doc > .page-head { margin-bottom: 0; }
+.lf-doc > .callout, .lf-doc > .card { margin: 0; }
+.lf-badges { gap: var(--space-2); margin-top: calc(-1 * var(--space-3)); }
+.lf-details { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
+.lf-details > summary { cursor: pointer; font-weight: 600; }
+.lf-details[open] > summary { margin-bottom: var(--space-2); }
+.lf-self { display: flex; flex-direction: column; gap: var(--space-3); }
+.lf-self > p { margin: 0; }
+.lf-self textarea { width: 100%; }
+
+/* Toolbar: summary strip on the left, filter chips on the right. */
+.lf-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-4); }
+.lf-summary { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font-size: var(--fs-meta); color: var(--muted); }
+.lf-summary b { font-family: var(--head); font-size: 1.0625rem; font-weight: 600; color: var(--text); }
+
+/* Filter chips: the pressed chip carries the selection (blue means selected). */
+.lf-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.lf-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 34px; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: 99px; background: var(--surface); color: var(--text-2); font: inherit; font-size: var(--fs-meta); font-weight: 600; cursor: pointer; transition: background var(--fast), border-color var(--fast), color var(--fast); }
+.lf-chip:hover { background: var(--hover); }
+.lf-chip:active { transform: none; filter: brightness(.97); }
+.lf-chip[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.lf-chip-n { min-width: 20px; padding: 0 6px; border-radius: 99px; background: var(--surface3); color: var(--text-2); font-size: var(--fs-label); text-align: center; font-variant-numeric: tabular-nums; }
+.lf-chip[aria-pressed='true'] .lf-chip-n { background: var(--surface); color: var(--accent-ink); }
+
+/* Small meta chip on a card (minutes, counts). */
+.lf-metachip { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 99px; background: var(--surface2); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-label); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ---------- Assignments list ---------- */
+.lf-acards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.lf-acard .tcard-desc { min-height: calc(2 * 1.5em); }
+.lf-acard .tcard-title { min-height: calc(2 * 1.35em); }
+.lf-acard-prog { margin-top: auto; }
+.lf-acard-prog > span { flex: none; white-space: nowrap; }
+.lf-acard-foot { display: flex; align-items: center; gap: var(--space-1); color: var(--link); }
+.lf-acard-foot .icon, .lf-acard-foot svg { transition: transform var(--fast); }
+.lf-acard:hover .lf-acard-foot svg { transform: translateX(2px); }
+.lf-acard:hover .t-link { color: var(--link-hover); text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .lf-acard-foot svg { transition: none; } .lf-acard:hover .lf-acard-foot svg { transform: none; } }
+/* One collapsible section per module. Its radius is the card radius (12) plus the 12 px of padding around the cards, so the corners stay concentric. From 1100 px two modules sit side by side so the right side is used;
+   each card list then fits one or two columns of its own half. */
+.lf-agroups { display: grid; gap: var(--space-4); align-items: start; }
+@media (min-width: 1100px) { .lf-agroups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.lf-agroup { min-width: 0; display: block; background: var(--surface); border: 1px solid var(--border); border-radius: calc(var(--radius) + var(--space-3)); padding: var(--space-3) var(--space-4); }
+.lf-agroup[open] > .lf-acards { margin-top: var(--space-3); }
+.lf-ahead { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; list-style: none; border-radius: var(--radius-sm); }
+.lf-ahead::-webkit-details-marker { display: none; }
+.lf-ahead:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
+.lf-ahead h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-achev { display: inline-flex; line-height: 0; color: var(--muted); transition: transform var(--fast); }
+.lf-agroup:not([open]) .lf-achev { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .lf-achev { transition: none; } }
+
+/* ---------- Learning path: one module card per module, same slots in every card ---------- */
+.lf-mods { grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); }
+.lf-mod { cursor: default; }
+.lf-mod.active { border-color: var(--accent); }
+.lf-mod-top { align-items: flex-start; }
+.lf-modnum { font-family: var(--head); font-weight: 600; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.lf-mod-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); min-width: 0; }
+.lf-mod-desc { min-height: calc(2 * 1.5em); }
+.lf-mod-req { display: grid; gap: var(--space-1); }
+.lf-warn { color: var(--warn); font-weight: 500; }
+.lf-mod-prog { display: grid; gap: var(--space-2); }
+.lf-mod-out > summary { cursor: pointer; font-size: var(--fs-meta); font-weight: 600; color: var(--text-2); }
+.lf-mod-out ul { margin: var(--space-2) 0 0; padding-left: 20px; font-size: var(--fs-meta); color: var(--text-2); }
+.lf-lrows { display: grid; gap: var(--space-2); }
+.lf-lrow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); text-decoration: none; font-size: .875rem; transition: background var(--fast), border-color var(--fast); }
+.lf-lrow:hover { background: var(--hover); border-color: var(--border-strong); }
+.lf-lrow.asg { border-style: dashed; }
+.lf-lrow.next { border-color: var(--accent); border-style: solid; background: var(--accent-soft); }
+.lf-lrow.done .lf-lrow-t { color: var(--text-2); }
+.lf-lrow-t { min-width: 0; }
+.lf-lrow > .t-meta { flex: none; white-space: nowrap; }
+.page-head + .scopebar { margin: calc(-1 * var(--space-2)) 0 0; }
+
+/* ---------- Knowledge checks ---------- */
+.lf-qcard .tcard-title { min-height: calc(2 * 1.35em); }
+
+/* ---------- Lesson: outline / content / side panel ---------- */
+.lf-lgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.lf-lmain { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.lf-lmain > .insight, .lf-lmain > .callout, .lf-lmain > .card { margin: 0; }
+.lf-objectives ul { margin: var(--space-2) 0 0; padding-left: 20px; }
+.lf-lbody > .block:first-child { margin-top: 0; }
+.lf-lbody .rich p, .lf-lbody .rich ul, .lf-lbody .rich ol, .lf-lbody > p { max-width: 72ch; }
+.lf-h2 { font-size: 1.1875rem; }
+.lf-quiz { display: grid; gap: var(--space-2); scroll-margin-top: var(--space-4); }
+.lf-quiz > p { margin: 0 0 var(--space-2); }
+.lf-next { display: grid; gap: var(--space-2); }
+.lf-next h3 { margin: 0; }
+.lf-next p { margin: 0; }
+.lf-lnav { margin-top: var(--space-2); }
+.lf-narrow-tools { align-items: flex-start; }
+.lf-outline { display: none; }
+.lf-lside { min-width: 0; }
+.lf-sidecard { display: grid; gap: var(--space-4); }
+.lf-sidebadges { gap: var(--space-2); }
+.lf-sideprog { display: grid; gap: var(--space-2); }
+.lf-wide-only { display: none; }
+.rich-h[id] { scroll-margin-top: var(--space-4); }
+
+@media (min-width: 1200px) {
+  .lf-lgrid { grid-template-columns: 200px minmax(0, 1fr) 260px; gap: var(--space-6); }
+  .lf-lgrid.no-outline { grid-template-columns: minmax(0, 1fr) 260px; }
+  .lf-outline { display: grid; gap: var(--space-2); position: sticky; top: var(--space-4); max-height: calc(100vh - 32px); overflow-y: auto; scrollbar-width: thin; }
+  .lf-outline ol { list-style: none; margin: 0; padding: 0 0 0 var(--space-3); border-left: 2px solid var(--border); display: grid; gap: var(--space-2); }
+  .lf-outline .linklike { text-decoration: none; color: var(--text-2); font-size: var(--fs-meta); line-height: 1.45; }
+  .lf-outline .linklike:hover { color: var(--link); text-decoration: underline; }
+  .lf-lside { position: sticky; top: var(--space-4); }
+  .lf-narrow-tools { display: none; }
+  .lf-wide-only { display: inline-flex; justify-self: start; }
+}
+
+/* ---------- Quiz: answer feedback (120 ms) and result card ---------- */
+.lf-qhead { margin-bottom: var(--space-2); }
+.lf-quizq { margin-top: var(--space-3); display: grid; gap: var(--space-2); }
+.lf-quizq .opt { margin: 0; padding: 12px 16px; border-radius: var(--radius-sm); transition: background 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out; }
+.lf-quizq .opt:hover:not(:disabled) { background: var(--hover); }
+.lf-quizq .opt:active:not(:disabled) { background: var(--surface2); box-shadow: inset 0 1px 2px rgba(15, 23, 42, .12); }
+.lf-quizq .opt.sel { box-shadow: inset 3px 0 0 var(--accent); }
+.lf-quizq .opt.right { box-shadow: inset 3px 0 0 var(--ok); }
+.lf-quizq .opt.wrong { box-shadow: inset 3px 0 0 var(--bad); }
+.lf-quizq .opt .why { color: var(--text-2); animation: lf-reveal 140ms ease-out; }
+.lf-qfoot { margin-top: var(--space-2); }
+.lf-result { margin: 0; display: grid; gap: var(--space-1); padding: var(--space-4) var(--space-5); border-radius: var(--radius); animation: lf-reveal 150ms ease-out; }
+.lf-result:not(.ok):not(.bad) { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); }
+.lf-result h3 { margin: 0; font-family: var(--head); font-size: 1.1875rem; font-variant-numeric: tabular-nums; }
+.lf-result p { margin: 0; }
+.lf-qreview { display: grid; gap: var(--space-2); }
+@keyframes lf-reveal { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lf-quizq .opt, .lf-quizq .opt .why, .lf-result { transition: none; animation: none; } }
+.lf-result > .btn { justify-self: start; margin-top: var(--space-2); }
+
+/* ---------- Playground ---------- */
+.lf-playgrid { margin: 0; }
+.lf-playgrid .pghead { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-playgrid .pgitem { display: grid; gap: 2px; font-weight: 500; }
+
+/* ---------- Resources and Go deeper: one resource card ---------- */
+.lf-filters { display: grid; gap: var(--space-3); }
+.page-gap > .lf-filters + .dsec, .page-gap > .lf-starters { margin: 0; }
+.lf-res { padding: 0; gap: 0; }
+.lf-res:hover { border-color: var(--border-strong); }
+.lf-res .reslink { display: flex; flex-direction: column; gap: var(--space-3); padding: 20px; flex: 1; border-radius: inherit; transition: background var(--fast); }
+.lf-res .reslink:hover { background: var(--hover); }
+.lf-res .reslink b.tcard-title { color: var(--link); }
+.lf-res .reslink:hover b.tcard-title { color: var(--link-hover); text-decoration: underline; }
+.lf-res .tcard-meta { margin-top: auto; }
+.lf-res-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
+.lf-res-lessons { padding: 0 20px 16px; margin-top: calc(-1 * var(--space-1)); }
+.lf-deeper { align-items: start; }
+.lf-deepcol { display: grid; gap: var(--space-3); }
+#go-deeper { display: grid; gap: var(--space-2); }
+#go-deeper > p { margin: 0 0 var(--space-2); }
+
+/* ---------- Final assessment ---------- */
+.lf-part { gap: var(--space-3); }
+.lf-part > p, .lf-part > .card { margin: 0; }
+.lf-part .dsec-head { margin-bottom: 0; }
+.lf-note { margin: 0; }
+.lf-act { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.lf-tasks { display: grid; gap: var(--space-4); }
+.lf-task { display: grid; gap: var(--space-3); margin: 0; }
+.lf-task > * { margin: 0; }
+.lf-proof { gap: var(--space-2) var(--space-5); }
+
+/* ---------- Salesforce program ---------- */
+.lf-notes { display: grid; gap: var(--space-4); }
+.lf-sfnote { margin: 0; line-height: 1.5; }
+.lf-sfnote .t-meta { font-size: var(--fs-desc); }
+.lf-facts { margin-top: 0; }
+.lf-facts > div > span:not(.t-meta) { font-size: var(--fs-card); font-weight: 600; }
+.lf-sfbar { margin: var(--space-3) 0; }
+.lf-sfp { margin: 0; }
+.lf-level { gap: var(--space-3); }
+.lf-stage { display: grid; gap: var(--space-2); margin-top: var(--space-1); }
+.lf-sfrow { align-items: flex-start; padding: 12px 16px; gap: var(--space-3); }
+.lf-sfrow > input { margin-top: 3px; flex: none; }
+.lf-sftext { gap: 2px; }
+.lf-sftext > b { font-size: var(--fs-body); font-weight: 600; overflow-wrap: anywhere; }
+.lf-sftext > small { font-size: var(--fs-meta); line-height: 1.45; }
+.lf-sfbadges { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+.lf-sfbadges:empty { display: none; }
+
+/* ---------- Certificates admin ---------- */
+.lf-certbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+.lf-certbar .catq { flex: 0 1 280px; max-width: 280px; }
+.lf-person { display: grid; gap: var(--space-4); margin: 0; }
+.lf-person-head { display: flex; align-items: center; gap: var(--space-3); }
+.lf-person-who { display: grid; min-width: 0; flex: 1; }
+.lf-person-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-tiles { list-style: none; margin: 0; padding: 0 0 var(--space-2); display: flex; gap: var(--space-3); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; } /* a person with many certificates scrolls sideways */
+.lf-tile { flex: 0 0 min(260px, 85%); scroll-snap-align: start; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-3); background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.lf-tile.is-revoked { border-left: 3px solid var(--warn); }
+.lf-tile-course { font-weight: 600; overflow-wrap: anywhere; }
+@media (min-width: 600px) { .lf-tile-course { min-height: 2lh; } } /* tiles sit side by side: keep their chips level */
+.lf-tile-meta { display: grid; justify-items: start; gap: var(--space-1); color: var(--muted); }
+.lf-tile-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; padding-top: var(--space-2); }
+
+/* ---------- Mermaid: edge labels keep AA contrast on the dark surface ---------- */
+:root[data-theme='dark'] .diagram .edgeLabel, :root[data-theme='dark'] .diagram .edgeLabel p, :root[data-theme='dark'] .diagram .edgeLabel span { background-color: var(--surface3) !important; color: var(--text) !important; }
+:root[data-theme='dark'] .diagram .edgeLabel rect { fill: var(--surface3) !important; opacity: 1; }
+.lf-caption { margin-top: var(--space-2); }

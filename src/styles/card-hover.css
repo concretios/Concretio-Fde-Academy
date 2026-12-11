@@ -1,0 +1,65 @@
+/* Card hover: one consistent cue for every card, loaded last (see src/main.tsx).
+   Two tiers. INTERACTIVE cards (links, buttons) get a soft accent border and one shadow step up. STATIC cards
+   (containers for tables, forms, text) get only a very light shadow step and no border change, so they never look clickable.
+   The hovered element never moves; only box-shadow, border-color and background-color change, over --fast.
+   Hover is gated by (hover: hover) so touch devices keep no sticky hover; keyboard focus gets the interactive cue.
+   Only additive: no layout, size, padding or z-index is set here. */
+
+:root {
+  --card-hl: color-mix(in srgb, var(--accent) 45%, var(--border));
+  --card-lift: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 20px rgba(15, 23, 42, .08);
+  --card-lift-click: 0 2px 4px rgba(15, 23, 42, .08), 0 10px 24px rgba(15, 23, 42, .12);
+}
+:root[data-theme='dark'] {
+  --card-hl: color-mix(in srgb, var(--accent-ink) 40%, var(--border));
+  --card-lift: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 16px rgba(0, 0, 0, .24);
+  --card-lift-click: 0 2px 4px rgba(0, 0, 0, .45), 0 8px 22px rgba(0, 0, 0, .34);
+}
+
+/* ---- Interactive tier: a.tcard / button.tcard (course, module, quiz, assignment tiles), .card.click (group cards),
+   a.continuecard, a.lc-jstep (Learn / Practice / Prove), button.bld-stat (builder filter tiles),
+   a.jnode and a.tmod / a.tierbtn (journey and tier tiles). Selected states (.here, .on) keep their own border. ---- */
+:is(a.tcard, button.tcard, .card.click, a.continuecard, a.lc-jstep, button.bld-stat, a.jnode, a.tmod, a.tierbtn) {
+  transition: background-color var(--fast), border-color var(--fast), box-shadow var(--fast);
+}
+
+/* Static tier: every non-clickable card surface. Tables inside a Panel are not lifted twice. */
+:is(.kpi, .panel, .card:not(.click):not(a):not(button), .tcard:not(a):not(button):not(.lock), .actfeed, .jmodule, .lc-lessons,
+    :is(.admtablewrap, .matrixwrap):not(.panel *)) {
+  transition: background-color var(--fast), border-color var(--fast), box-shadow var(--fast);
+}
+
+@media (hover: hover) {
+  :is(a.tcard, button.tcard, .card.click, a.continuecard, a.lc-jstep, a.jnode:not(.here), a.tmod, a.tierbtn:not(.on)):hover:not(:active),
+  button.bld-stat:not(.on):hover {
+    border-color: var(--card-hl);
+    box-shadow: var(--card-lift-click);
+    transform: none; /* the hovered card never moves (overrides older translateY hovers) */
+  }
+  :is(.kpi, .panel, .card:not(.click):not(a):not(button), .tcard:not(a):not(button):not(.lock), .actfeed, .jmodule, .lc-lessons,
+      :is(.admtablewrap, .matrixwrap):not(.panel *)):hover {
+    box-shadow: var(--card-lift);
+  }
+  /* The builder course card was a static card with a lifting hover; bring it in line with the static tier. */
+  .bld-card:hover { border-color: var(--border); }
+}
+
+/* Keyboard parity for the interactive tier (not gated by hover: keyboard users on any device). */
+:is(a.tcard, button.tcard, .card.click, a.continuecard, a.lc-jstep, a.jnode:not(.here), a.tmod, a.tierbtn:not(.on)):focus-visible,
+button.bld-stat:not(.on):focus-visible {
+  border-color: var(--card-hl);
+  box-shadow: var(--card-lift-click);
+}
+
+/* The current Learn / Practice / Prove step keeps its accent border and ring on hover and focus. */
+.lc-journey li.now a.lc-jstep:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--card-lift-click); }
+@media (hover: hover) {
+  .lc-journey li.now a.lc-jstep:hover { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--card-lift-click); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(a.tcard, button.tcard, .card.click, a.continuecard, a.lc-jstep, button.bld-stat, a.jnode, a.tmod, a.tierbtn,
+      .kpi, .panel, .card, .tcard, .actfeed, .jmodule, .lc-lessons, .admtablewrap, .matrixwrap) {
+    transition: none;
+  }
+}
