@@ -30,7 +30,7 @@ export function InsightsPage({ tab }: { tab?: string }) {
   const on: Tab = tabs.some(([k]) => k === tab) ? (tab as Tab) : 'me';
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Insights" title={on === 'me' ? 'My learning insights' : on === 'team' ? 'My team' : on === 'leaderboard' ? 'Leaderboard' : 'Organisation'}>
+      <PageHead kicker={on === 'me' ? 'Concretio Academy' : 'Insights'} title={on === 'me' ? 'Insights' : on === 'team' ? 'My team' : on === 'leaderboard' ? 'Leaderboard' : 'Organisation'}>
         {on === 'me' ? 'Your own numbers: where your time goes, how your quizzes are going, and what to look at again.' : on === 'team' ? 'Your direct reports only: completion, last active and time spent on lessons.' : on === 'leaderboard' ? 'Who has earned the most certificates. Names and counts only: no emails, courses or progress. Everyone signed in sees the same list.' : 'Everyone in the academy: every course from started to completed, with time spent and a CSV export.'}
       </PageHead>
       {tabs.length > 1 && (

@@ -1,5 +1,5 @@
 // Learner Home (#/). What to do next and what needs attention, not the course list (that is My learning, #/courses):
-// the lesson to continue and the next course to start, due dates and alerts, a progress snapshot, certificates and the
+// the lesson to continue and the next course to start, what needs your attention, a progress snapshot, certificates and the
 // leaderboard position. Every number comes from an endpoint that already exists; hand-ins sent back for changes come from
 // /api/handins/needs-changes. Each block loads on its own, so one failing call never blanks the page.
 import type { ReactNode } from 'react';
@@ -10,7 +10,7 @@ import type { CourseProgress } from '../../shared/progress';
 import { useApi } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { coursePct, shortTitle, courseContents, type CourseCard } from '../lib/people';
-import { rankPeople, type LeaderInput } from '../lib/leaderboard';
+import { splitLeaders, type LeaderInput } from '../lib/leaderboard';
 import { href } from '../lib/router';
 import { useProgress } from '../lib/store';
 import { Badge, EmptyState, LinkButton, LoadError, PageHead, Progress, Skeleton, StatCard } from '../ui';
@@ -115,7 +115,7 @@ export function LearnerHome() {
     </a>
   );
 
-  // Due dates and alerts, most urgent first: unfinished due dates, hand-ins to fix, unread notifications.
+  // Needs your attention, most urgent first: unfinished due dates, hand-ins to fix, unread notifications.
   const items: Item[] = [];
   const dueRows = dues.state === 'ok' ? dues.data.filter((d) => !d.done).sort((a, b) => a.due.localeCompare(b.due)) : [];
   for (const d of dueRows.slice(0, DUE_SHOWN)) {
@@ -134,12 +134,11 @@ export function LearnerHome() {
   const done = list.filter((c) => pct(c) === 100).length;
   const stepsDone = list.reduce((a, c) => { const cp = p.courses[c.id]; return a + Math.min(c.lessons ?? 0, Object.keys(cp?.lessons ?? {}).length + Object.values(cp?.quizzes ?? {}).filter((q) => q.passed).length); }, 0);
   const stepsAll = list.reduce((a, c) => a + (c.lessons ?? 0), 0);
-  const quizzesPassed = list.reduce((a, c) => { const cp = p.courses[c.id]; return a + (cp?.quiz?.passed ? 1 : 0) + Object.values(cp?.quizzes ?? {}).filter((q) => q.passed).length; }, 0);
   const skel = <div className="kpi skel" />;
   const m = ins.state === 'ok' ? ins.data : null;
 
-  const rows = board.state === 'ok' ? rankPeople(board.data.people) : [];
-  const mine = board.state === 'ok' ? rows.find((r) => r.id === board.data.me) : undefined;
+  const { ranked } = board.state === 'ok' ? splitLeaders(board.data.people) : { ranked: [] };
+  const mine = board.state === 'ok' ? ranked.find((r) => r.id === board.data.me) : undefined;
   const valid = certs.state === 'ok' ? certs.data.filter((c) => c.status === 'valid').sort((a, b) => b.issuedAt - a.issuedAt) : [];
 
   return (
@@ -158,7 +157,7 @@ export function LearnerHome() {
                   action={<span className="lh-actions"><LinkButton variant="primary" href={href('insights', 'leaderboard')}>See the leaderboard</LinkButton><LinkButton href={href('profile')}>Your certificates</LinkButton></span>} />)}
           </section>
 
-          <Panel title="Due dates and alerts">
+          <Panel title="Needs your attention">
             {failed.map((x, i) => x.state === 'error' && <LoadError key={i} error={x.error} onRetry={x.reload} title="Part of this list could not load" />)}
             {alertsLoading && items.length === 0 ? <Skeleton className="adm-skel" lines={3} />
               : items.length === 0 && failed.length === 0 ? <EmptyState title="You are all caught up." hint="No due dates, hand-ins to fix or unread notifications." />
@@ -173,24 +172,23 @@ export function LearnerHome() {
 
           <section aria-label="Your progress">
             <h2 className="t-section lh-h">Your progress</h2>
-            <div className="kpis lh-kpis">
-              {courses.state === 'loading' ? <>{skel}{skel}</> : <>
-                <StatCard icon="award" label="Courses completed" value={done} hint={`of ${list.length} course${list.length === 1 ? '' : 's'} open to you`} tone={done ? 'ok' : undefined} />
-                <StatCard icon="check" label="Lessons done" value={stepsDone} hint={`of ${stepsAll} in your courses`} />
-              </>}
-              {ins.state === 'loading' ? <>{skel}{skel}</> : <>
-                <StatCard icon="flag" label="Streak" value={m ? `${m.streak.current} day${m.streak.current === 1 ? '' : 's'}` : '-'} hint={m ? `Best ${m.streak.best}` : 'Could not load'} tone={m && m.streak.current >= 3 ? 'ok' : undefined} />
-                <StatCard icon="help" label="Quiz results" value={!m ? '-' : m.quiz.accuracy === null ? 'No quizzes yet' : `${m.quiz.accuracy}%`} hint={!m ? 'Could not load' : m.quiz.questions ? `${quizzesPassed} passed, ${m.quiz.right} of ${m.quiz.questions} right` : 'Take a quiz to see this'} tone={m && m.quiz.accuracy !== null && m.quiz.accuracy < 70 ? 'warn' : undefined} />
-              </>}
-            </div>
+            {courses.state === 'loading' || ins.state === 'loading' ? <Skeleton className="adm-skel" lines={1} /> : (
+              <p className="lh-line">
+                <span>{done} of {list.length} course{list.length === 1 ? '' : 's'} completed</span>
+                <span>{stepsDone} of {stepsAll} lessons done</span>
+                <span>{m ? `${m.streak.current} day streak` : 'Streak -'}</span>
+                <span>{!m ? 'Quiz -' : m.quiz.accuracy === null ? 'No quizzes yet' : `Quiz ${m.quiz.accuracy}%`}</span>
+                <a href={href('insights')}>See insights</a>
+              </p>
+            )}
           </section>
         </div>
 
         <aside className="lc-rail" aria-label="Certificates and leaderboard">
           <div className="kpis">
             {board.state === 'loading' ? skel : (
-              <StatCard icon="trophy" label="Leaderboard" value={mine ? `#${mine.rank}` : '-'} href={href('insights', 'leaderboard')}
-                hint={board.state === 'error' ? 'Could not load' : mine ? `of ${rows.length} people, ${mine.certificates} certificate${mine.certificates === 1 ? '' : 's'}` : 'Not ranked yet'} tone="blue" />
+              <StatCard icon="trophy" label="Leaderboard" value={board.state === 'error' ? '-' : mine ? `#${mine.rank}` : 'Not ranked yet'} href={href('insights', 'leaderboard')}
+                hint={board.state === 'error' ? 'Could not load' : mine ? `of ${ranked.length} people, ${mine.certificates} certificate${mine.certificates === 1 ? '' : 's'}` : 'Earn a certificate to join the ranking'} tone="blue" />
             )}
           </div>
           <Panel title="Certificates" action={<a className="small" href={href('profile')}>All</a>}>
