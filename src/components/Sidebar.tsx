@@ -77,11 +77,11 @@ function NavGroup({ id, title, count, rail, holdsActive, children }: { id: strin
 }
 
 // The menu is the same on every page. A course never expands inside it.
-// What changes is the role: a learner sees Home and courses, a manager adds the team, an admin adds the admin pages.
+// What changes is the role: a learner sees Home, My learning and courses, a manager adds the team, an admin adds the admin pages.
 function linksFor(role: Role, active: string, sub?: string): { home: Link[]; manage: Link[] } {
-  const home: Link[] = [{ to: '#/', label: 'Home', icon: 'home', title: role === 'admin' ? 'Admin dashboard' : role === 'manager' ? 'Team dashboard' : 'Home: your courses', on: active === '' }];
+  const home: Link[] = [{ to: '#/', label: 'Home', icon: 'home', title: role === 'admin' ? 'Admin dashboard' : role === 'manager' ? 'Team dashboard' : 'Home: what to do next', on: active === '' }];
   home.push({ to: '#/insights', label: 'Insights', icon: 'chart', title: role === 'learner' ? 'Your time, streak and quiz results' : role === 'manager' ? 'Your insights and your team' : 'Your insights and the whole organisation', on: active === 'insights' });
-  if (role !== 'learner') home.push({ to: '#/courses', label: 'My learning', icon: 'book', title: 'Your own courses and progress', on: active === 'courses' && !sub });
+  home.push({ to: '#/courses', label: 'My learning', icon: 'book', title: 'Your own courses and progress', on: active === 'courses' && !sub });
   const manage: Link[] = [];
   if (role === 'admin') manage.push({ to: '#/team', label: 'Teams', icon: 'users', title: 'Every team: attention list and progress by course', on: active === 'team' });
   if (role === 'admin') manage.push({ to: '#/groups', label: 'Groups', icon: 'grid', title: 'People grouped across managers, to assign courses and due dates at once', on: active === 'groups' });
@@ -154,7 +154,7 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
             );
           })}
           {hidden > 0 && (
-            <a href="#/courses" className={`navmore${active === 'courses' && !activeSub && role === 'learner' ? ' active' : ''}`} title="Every course, with search">
+            <a href="#/courses" className="navmore" title="Every course, with search">
               <Icon name="more" /><span className="lbl">View all {courses.length} courses</span>
             </a>
           )}

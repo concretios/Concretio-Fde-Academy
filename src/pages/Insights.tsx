@@ -1,7 +1,8 @@
-// Insights (#/insights). Me: time spent, streak, quiz accuracy, weak topics, courses completed. My team (managers):
-// direct reports only, with completion, last active and time spent. Organisation (admins): the funnel of every
-// course and a CSV export. Time comes from learning events; progress comes from saved progress. Quiz answers are
-// never sent to anyone but their owner, so they cannot show here.
+// Insights (#/insights). Me (every role): time spent, streak, quiz accuracy, weak topics, courses completed. My team (managers
+// only): direct reports only, with completion, last active and time spent. Organisation (admins only): the funnel of every
+// course and a CSV export. Leaderboard (every role): names and certificate counts. The tab of another role is not listed, and
+// its address is refused in App.tsx (ROUTE_ROLES) and by the server. Time comes from learning events; progress comes from saved
+// progress. Quiz answers are never sent to anyone but their owner, so they cannot show here.
 import { useMemo, type ReactNode } from 'react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { fmtSeconds, funnel, toCsv, type MyInsights, type PersonTime } from '../../shared/insights';
@@ -15,7 +16,7 @@ import { Icon, type IconName } from '../ui/icons';
 import { Avatar, Panel, useTablePage } from './Dashboards';
 import { LeaderboardView } from './Leaderboard';
 
-const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dateOf = (day: string) => new Date(day + 'T00:00:00');
 /** "Mon 8 Dec" */
 const fullDay = (day: string) => { const d = dateOf(day); return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${d.getDate()} ${d.toLocaleDateString(undefined, { month: 'short' })}`; };
@@ -25,19 +26,19 @@ type Tab = 'me' | 'team' | 'org' | 'leaderboard';
 
 export function InsightsPage({ tab }: { tab?: string }) {
   const role = roleOf(useAuth().user);
-  const tabs: [Tab, string][] = [['me', 'Me'], ...(role === 'manager' ? [['team', 'My team'] as [Tab, string]] : []), ...(role === 'admin' ? [['org', 'Organisation'] as [Tab, string]] : []), ...(role !== 'learner' ? [['leaderboard', 'Leaderboard'] as [Tab, string]] : [])];
+  const tabs: [Tab, string][] = [['me', 'Me'], ...(role === 'manager' ? [['team', 'My team'] as [Tab, string]] : []), ...(role === 'admin' ? [['org', 'Organisation'] as [Tab, string]] : []), ['leaderboard', 'Leaderboard'] as [Tab, string]];
   const on: Tab = tabs.some(([k]) => k === tab) ? (tab as Tab) : 'me';
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Insights" title={on === 'me' ? 'My learning insights' : on === 'team' ? 'My team' : on === 'leaderboard' ? 'Leaderboard' : 'Organisation'}>
-        {on === 'me' ? 'Where your time goes, how your quizzes are going, and what to look at again.' : on === 'team' ? 'Your direct reports: completion, last active and time spent on lessons.' : on === 'leaderboard' ? 'Who has completed the most, ranked by courses completed, then lessons done.' : 'Every course from started to completed, with time spent and a CSV export.'}
+      <PageHead kicker={on === 'me' ? 'Concretio Academy' : 'Insights'} title={on === 'me' ? 'Insights' : on === 'team' ? 'My team' : on === 'leaderboard' ? 'Leaderboard' : 'Organisation'}>
+        {on === 'me' ? 'Your own numbers: where your time goes, how your quizzes are going, and what to look at again.' : on === 'team' ? 'Your direct reports only: completion, last active and time spent on lessons.' : on === 'leaderboard' ? 'Who has earned the most certificates. Names and counts only: no emails, courses or progress. Everyone signed in sees the same list.' : 'Everyone in the academy: every course from started to completed, with time spent and a CSV export.'}
       </PageHead>
       {tabs.length > 1 && (
         <div className="bld-filter" role="group" aria-label="Insights view">
           {tabs.map(([k, label]) => <a key={k} aria-current={on === k ? 'page' : undefined} className={`bld-tab${on === k ? ' on' : ''}`} href={k === 'me' ? href('insights') : href('insights', k)}>{label}</a>)}
         </div>
       )}
-      {on === 'me' ? <MeView /> : on === 'leaderboard' ? <LeaderboardView admin={role === 'admin'} /> : <PeopleView org={on === 'org'} />}
+      {on === 'me' ? <MeView /> : on === 'leaderboard' ? <LeaderboardView /> : <PeopleView org={on === 'org'} />}
     </div>
   );
 }
