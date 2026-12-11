@@ -7,7 +7,7 @@ import { roleOf, useAuth } from '../lib/auth';
 import { ago, DAY, initials, pctOf, shortTitle, STALL_DAYS, STATE_LABEL, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
 import { closeKey, oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
-import { Badge, EmptyState, LinkButton, LoadError, PageHead, PagedList, Pager, Progress, Skeleton, StatCard, usePaging } from '../ui';
+import { Badge, EmptyState, LinkButton, LoadError, PageHead, PagedList, Pager, Progress, ResultCount, Skeleton, StatCard, usePaging } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { CloseButton, Modal } from '../ui/Modal';
 import { greeting } from './Courses';
@@ -205,6 +205,7 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
       <Panel title="Progress by course" action={
         <div className="row panel-tools">
           <input type="search" className="input" placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
+          <ResultCount n={rows.length} />
           <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort people">
             <option value="attention">Needs attention first</option><option value="avg">Highest progress</option><option value="active">Recently active</option><option value="name">Name A to Z</option>
           </select>

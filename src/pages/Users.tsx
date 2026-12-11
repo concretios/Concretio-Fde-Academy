@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
-import { Button, EmptyState, IconButton, LoadError, PageHead, SearchSelect, Skeleton } from '../ui';
+import { Button, EmptyState, IconButton, LoadError, PageHead, ResultCount, SearchSelect, Skeleton } from '../ui';
 import { Icon } from '../ui/icons';
 import { CloseButton, Modal } from '../ui/Modal';
 import '../styles/cert-templates.css';
@@ -245,6 +245,7 @@ export function UsersPage() {
   const filters = (
     <div className="admbar mbrbar">
       <input type="text" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search members" />
+      <ResultCount n={shown.length} what="members" />
       <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | Role)} aria-label="Role">
         <option value="all">All members</option><option value="admin">Admins</option><option value="manager">Managers</option><option value="learner">Learners</option>
       </select>

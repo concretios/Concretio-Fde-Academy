@@ -14,6 +14,7 @@ export { Pager, usePaging } from './Pager';
 export { Skeleton } from './Skeleton';
 export { EmptyState } from './EmptyState';
 export { LoadError } from './LoadError';
+export { ResultCount } from './ResultCount';
 export { StatCard } from './StatCard';
 export { IconButton } from './IconButton';
 export { SearchSelect } from './SearchSelect';
