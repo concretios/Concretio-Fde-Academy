@@ -14,7 +14,7 @@ const slugToId = new Map<string, string>();
 
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const visible = () => document.visibilityState === 'visible';
-const every = () => { const v = Number(localStorage.getItem('cca-beat-ms')); return v >= 1000 ? v : HEARTBEAT_MS; }; // a shorter beat for tests
+const every = () => { let v = 0; try { v = Number(localStorage.getItem('cca-beat-ms')); } catch { /* storage blocked */ } return v >= 1000 ? v : HEARTBEAT_MS; }; // a shorter beat for tests
 
 /** Which lesson the page shows: a course lesson (#/courses/<slug>/lesson/<id>). */
 function where(): Spot | null {
