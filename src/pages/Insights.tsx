@@ -190,7 +190,7 @@ function MeView() {
         </Panel>
         <Panel title="Time by course">
           {perCourse.length === 0 ? <InsEmpty icon="chart">No time recorded yet. Open a lesson to start.</InsEmpty> : (
-            <TimeByCourse total={m.time.total} rows={perCourse.map(([id, s]) => ({ id, s, name: byId.get(id) ? courseName(byId.get(id)!) : 'A course no longer listed' }))} />
+            <TimeByCourse total={m.time.total} rows={perCourse.map(([id, s]) => ({ id, s, name: byId.get(id) ? courseName(byId.get(id)!) : 'Other course' }))} />
           )}
         </Panel>
       </div>

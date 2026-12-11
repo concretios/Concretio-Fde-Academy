@@ -1,7 +1,7 @@
 // Course certificates: the learner's certificate for a course (#/courses/<slug>/certificate), the public verify page
 // (#/verify/<id>, no sign in). The admin list and templates are in CertificatesAdmin.tsx. The server issues every certificate
 // from stored progress; this page only asks for it and shows it.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Course } from '../../shared/courses';
 import type { PublicCertificate } from '../../shared/certificates';
 import { useApi } from '../lib/api';
@@ -97,7 +97,12 @@ export function VerifyPage({ id }: { id?: string }) {
     cert: j.certificate as PublicCertificate,
     template: (j.template as CertTemplate | undefined) ?? { id: 'classic' as TemplateId, tweaks: DEFAULT_TWEAKS },
   }));
-  const go = (e: React.FormEvent) => { e.preventDefault(); if (typed.trim()) window.location.hash = href('verify', typed.trim()); };
+  const [blank, setBlank] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const go = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (typed.trim()) { setBlank(false); window.location.hash = href('verify', typed.trim()); } else { setBlank(true); field.current?.focus(); }
+  };
   const ok = res.state === 'ok' ? res.data.cert : null;
   const valid = ok?.status === 'valid';
   return (
@@ -114,9 +119,10 @@ export function VerifyPage({ id }: { id?: string }) {
         <form className="vfy-form" onSubmit={go}>
           <label htmlFor="vfy-id">Credential ID</label>
           <div className="vfy-row">
-            <input id="vfy-id" type="text" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="CIO-..." autoCapitalize="characters" autoComplete="off" spellCheck={false} autoFocus={!id} />
+            <input id="vfy-id" ref={field} type="text" value={typed} aria-invalid={blank || undefined} onChange={(e) => { setTyped(e.target.value); setBlank(false); }} placeholder="CIO-..." autoCapitalize="characters" autoComplete="off" spellCheck={false} autoFocus={!id} />
             <Button variant="primary" type="submit">Check</Button>
           </div>
+          {blank && <p className="small warnText" role="alert">Enter the credential ID. It starts with CIO-.</p>}
         </form>
         {id && res.state === 'loading' && <div className="vfy-res" role="status" aria-label="Checking"><Skeleton lines={3} /></div>}
         {id && res.state === 'error' && (

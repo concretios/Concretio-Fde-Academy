@@ -34,6 +34,7 @@ export function LeaderboardView({ admin }: { admin: boolean }) {
       </div>
       <Panel title="Leaderboard">
         <div className="ins-pad"><input className="input catq" type="search" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" /></div>
+        {rows.length > 0 && <p className="muted small lb-note">Ranked by courses completed, then lessons done. The bar shows average progress, so it can differ from the rank.</p>}
         {rows.length === 0 ? <EmptyState title={admin ? 'Nobody to rank yet.' : 'Nobody reports to you yet. An admin sets this on Members and roles.'} /> : shown.length === 0 ? <EmptyState title="No people match this search." action={<Button size="sm" onClick={() => setQ('')}>Clear search</Button>} /> : (
           <div className="lb-body">
             <PagedList label="Leaderboard" items={shown} pageSize={15} getKey={(r) => r.id} render={(r) => <LeaderRow r={r} total={total} />} />
