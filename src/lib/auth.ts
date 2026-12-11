@@ -85,7 +85,7 @@ function retryNow() {
 function markExpired() { if (state.status === 'user' && !state.expired) set({ expired: true }); }
 
 /** Leaves the page as it is and opens the sign in screen. Progress on this device is kept, so the same account merges it back. */
-export function signInAgain() { clearTimeout(timer); clearTimeout(retryTimer); set({ status: 'guest', user: null, sync: 'idle', expired: false }); }
+export function signInAgain() { clearTimeout(timer); clearTimeout(retryTimer); clearCourseIndex(); set({ status: 'guest', user: null, sync: 'idle', expired: false }); }
 
 let fetchWatched = false;
 function watchSession() {
@@ -152,6 +152,7 @@ export async function signIn(mode: 'login' | 'signup', email: string, password: 
   try {
     const r = await api<{ user: AuthUser }>(`/api/auth/${mode}`, { method: 'POST', body: JSON.stringify({ email, password, name }) });
     if (!r.ok) return r.body.error || 'Could not sign in';
+    clearCourseIndex(); // what the last person on this device could open (courses, reviewer) is not this person's
     set({ status: 'user', user: r.body.user });
     await pullAndMerge();
     return null;
