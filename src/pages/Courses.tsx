@@ -10,7 +10,7 @@ import { leaveAccount } from '../lib/leave';
 import { courseContents, coursePct, shortTitle, type CourseCard } from '../lib/people';
 import { href } from '../lib/router';
 import { actions, useProgress } from '../lib/store';
-import { Badge, Button, EmptyState, LinkButton, PageHead, Progress, Rich, Skeleton, StatCard } from '../ui';
+import { Badge, Button, EmptyState, LinkButton, LoadError, PageHead, Progress, Rich, Skeleton, StatCard } from '../ui';
 import { Icon } from '../ui/icons';
 import { CourseCertificate, type MyCertificate } from './Certificates';
 import { YouTubePlayer } from '../components/YouTubePlayer';
@@ -201,7 +201,7 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
       <PageHead kicker="Concretio Academy" title={home ? greeting(auth.user?.name) : 'My learning'}>
         {home ? 'Pick up where you left off, or start something new.' : 'Every course open to you, with your progress.'}
       </PageHead>
-      {res.state === 'error' && <p className="muted">Could not load the full list: {res.error}</p>}
+      {res.state === 'error' && <LoadError error={res.error} onRetry={res.reload} title="Could not load the full course list" />}
       {home ? (
         <div className="lc-home">
           <div className="lc-main">{continueCard}{courses}</div>
@@ -501,7 +501,7 @@ function AssignmentBox({ c, l, final = false, locked = null }: { c: Course; l: {
   useEffect(() => { if (sub) { setText(sub.text); setLink(sub.link ?? ''); } }, [sub?.submittedAt]); // eslint-disable-line react-hooks/exhaustive-deps
   if (auth.status !== 'user') return <div className="card notice">Sign in to hand in this assignment.</div>;
   if (mine.state === 'loading') return <div className="card" role="status" aria-label="Loading your hand-in"><Skeleton lines={3} /></div>;
-  if (mine.state === 'error') return <div className="card notice">{mine.error}</div>;
+  if (mine.state === 'error') return <LoadError error={mine.error} onRetry={mine.reload} />;
   const open = c.status === 'published' && !locked;
   const showForm = open && (!sub || editing) && sub?.status !== 'reviewed';
   const who = c.reviewerName ? c.reviewerName : 'A reviewer';
@@ -572,7 +572,7 @@ export function ProfilePage() {
   const [cq, setCq] = useState('');
   const [qc, setQc] = useState('');
   if (res.state === 'loading') return <div role="status" aria-label="Loading your profile"><Skeleton lines={5} /></div>;
-  if (res.state === 'error') return <div className="card stack"><b>{res.error}</b><div><LinkButton href="#/login" size="sm">Account and sign in</LinkButton></div></div>;
+  if (res.state === 'error') return <div className="stack page-gap"><PageHead title="My profile" /><LoadError error={res.error === 'not-found' ? 'Your profile could not be found.' : res.error} onRetry={res.reload} /><div><LinkButton href="#/login" size="sm">Account and sign in</LinkButton></div></div>;
   const { user: u, joined, manager, reports, signIn } = res.data;
   const role = roleOf(u);
   const started = courses.state === 'ok' ? courses.data.filter((c) => p.courses[c.id]) : [];

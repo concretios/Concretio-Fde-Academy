@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
-import { Badge, Button, EmptyState, IconButton, LinkButton, PageHead, Skeleton } from '../ui';
+import { Badge, Button, EmptyState, IconButton, LinkButton, LoadError, PageHead, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
 import { Icon } from '../ui/icons';
@@ -26,14 +26,16 @@ export function GroupsPage({ id }: { id?: string }) {
   const people = useApi('/api/admin/users', (j) => (j.users ?? []) as PickPerson[]);
   if (roleOf(auth.user) !== 'admin') return <div className="card stack"><b>Only admins manage groups.</b><div><LinkButton href="#/" size="sm">Back to Home</LinkButton></div></div>;
   if (groups.state === 'loading') return <div className="stack page-gap"><PageHead kicker="Manage" title="Groups" /><Skeleton className="adm-skel" lines={5} /></div>;
-  if (groups.state === 'error') return <div className="card notice">{groups.error}</div>;
+  if (groups.state === 'error') return <LoadError error={groups.error} onRetry={groups.reload} title="Could not load groups" />;
   const all = people.state === 'ok' ? people.data : [];
+  // Without the people list every group would read "Nobody yet", which looks like lost data: say so above the page.
+  const peopleErr = people.state === 'error' ? <LoadError error={people.error} onRetry={people.reload} title="Could not load people, so member names are missing" /> : null;
   if (id) {
     const g = groups.data.find((x) => x.id === id);
     if (!g) return <div className="card stack"><b>This group does not exist any more.</b><div><LinkButton href={href('groups')} size="sm">All groups</LinkButton></div></div>;
-    return <GroupDetail key={g.id} g={g} people={all} loading={people.state === 'loading'} reload={groups.reload} />;
+    return <>{peopleErr}<GroupDetail key={g.id} g={g} people={all} loading={people.state === 'loading'} reload={groups.reload} /></>;
   }
-  return <GroupList groups={groups.data} people={all} reload={groups.reload} />;
+  return <>{peopleErr}<GroupList groups={groups.data} people={all} reload={groups.reload} /></>;
 }
 
 function GroupList({ groups, people, reload }: { groups: Group[]; people: PickPerson[]; reload: () => void }) {

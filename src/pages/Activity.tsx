@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { roleOf, useAuth } from '../lib/auth';
-import { Button, EmptyState, PageHead, PagedList, Skeleton } from '../ui';
+import { Button, EmptyState, LoadError, PageHead, PagedList, Skeleton } from '../ui';
 import { useQueryText } from '../lib/hashQuery';
 
 interface Item { id: string; at: number; text: string; actor: string }
@@ -35,7 +35,7 @@ export function ActivityPage() {
 
   const title = 'Activity log';
   if (auth.status !== 'user' || roleOf(auth.user) !== 'admin' || err === 'Admins only') return <PageHead title={title}>This page is for admins only.</PageHead>;
-  if (err) return <PageHead title={title}>{err}</PageHead>;
+  if (err) return <div className="stack page-gap"><PageHead kicker="Manage" title={title} /><LoadError error={err} onRetry={load} /></div>;
   if (!items) return <div className="stack page-gap"><PageHead kicker="Manage" title={title} /><Skeleton className="adm-skel" lines={8} /></div>;
 
   return (

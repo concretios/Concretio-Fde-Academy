@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
-import { Button, EmptyState, IconButton, PageHead, SearchSelect, Skeleton } from '../ui';
+import { Button, EmptyState, IconButton, LoadError, PageHead, SearchSelect, Skeleton } from '../ui';
 import { Icon } from '../ui/icons';
 import { CloseButton, Modal } from '../ui/Modal';
 import '../styles/cert-templates.css';
@@ -161,7 +161,7 @@ export function UsersPage() {
     setErr('');
     fetch('/api/admin/users', { credentials: 'same-origin' })
       .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Failed'); setPeople(j.users); })
-      .catch((e) => setErr(e.message));
+      .catch((e) => { setErr(e.message); setNote({ text: `Could not refresh the list: ${e.message}`, bad: true }); });
     loadInvites();
   };
   useEffect(() => { if (auth.status === 'user') load(); }, [auth.status]);
@@ -179,7 +179,8 @@ export function UsersPage() {
   const title = 'Members and roles';
   if (auth.status !== 'user') return <PageHead title={title}>Sign in with an admin account to see this page.</PageHead>;
   if (roleOf(auth.user) !== 'admin' || err === 'Admins only') return <PageHead title={title}>This page is for admins only.</PageHead>;
-  if (err) return <PageHead title={title}>{err}</PageHead>;
+  // A failed first load replaces the page; a failed Refresh keeps the list that is already on screen (the note above it says so).
+  if (err && !people) return <div className="stack page-gap"><PageHead title={title} /><LoadError error={err} onRetry={load} /></div>;
   if (!people) return <div className="admwide"><PageHead title={title}>Loading...</PageHead><Skeleton className="adm-skel" lines={8} /></div>;
 
   const setRole = async (p: Person, role: Role) => {

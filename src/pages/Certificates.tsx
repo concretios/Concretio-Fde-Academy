@@ -123,6 +123,7 @@ export function VerifyPage({ id }: { id?: string }) {
           <div className="vfy-res bad" role="status">
             <div className="vfy-head"><span className="vfy-ic" aria-hidden="true"><Icon name="x" size={18} /></span><b>{res.error === 'not-found' ? 'No certificate has this credential ID.' : res.error}</b></div>
             {res.error === 'not-found' && <p className="muted">Check the ID for typing mistakes. It starts with CIO- and has 10 more letters and digits.</p>}
+            {res.error !== 'not-found' && <p><Button size="sm" onClick={res.reload}>Try again</Button></p>}
           </div>
         )}
         {ok && (

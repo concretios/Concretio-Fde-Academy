@@ -3,13 +3,13 @@
 import { useState } from 'react';
 import { useApi } from '../lib/api';
 import { HandInRow, type HandIn } from '../components/HandInReview';
-import { Badge, PageHead } from '../ui';
+import { Badge, LoadError, PageHead } from '../ui';
 
 export function ReviewsPage() {
   const list = useApi('/api/reviews', (j) => ({ reviewer: !!j.reviewer, pending: (j.pending ?? 0) as number, items: (j.items ?? []) as HandIn[] }));
   const [show, setShow] = useState<'waiting' | 'finals' | 'all'>('waiting');
   if (list.state === 'loading') return <p className="muted">Loading your reviews...</p>;
-  if (list.state === 'error') return <div className="card notice">{list.error}</div>;
+  if (list.state === 'error') return <div className="stack"><PageHead kicker="Reviews" title="Reviews" /><LoadError error={list.error} onRetry={list.reload} /></div>;
   const { items, reviewer } = list.data;
   if (!reviewer) return (
     <div className="stack">

@@ -7,7 +7,7 @@ import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import type { CohortRow, CourseCard } from '../lib/people';
 import { useQueryText } from '../lib/hashQuery';
-import { Badge, Button, EmptyState, IconButton, PageHead, SearchSelect, Skeleton } from '../ui';
+import { Badge, Button, EmptyState, IconButton, LoadError, PageHead, SearchSelect, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { useTablePage } from './Dashboards';
 
@@ -65,6 +65,8 @@ export function DueDatesPage() {
   }, [list, filter]);
 
   if (people.state === 'loading' || courses.state === 'loading') return <div className="stack page-gap"><PageHead kicker="Manage" title="Due dates" /><Skeleton className="adm-skel" lines={5} /><Skeleton className="adm-skel" lines={4} /></div>;
+  const failed = [people, courses].filter((x) => x.state === 'error');
+  if (failed.length) return <div className="stack page-gap"><PageHead kicker="Manage" title="Due dates" /><LoadError error={(failed[0] as { error: string }).error} onRetry={() => failed.forEach((x) => x.reload())} /></div>;
   const courseList = courses.state === 'ok' ? courses.data : [];
   const target = kind === 'user' ? { kind, id: userId } : kind === 'team' ? { kind, managerId: teamOf } : kind === 'group' ? { kind, groupId } : { kind };
   const problem = !courseId ? 'Pick a course' : kind === 'user' && !userId ? 'Pick a person' : kind === 'team' && !teamOf ? 'Pick a manager' : kind === 'group' && !groupId ? 'Pick a group' : dueProblem(day, today);
@@ -156,7 +158,7 @@ export function DueDatesPage() {
           <input className="duefind" type="search" placeholder="Search person or course" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Search due dates" />
         </div>
         {list.state === 'loading' ? <Skeleton className="adm-skel" lines={4} />
-          : list.state === 'error' ? <p className="warnText">{list.error}</p>
+          : list.state === 'error' ? <LoadError error={list.error} onRetry={list.reload} />
           : rows.length === 0 ? <EmptyState title={list.data.due.length ? 'No due date matches this search.' : 'No due dates yet. Set one above.'} />
           : <DueTable rows={rows} today={today} removeOne={removeOne} />}
       </section>

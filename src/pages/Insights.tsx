@@ -10,7 +10,7 @@ import { roleOf, useAuth } from '../lib/auth';
 import { ago, pctOf, shortTitle, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
 import { useQueryText } from '../lib/hashQuery';
-import { Badge, Button, EmptyState, PageHead, PagedList, Progress, Skeleton, StatCard } from '../ui';
+import { Badge, Button, EmptyState, LoadError, PageHead, PagedList, Progress, Skeleton, StatCard } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { Avatar, Panel, useTablePage } from './Dashboards';
 import { LeaderboardView } from './Leaderboard';
@@ -167,13 +167,14 @@ function MeView() {
       <Skeleton className="adm-skel" lines={3} />
     </>
   );
-  if (res.state === 'error') return <div className="card notice">{res.error === 'not-found' ? 'Insights are not available.' : res.error}</div>;
+  if (res.state === 'error') return <LoadError error={res.error === 'not-found' ? 'Insights are not available.' : res.error} onRetry={res.error === 'not-found' ? undefined : res.reload} />;
   const m = res.data;
   const list = courses.state === 'ok' ? courses.data : [];
   const byId = new Map(list.map((c) => [c.id, c]));
   const perCourse = Object.entries(m.time.byCourse).sort((a, b) => b[1] - a[1]);
   return (
     <>
+      {courses.state === 'error' && <LoadError error={courses.error} onRetry={courses.reload} title="Course names could not load, so some rows say “a course”" />}
       <div className="kpis">
         <StatCard icon="chart" label="Time this week" value={fmtSeconds(m.time.week)} hint={`${fmtSeconds(m.time.total)} in all`} />
         <StatCard icon="flag" label="Streak" value={`${m.streak.current} day${m.streak.current === 1 ? '' : 's'}`} hint={`Best ${m.streak.best}, ${m.activeDays} active day${m.activeDays === 1 ? '' : 's'}`} tone={m.streak.current >= 3 ? 'ok' : undefined} />
@@ -226,7 +227,7 @@ function PeopleView({ org }: { org: boolean }) {
   const people = useMemo(() => (ready ? summarize(cohort.data.filter((r) => !r.disabled), courses.data) : []), [ready, cohort, courses]);
   if (!ready) {
     const err = [cohort, courses, times].find((x) => x.state === 'error');
-    return err && err.state === 'error' ? <div className="card notice">{err.error}</div> : <><div className="kpis">{[0, 1, 2].map((i) => <div key={i} className="kpi skel" />)}</div><Skeleton className="adm-skel" lines={8} /></>;
+    return err && err.state === 'error' ? <LoadError error={err.error} onRetry={() => [cohort, courses, times].forEach((x) => x.state === 'error' && x.reload())} /> : <><div className="kpis">{[0, 1, 2].map((i) => <div key={i} className="kpi skel" />)}</div><Skeleton className="adm-skel" lines={8} /></>;
   }
   const list = courses.data;
   const time = new Map(times.data.map((t) => [t.id, t]));

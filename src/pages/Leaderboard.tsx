@@ -5,7 +5,7 @@ import { useApi } from '../lib/api';
 import { useQueryText } from '../lib/hashQuery';
 import { rankPeople, type LeaderRow as LeaderRowData } from '../lib/leaderboard';
 import { summarize, type CohortRow, type CourseCard } from '../lib/people';
-import { Button, EmptyState, PagedList, Progress, Skeleton, StatCard } from '../ui';
+import { Button, EmptyState, LoadError, PagedList, Progress, Skeleton, StatCard } from '../ui';
 import { Icon } from '../ui/icons';
 import { Avatar, Panel } from './Dashboards';
 
@@ -17,7 +17,7 @@ export function LeaderboardView({ admin }: { admin: boolean }) {
   const rows = useMemo(() => (ready ? rankPeople(summarize(cohort.data, courses.data), courses.data) : []), [ready, cohort, courses]);
   if (!ready) {
     const err = [cohort, courses].find((x) => x.state === 'error');
-    return err && err.state === 'error' ? <div className="card notice">{err.error}</div> : <><div className="kpis">{[0, 1, 2].map((i) => <div key={i} className="kpi skel" />)}</div><Skeleton className="adm-skel" lines={8} /></>;
+    return err && err.state === 'error' ? <LoadError error={err.error} onRetry={() => [cohort, courses].forEach((x) => x.state === 'error' && x.reload())} /> : <><div className="kpis">{[0, 1, 2].map((i) => <div key={i} className="kpi skel" />)}</div><Skeleton className="adm-skel" lines={8} /></>;
   }
   const total = courses.data.length;
   const n = q.trim().toLowerCase();
