@@ -170,18 +170,16 @@ export function LearnerHome() {
             )}
           </Panel>
 
-          <section aria-label="Your progress">
-            <h2 className="t-section lh-h">Your progress</h2>
-            {courses.state === 'loading' || ins.state === 'loading' ? <Skeleton className="adm-skel" lines={1} /> : (
-              <p className="lh-line">
-                <span>{done} of {list.length} course{list.length === 1 ? '' : 's'} completed</span>
-                <span>{stepsDone} of {stepsAll} lessons done</span>
-                <span>{m ? `${m.streak.current} day streak` : 'Streak -'}</span>
-                <span>{!m ? 'Quiz -' : m.quiz.accuracy === null ? 'No quizzes yet' : `Quiz ${m.quiz.accuracy}%`}</span>
-                <a href={href('insights')}>See insights</a>
-              </p>
+          <Panel title="Your progress" action={<a className="small" href={href('insights')}>See insights</a>}>
+            {courses.state === 'loading' || ins.state === 'loading' ? <Skeleton className="adm-skel" lines={2} /> : (
+              <dl className="lh-prog">
+                <div><dt>Courses completed</dt><dd><b>{done}</b><span> of {list.length}</span></dd></div>
+                <div><dt>Lessons done</dt><dd><b>{stepsDone}</b><span> of {stepsAll}</span></dd></div>
+                <div><dt>Streak</dt><dd><b>{m ? m.streak.current : '-'}</b><span>{m ? (m.streak.current === 1 ? ' day' : ' days') : ''}</span></dd></div>
+                <div><dt>Quiz results</dt><dd>{!m ? <b>-</b> : m.quiz.accuracy === null ? <span>No quizzes yet</span> : <b>{m.quiz.accuracy}%</b>}</dd></div>
+              </dl>
             )}
-          </section>
+          </Panel>
         </div>
 
         <aside className="lc-rail" aria-label="Certificates and leaderboard">

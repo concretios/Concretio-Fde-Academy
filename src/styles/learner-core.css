@@ -244,7 +244,6 @@ a.lc-jstep:hover { background: var(--hover); border-color: var(--border-strong);
 .lc-lessons > .lc-ll:first-child > .lc-ll-sec { border-top: 0; }
 
 /* Learner Home (LearnerHome): rows for due dates, alerts and certificates. */
-.lh-h { margin: 0 0 var(--space-3); }
 .lh-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .lh-list > li + li { border-top: 1px solid var(--border); }
 .lh-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); color: var(--text); text-decoration: none; min-width: 0; }
@@ -260,7 +259,12 @@ a.lh-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; 
 .lh-txt small { color: var(--muted); font-size: var(--fs-meta); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .lh-more { margin: 0; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); }
 .lh-herolink { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.lh-line { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: baseline; }
-.lh-line a { font-weight: 600; }
+.lh-prog { margin: 0; padding: var(--space-4); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
+.lh-prog > div { display: grid; gap: var(--space-1); min-width: 0; align-content: start; }
+.lh-prog dt { color: var(--muted); font-size: var(--fs-meta); }
+.lh-prog dd { margin: 0; display: flex; align-items: baseline; gap: 2px; flex-wrap: wrap; }
+.lh-prog dd b { font-size: 1.75rem; line-height: 1.1; font-weight: 700; letter-spacing: -0.01em; }
+.lh-prog dd span { color: var(--muted); font-size: var(--fs-meta); }
+@media (max-width: 720px) { .lh-prog { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .lh-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: center; }
 @media (max-width: 480px) { .lh-row { grid-template-columns: auto minmax(0, 1fr); } .lh-row > .badge { grid-column: 2; justify-self: start; } }
