@@ -22,12 +22,15 @@ export function LeaderboardView({ admin }: { admin: boolean }) {
   const total = courses.data.length;
   const n = q.trim().toLowerCase();
   const shown = rows.filter((r) => !n || `${r.name} ${r.email}`.toLowerCase().includes(n));
+  const best = Math.max(0, ...rows.map((r) => r.avg));
+  const leaders = rows.filter((r) => r.avg === best);
+  const bestHint = best === 0 ? 'Nobody has started a course yet' : `${leaders.length === 1 ? leaders[0]!.name : `${leaders.length} people`}, over the courses started`;
   return (
     <>
-      <div className="kpis">
+      <div className="kpis lb-kpis">
         <StatCard icon="users" label="People ranked" value={rows.length} hint={`Across ${total} published course${total === 1 ? '' : 's'}`} />
-        <StatCard icon="award" label="Course completions" value={rows.reduce((a, r) => a + r.completed, 0)} tone="ok" />
-        <StatCard icon="chart" label="Best average progress" value={`${Math.max(0, ...rows.map((r) => r.avg))}%`} hint="Over the courses a person started" />
+        <StatCard icon="award" label="Course completions" value={rows.reduce((a, r) => a + r.completed, 0)} hint={`Out of ${rows.length * total} possible`} tone="ok" />
+        <StatCard icon="trophy" label="Top average progress" value={`${best}%`} hint={bestHint} />
       </div>
       <Panel title="Leaderboard">
         <div className="ins-pad"><input className="input catq" type="search" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" /></div>

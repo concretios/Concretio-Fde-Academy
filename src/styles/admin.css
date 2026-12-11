@@ -188,6 +188,19 @@
   .lb-progress { grid-column: auto; }
   .lb-stats { grid-column: auto; grid-template-columns: 116px 96px 104px; gap: var(--space-3); padding-top: 0; border-top: 0; text-align: right; }
 }
+/* Leaderboard stat cards: the round icon chip (the rank badge's shape) sits beside label, number and hint instead of
+   floating in the top right corner, so each tile reads as one compact block. Scoped here; other StatCard rows keep theirs. */
+.lb-kpis > .kpi { grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: var(--space-4); row-gap: 2px; padding: var(--space-5); }
+.lb-kpis .kpi-ic { position: static; grid-row: 1 / -1; width: 48px; height: 48px; border-radius: 50%; }
+.lb-kpis .kpi-ic svg { width: 22px; height: 22px; }
+.lb-kpis .kpi-label { grid-column: 2; min-height: 0; padding-right: 0; }
+.lb-kpis .kpi-value, .lb-kpis .kpi-sub { grid-column: 2; }
+.lb-kpis .kpi-sub { min-height: 0; margin-top: var(--space-1); }
+@media (max-width: 600px) {
+  .lb-kpis { grid-template-columns: minmax(0, 1fr); }
+  .lb-kpis > .kpi { grid-template-columns: 40px minmax(0, 1fr); column-gap: var(--space-3); padding: var(--space-4); }
+  .lb-kpis .kpi-ic { width: 40px; height: 40px; margin: 0; }
+}
 .bc-x span.mon { font-size: .6875rem; letter-spacing: -.01em; }
 
 /* ---------- Due dates and Activity ---------- */
