@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SearchPalette, ShortcutsHelp, modKey, setSearchOpen } from './components/SearchPalette';
 import { Sidebar, LOGO_FULL } from './components/Sidebar';
-import { initAuth, roleOf, useAuth } from './lib/auth';
+import { initAuth, roleOf, signInAgain, useAuth } from './lib/auth';
 import { isModalOpen, useFocusTrap, useScrollLock } from './lib/dialog';
 import { href, useRouteState } from './lib/router';
 import { useProgress } from './lib/store';
@@ -209,6 +209,12 @@ function AppInner() {
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <main className="main" id="main" tabIndex={-1} ref={mainRef}>
         <NotificationBell className="notif-desk" />
+        {auth.expired && (
+          <div className="card notice row spread" role="alert" style={{ marginBottom: 16 }}>
+            <span><b>Your session has ended.</b> What is on this page is still here, but it cannot be saved until you sign in again.</span>
+            <button type="button" className="btn sm primary" onClick={signInAgain}>Sign in again</button>
+          </div>
+        )}
         {/* A short fade when moving between sections; pages inside one section keep their state. */}
         <div className="page-enter" key={a ?? ''}>{page}</div>
       </main>

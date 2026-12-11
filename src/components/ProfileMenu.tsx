@@ -67,7 +67,7 @@ export function ProfileMenu({ onHelp }: { onHelp: () => void }) {
       <button ref={btn} type="button" className="account profbtn" onClick={toggle} aria-haspopup="menu" aria-expanded={open} title={`${u.name}, ${u.email}`}>
         <span className="avatar">{(u.name || u.email)[0]!.toUpperCase()}</span>
         {/* The role, not "Saved to your account": saving is silent and only shows up here when it is slow or fails. */}
-        <span className="lbl"><b>{u.name}</b><small className={auth.sync === 'error' ? 'warnText' : ''}>{auth.sync === 'error' ? 'Not saved, retrying' : auth.sync === 'saving' ? 'Saving...' : ROLE_LABEL[roleOf(u)]}</small></span>
+        <span className="lbl"><b>{u.name}</b><small className={auth.sync === 'error' ? 'warnText' : ''}>{auth.expired ? 'Session ended' : auth.sync === 'error' ? 'Not saved, retrying' : auth.sync === 'saving' ? 'Saving...' : ROLE_LABEL[roleOf(u)]}</small></span>
         <span className="lbl profchev" aria-hidden="true">⌃</span>
       </button>
       {/* In a portal: the sidebar clips and contains fixed children, which cut the menu at its edge. */}

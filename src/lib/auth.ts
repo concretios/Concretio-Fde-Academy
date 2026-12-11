@@ -12,9 +12,11 @@ export interface AuthState {
   user: AuthUser | null;
   sync: 'idle' | 'saving' | 'saved' | 'error';
   lastSaved: number | null;
+  /** The server stopped accepting this session (401) while the person was signed in: the page stays, and says so. */
+  expired: boolean;
 }
 
-let state: AuthState = { status: 'loading', user: null, sync: 'idle', lastSaved: null };
+let state: AuthState = { status: 'loading', user: null, sync: 'idle', lastSaved: null, expired: false };
 const subs = new Set<() => void>();
 const set = (p: Partial<AuthState>) => { state = { ...state, ...p }; subs.forEach((f) => f()); };
 
@@ -57,11 +59,48 @@ async function push(keepalive = false): Promise<boolean> {
       applying = false;
     }
     set({ sync: 'saved', lastSaved: Date.now() });
+    attempts = 0;
     return true;
   } catch {
     set({ sync: 'error' });
+    retrySoon();
     return false;
   }
+}
+
+/* A failed save tries again by itself: after 5, 15, 45 then every 60 seconds, and at once when the connection or the tab comes back.
+   An expired session cannot save, so it waits for a new sign in instead. */
+let attempts = 0;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+function retrySoon() {
+  clearTimeout(retryTimer);
+  if (state.status !== 'user' || state.expired) return;
+  retryTimer = setTimeout(() => { void push(); }, Math.min(60_000, 5_000 * 3 ** attempts++));
+}
+function retryNow() {
+  if (state.sync === 'error' && state.status === 'user' && !state.expired) { clearTimeout(retryTimer); void push(); }
+}
+
+/** A request the signed-in person made was refused with 401: keep everything on screen and ask them to sign in again. */
+function markExpired() { if (state.status === 'user' && !state.expired) set({ expired: true }); }
+
+/** Leaves the page as it is and opens the sign in screen. Progress on this device is kept, so the same account merges it back. */
+export function signInAgain() { clearTimeout(timer); clearTimeout(retryTimer); set({ status: 'guest', user: null, sync: 'idle', expired: false }); }
+
+let fetchWatched = false;
+function watchSession() {
+  if (fetchWatched) return;
+  fetchWatched = true;
+  const native = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const r = await native(input, init);
+    // Only the app's own data routes: the sign in routes answer 401 for a wrong password.
+    if (r.status === 401) {
+      const path = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, window.location.href).pathname;
+      if (path.startsWith('/api/') && !path.startsWith('/api/auth/')) markExpired();
+    }
+    return r;
+  };
 }
 
 function schedulePush() {
@@ -92,9 +131,12 @@ let started = false;
 export async function initAuth(): Promise<void> {
   if (!started) {
     started = true;
+    watchSession();
+    window.addEventListener('online', retryNow);
     onProgressChange((_s, silent) => { if (!silent && !applying && state.status === 'user') schedulePush(); });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden' && state.status === 'user' && timer) { clearTimeout(timer); timer = undefined; void push(true); }
+      if (document.visibilityState === 'visible') retryNow();
     });
   }
   try {
@@ -152,7 +194,7 @@ export async function signOut(force = false): Promise<boolean> {
   actions.replaceProgress(emptyProgress(getProgress().theme), true);
   writeOwner(null);
   clearCourseIndex();
-  set({ status: 'guest', user: null, sync: 'idle', lastSaved: null });
+  set({ status: 'guest', user: null, sync: 'idle', lastSaved: null, expired: false });
   return true;
 }
 
