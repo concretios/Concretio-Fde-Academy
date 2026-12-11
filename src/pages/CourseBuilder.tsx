@@ -67,9 +67,9 @@ function CourseList() {
   return (
     <div className="stack page-gap">
       <PageHead kicker="Manage" title="Course builder">Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
-      <div className="bld-stats" role="tablist" aria-label="Show courses">
+      <div className="bld-stats" role="group" aria-label="Show courses">
         {stats.map((s) => (
-          <button key={s.k} role="tab" aria-selected={f === s.k} className={`card bld-stat ${s.tone}${f === s.k ? ' on' : ''}`} onClick={() => setF(s.k)}>
+          <button key={s.k} aria-pressed={f === s.k} className={`card bld-stat ${s.tone}${f === s.k ? ' on' : ''}`} onClick={() => setF(s.k)}>
             <span className="bld-stat-ic" aria-hidden="true"><Icon name={s.icon} size={20} /></span>
             <span className="bld-stat-tx"><b>{res.state === 'ok' ? s.n : '...'}</b><span>{s.label}</span></span>
           </button>
@@ -778,9 +778,9 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
               : !l.video?.trim() && <span className="muted small">{YOUTUBE_HELP}</span>}
           </label>}
           <div className="row">
-            <div className="bld-filter sm" role="tablist" aria-label="Lesson text view">
-              <button role="tab" aria-selected={!preview} className={!preview ? 'on' : ''} onClick={() => setPreview(false)}>Write</button>
-              <button role="tab" aria-selected={preview} className={preview ? 'on' : ''} onClick={() => setPreview(true)}>Preview</button>
+            <div className="bld-filter sm" role="group" aria-label="Lesson text view">
+              <button aria-pressed={!preview} className={!preview ? 'on' : ''} onClick={() => setPreview(false)}>Write</button>
+              <button aria-pressed={preview} className={preview ? 'on' : ''} onClick={() => setPreview(true)}>Preview</button>
             </div>
             <span className="grow" />
             <input ref={pick} type="file" hidden multiple accept={MEDIA_ACCEPT} onChange={(e) => void onFiles(e.target.files)} />
@@ -856,9 +856,9 @@ function HandIns({ courseId }: { courseId: string }) {
   return (
     <Fold id="bld-handins" title="Hand-ins and reviews" count={all.length} summary={list.state === 'ok' ? `${waiting.length} waiting for review` : undefined}
       right={
-        <div className="bld-filter sm" role="tablist" aria-label="Which hand-ins">
-          <button role="tab" aria-selected={show === 'waiting'} className={show === 'waiting' ? 'on' : ''} onClick={() => setShow('waiting')}>Waiting ({waiting.length})</button>
-          <button role="tab" aria-selected={show === 'all'} className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All</button>
+        <div className="bld-filter sm" role="group" aria-label="Which hand-ins">
+          <button aria-pressed={show === 'waiting'} className={show === 'waiting' ? 'on' : ''} onClick={() => setShow('waiting')}>Waiting ({waiting.length})</button>
+          <button aria-pressed={show === 'all'} className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All</button>
         </div>
       }>
       {list.state === 'loading' && <Skeleton lines={3} />}

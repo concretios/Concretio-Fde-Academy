@@ -33,8 +33,8 @@ export function InsightsPage({ tab }: { tab?: string }) {
         {on === 'me' ? 'Where your time goes, how your quizzes are going, and what to look at again.' : on === 'team' ? 'Your direct reports: completion, last active and time spent on lessons.' : on === 'leaderboard' ? 'Who has completed the most, ranked by courses completed, then lessons done.' : 'Every course from started to completed, with time spent and a CSV export.'}
       </PageHead>
       {tabs.length > 1 && (
-        <div className="bld-filter" role="tablist" aria-label="Insights view">
-          {tabs.map(([k, label]) => <a key={k} role="tab" aria-selected={on === k} className={`bld-tab${on === k ? ' on' : ''}`} href={k === 'me' ? href('insights') : href('insights', k)}>{label}</a>)}
+        <div className="bld-filter" role="group" aria-label="Insights view">
+          {tabs.map(([k, label]) => <a key={k} aria-current={on === k ? 'page' : undefined} className={`bld-tab${on === k ? ' on' : ''}`} href={k === 'me' ? href('insights') : href('insights', k)}>{label}</a>)}
         </div>
       )}
       {on === 'me' ? <MeView /> : on === 'leaderboard' ? <LeaderboardView admin={role === 'admin'} /> : <PeopleView org={on === 'org'} />}

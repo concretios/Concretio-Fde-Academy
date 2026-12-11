@@ -24,10 +24,10 @@ export function ReviewsPage() {
     <div className="stack">
       <PageHead kicker="Reviews" title="Hand-ins to review">Learners hand in assignments and final assessments here. Approving a final assessment completes the course for that learner.</PageHead>
       <div className="row">
-        <div className="bld-filter" role="tablist" aria-label="Which hand-ins">
-          <button role="tab" aria-selected={show === 'waiting'} className={show === 'waiting' ? 'on' : ''} onClick={() => setShow('waiting')}>Waiting ({waiting.length})</button>
-          <button role="tab" aria-selected={show === 'finals'} className={show === 'finals' ? 'on' : ''} onClick={() => setShow('finals')}>Final assessments ({finals.length})</button>
-          <button role="tab" aria-selected={show === 'all'} className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All ({items.length})</button>
+        <div className="bld-filter" role="group" aria-label="Which hand-ins">
+          <button aria-pressed={show === 'waiting'} className={show === 'waiting' ? 'on' : ''} onClick={() => setShow('waiting')}>Waiting ({waiting.length})</button>
+          <button aria-pressed={show === 'finals'} className={show === 'finals' ? 'on' : ''} onClick={() => setShow('finals')}>Final assessments ({finals.length})</button>
+          <button aria-pressed={show === 'all'} className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All ({items.length})</button>
         </div>
         {list.data.pending > 0 && <Badge tone="info">{list.data.pending} waiting for you</Badge>}
       </div>

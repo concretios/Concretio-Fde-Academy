@@ -238,7 +238,7 @@ export function UsersPage() {
     </div>
   );
   const tabBtn = (t: Tab, label: string, count?: number) => (
-    <button type="button" role="tab" aria-selected={tab === t} className={`mbrtab${tab === t ? ' on' : ''}`} onClick={() => setTab(t)}>
+    <button type="button" aria-pressed={tab === t} className={`mbrtab${tab === t ? ' on' : ''}`} onClick={() => setTab(t)}>
       {label}{count !== undefined && <span className="mbrcount">{count}</span>}
     </button>
   );
@@ -259,7 +259,7 @@ export function UsersPage() {
         <PageHead kicker="Manage" title={title} actions={<Button variant="primary" onClick={() => setInviting(true)}><Icon name="send" size={16} />Invite members</Button>}>Who is on the platform and what they can do. Invite people with their role and manager set in advance, or let anyone with a work email on an allowed domain join as a learner and change their role here. Changes apply at once, with no restart.</PageHead>
       </div>
 
-      <div className="mbrtabs" role="tablist">
+      <div className="mbrtabs" role="group" aria-label="Members view">
         {tabBtn('members', 'Members', people.length)}
         {tabBtn('teams', 'Teams', managers.filter((m) => m.role === 'manager').length)}
         {tabBtn('roles', 'Roles')}
