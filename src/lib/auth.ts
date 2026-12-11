@@ -18,6 +18,7 @@ let state: AuthState = { status: 'loading', user: null, sync: 'idle', lastSaved:
 const subs = new Set<() => void>();
 const set = (p: Partial<AuthState>) => { state = { ...state, ...p }; subs.forEach((f) => f()); };
 
+export const getAuth = (): AuthState => state;
 export const useAuth = (): AuthState =>
   useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => state);
 
@@ -41,8 +42,9 @@ const writeOwner = (id: string | null) => { try { if (id) localStorage.setItem(O
 let timer: ReturnType<typeof setTimeout> | undefined;
 let applying = false;
 
-async function push(keepalive = false): Promise<void> {
-  if (state.status !== 'user') return;
+/** Saves this device's progress to the account. True when saved (or nothing to save), false when the save failed. */
+async function push(keepalive = false): Promise<boolean> {
+  if (state.status !== 'user') return true;
   set({ sync: 'saving' });
   try {
     const r = await api<{ data: unknown }>('/api/progress', { method: 'PUT', body: JSON.stringify({ data: getProgress() }), keepalive });
@@ -55,8 +57,10 @@ async function push(keepalive = false): Promise<void> {
       applying = false;
     }
     set({ sync: 'saved', lastSaved: Date.now() });
+    return true;
   } catch {
     set({ sync: 'error' });
+    return false;
   }
 }
 
@@ -137,15 +141,18 @@ export async function resetPassword(token: string, password: string): Promise<st
   }
 }
 
-export async function signOut(): Promise<void> {
+/** Signs out and clears this device. When the last save fails it stops, keeps everything and returns false, unless
+ *  force is set; use leaveAccount (lib/leave) from the UI, which asks before forcing. True when signed out. */
+export async function signOut(force = false): Promise<boolean> {
   clearTimeout(timer);
-  if (state.status === 'user') await push(); // flush pending changes first
+  if (state.status === 'user' && !(await push()) && !force) { schedulePush(); return false; } // flush pending changes first
   try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* ignore */ }
   // Clear this device so the next person starts fresh; progress stays in the account.
   actions.replaceProgress(emptyProgress(getProgress().theme), true);
   writeOwner(null);
   clearCourseIndex();
   set({ status: 'guest', user: null, sync: 'idle', lastSaved: null });
+  return true;
 }
 
 /** Reset progress. For a signed-in user this also wipes the cloud copy. */

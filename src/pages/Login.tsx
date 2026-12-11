@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { signOut, signIn, useAuth } from '../lib/auth';
+import { signIn, useAuth } from '../lib/auth';
+import { leaveAccount } from '../lib/leave';
 import { go } from '../lib/router';
 import { Badge, Button, Card, PageHead } from '../ui';
 
@@ -39,7 +40,7 @@ export function LoginPage() {
           <p className="muted small lc-note">Your progress, quiz scores and assignments sync automatically and follow you to any device.</p>
           <div className="row">
             <Button variant="primary" onClick={() => go()}>Back to Home</Button>
-            <Button onClick={() => { void signOut().then(() => go()); }}>Sign out</Button>
+            <Button onClick={() => { void leaveAccount(false).then((out) => { if (out) go(); }); }}>Sign out</Button>
           </div>
         </Card>
       </>

@@ -5,8 +5,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { kindOf, type Course, type CourseLesson, type CourseQuestion, type Picked } from '../../shared/courses';
 import type { CourseProgress, CourseQuizResult } from '../../shared/progress';
 import { useApi } from '../lib/api';
-import { roleOf, signOut, useAuth, type AuthUser } from '../lib/auth';
-import { ask } from '../ui/confirm';
+import { roleOf, useAuth, type AuthUser } from '../lib/auth';
+import { leaveAccount } from '../lib/leave';
 import { courseContents, coursePct, shortTitle, type CourseCard } from '../lib/people';
 import { href } from '../lib/router';
 import { actions, useProgress } from '../lib/store';
@@ -592,7 +592,7 @@ export function ProfilePage() {
             <dt>Member since</dt><dd>{joined ? new Date(joined).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Unknown'}</dd>
             <dt>Signs in with</dt><dd>{signIn === 'google' ? 'Google' : 'Email and password'}</dd>
           </dl>
-          <div className="row"><Button size="sm" onClick={async () => { if (!(await ask({ title: 'Sign out?', body: 'You will need to sign in again to continue your courses. Your progress is saved.', confirmLabel: 'Sign out', tone: 'primary', cancelFirst: true }))) return; await signOut(); window.location.hash = '/'; }}>Sign out</Button></div>
+          <div className="row"><Button size="sm" onClick={async () => { if (await leaveAccount(true)) window.location.hash = '/'; }}>Sign out</Button></div>
           <p className="muted small">Only an admin can change your role or manager.</p>
         </div>
         <div className="card stack">
