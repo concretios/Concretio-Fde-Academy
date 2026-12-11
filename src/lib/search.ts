@@ -32,7 +32,7 @@ let loading: Promise<void> | null = null;
 export function loadCourseIndex(force = false): Promise<void> {
   if (!force && Date.now() - courseAt < 60_000) return Promise.resolve();
   loading ??= fetch('/api/search/courses', { credentials: 'same-origin' })
-    .then((r) => (r.ok ? r.json() : { courses: [] }))
+    .then((r) => { if (!r.ok) throw new Error(`search courses ${r.status}`); return r.json(); }) // a failure is not cached: the next open tries again
     .then((j) => {
       const e: Entry[] = [];
       for (const c of (j.courses ?? []) as SearchCourse[]) {

@@ -133,6 +133,7 @@ export async function resetPassword(token: string, password: string): Promise<st
   try {
     const r = await api<{ user: AuthUser }>('/api/auth/reset', { method: 'POST', body: JSON.stringify({ token, password }) });
     if (!r.ok) return r.body.error || 'Could not set the password';
+    clearCourseIndex(); // the link may be for another account than the one signed in here
     set({ status: 'user', user: r.body.user });
     await pullAndMerge();
     return null;
