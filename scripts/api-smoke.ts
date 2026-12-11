@@ -33,6 +33,8 @@ const people: Record<string, { sub: string; email: string; emailVerified: boolea
   outsider: { sub: 'g-out', email: 'x@gmail.com', emailVerified: true, name: 'Outsider' },
   unverified: { sub: 'g-unv', email: 'unv@concret.io', emailVerified: false, name: 'Unverified' },
   gina: { sub: 'g-gina', email: 'gina@concret.io', emailVerified: true, name: 'Gina Google' },
+  late: { sub: 'g-late', email: 'late@concret.io', emailVerified: true, name: 'Lena Late' },
+  boss2: { sub: 'g-boss2', email: 'boss2@concret.io', emailVerified: true, name: 'Boss Two' },
 };
 let lastAuthUrl = '';
 const fakeGoogle = {
@@ -131,7 +133,7 @@ try {
   const old = new Client();
   check('google reaches the same account as the password', (await old.google('old')).s === 302 && (await old.call('GET', '/api/auth/me')).j?.user?.id === 'old-user');
   check('old progress is there through google too', (await old.call('GET', '/api/progress')).j?.data?.exercises?.legacy?.done === true);
-  check('the password still works after linking google', (await new Client().call('POST', '/api/auth/login', { email: 'old@concret.io', password: 'oldpassword1' })).s === 200);
+  check('linking google ends a password nobody proved with the email (R1-02)', (await new Client().call('POST', '/api/auth/login', { email: 'old@concret.io', password: 'oldpassword1' })).s === 401);
   const imp = new Client(); const rI = await imp.google('oldImpostor');
   check('a different google account cannot take over a linked email', rI.loc.includes('error=') && (await imp.call('GET', '/api/auth/me')).s === 401);
   check('the owner can still sign in with google afterwards', (await new Client().google('old')).s === 302);
@@ -181,7 +183,7 @@ try {
   // ---- roles: admin, manager, learner ----
   check('a new account is a learner', (await lea.call('GET', '/api/auth/me')).j?.user?.role === 'learner');
   check('an ADMIN_EMAILS account is an admin', (await boss.call('GET', '/api/auth/me')).j?.user?.role === 'admin');
-  check('an old account without a role is a learner', (await oldPw.call('GET', '/api/auth/me')).j?.user?.role === 'learner');
+  check('an old account without a role is a learner', (await old.call('GET', '/api/auth/me')).j?.user?.role === 'learner');
   check('a learner cannot list users', (await lea.call('GET', '/api/admin/users')).s === 403);
   const users = (await boss.call('GET', '/api/admin/users')).j?.users ?? [];
   const idOf = (email: string) => users.find((x: { email: string }) => x.email === email)?.id as string;
@@ -333,7 +335,7 @@ try {
   check('a rename keeps the link', (await pw.call('GET', '/api/courses/security-basics')).j?.course?.title === 'Security basics 2025');
   check('a quiz needs one answer per question', (await pw.call('POST', '/api/courses/security-basics/quiz', { answers: [1] })).s === 400);
   const fail = await pw.call('POST', '/api/courses/security-basics/quiz', { answers: [0, 0] });
-  check('the server grades a failed attempt', fail.j?.score === 0 && fail.j?.passed === false && fail.j?.results?.join() === 'false,false', JSON.stringify(fail.j));
+  check('the server grades a failed attempt', fail.j?.score === 0 && fail.j?.passed === false && fail.j?.results === null && fail.j?.key === null, JSON.stringify(fail.j));
   const pass = await pw.call('POST', '/api/courses/security-basics/quiz', { answers: [1, 1] });
   check('the server grades a pass and saves it', pass.j?.score === 2 && pass.j?.passed === true && pass.j?.progress?.quiz?.attempts === 2);
   const after = (await pw.call('GET', '/api/progress')).j?.data;
@@ -418,8 +420,8 @@ try {
   check('a single-answer question takes one pick', (await lq([[0, 2], [1]])).s === 400);
   check('only quiz steps can be taken as a quiz', (await lq([[0, 2], 1], 'read')).s === 404);
   const half = await lq([[0], 1]);
-  check('picking only some right options is wrong', half.j?.results?.join() === 'false,true' && half.j?.passed === false && !half.j?.progress?.lessons?.cq, JSON.stringify(half.j));
-  check('picking a wrong option too is wrong', (await lq([[0, 1, 2], 1])).j?.results?.[0] === false);
+  check('picking only some right options is wrong', half.j?.results === null && half.j?.passed === false && !half.j?.progress?.lessons?.cq, JSON.stringify(half.j));
+  check('picking a wrong option too is wrong', (await lq([[0, 1, 2], 1])).j?.passed === false);
   const full = await lq([[2, 0], 1]);
   check('exactly the right options pass and the step counts as done', full.j?.score === 2 && full.j?.passed === true && full.j?.progress?.quizzes?.cq?.passed === true && full.j?.progress?.quizzes?.cq?.attempts === 3 && !!full.j?.progress?.lessons?.cq, JSON.stringify(full.j?.progress));
   const pwp = (await pw.call('GET', '/api/progress')).j?.data;
@@ -506,9 +508,7 @@ try {
   // Nobody reviews their own hand-in.
   await riya.call('PUT', '/api/progress', { data: { ...emptyProgress('light'), courses: { [rc?.id]: { lessons: { one: Date.now() }, quiz: null } } } });
   await riya.call('POST', '/api/courses/reviewed-course/lessons/hw/submission', { text: 'My own homework.' });
-  await riya.call('POST', fUrl, { text: 'My own capstone.' });
-  check('review: the reviewer cannot review their own hand-in', (await riya.call('PUT', `/api/courses/${rc?.id}/submissions/${revId}/final`, { status: 'reviewed' })).s === 403);
-  check('review: an admin can review it instead', (await boss.call('PUT', `/api/courses/${rc?.id}/submissions/${revId}/final`, { status: 'reviewed' })).j?.submission?.status === 'reviewed');
+  check('review: the reviewer cannot hand in the final of the course they review (R1-18)', (await riya.call('POST', fUrl, { text: 'My own capstone.' })).s === 409);
   const hwRow = ((await riya.call('GET', '/api/reviews')).j?.items ?? []).find((x: { lessonId: string; name: string }) => x.lessonId === 'hw' && x.name !== 'Riya Reviewer');
   check('review: the reviewer also decides on an assignment step', (await riya.call('PUT', `/api/courses/${rc?.id}/submissions/${hwRow?.userId}/hw`, { status: 'reviewed', feedback: 'Good.' })).j?.submission?.status === 'reviewed');
   const rv = await boss.call('PATCH', `/api/admin/courses/${rc?.id}/reviewer`, { reviewerId: null });
@@ -730,13 +730,13 @@ try {
     for (let i = 0; i < 4; i++) wrong4.push((await tryLogin('wrongpass1')).s);
     check('T559: four wrong passwords are refused, not locked', wrong4.every((x) => x === 401), wrong4.join());
     const fifth = await tryLogin('wrongpass1');
-    check('T559: the fifth wrong password locks the account', fifth.s === 423 && fifth.j?.locked === true && /locked for about 4 more hours/.test(fifth.j?.error), JSON.stringify(fifth.j));
+    check('T559: the fifth wrong password locks the account', fifth.s === 423 && fifth.j?.locked === true && /locked for about 15 more minutes/.test(fifth.j?.error), JSON.stringify(fifth.j));
     check('T559: a locked account refuses the right password too', (await tryLogin('rightpass1')).s === 423);
     await settle();
     check('T559: the learner is emailed about the lock', !!mailTo('lou@concret.io', /locked/));
     check('T559: admins are told in the bell', (await boss.call('GET', '/api/notifications')).j?.notifications?.some((n: { text: string }) => /Lou Lock is locked out/.test(n.text)));
     const listed = (await boss.call('GET', '/api/admin/users')).j?.users?.find((u: { id: string }) => u.id === louId);
-    check('T559: the members list shows the lock', listed?.lockedUntil > Date.now() + 3.9 * 3600_000 && listed?.password === true, JSON.stringify(listed));
+    check('T559: the members list shows the lock', listed?.lockedUntil > Date.now() + 14 * 60_000 && listed?.password === true, JSON.stringify(listed));
     check('T559: a learner cannot unlock', (await lou.call('POST', `/api/admin/users/${louId}/unlock`)).s === 403);
     check('T559: an admin unlocks', (await boss.call('POST', `/api/admin/users/${louId}/unlock`)).j?.unlocked === true);
     check('T559: after the unlock the right password works', (await tryLogin('rightpass1')).s === 200);
@@ -1263,6 +1263,78 @@ try {
     const m = await pw.call('GET', '/api/auth/session');
     check('L-4: signed in, the session check returns the user', m.s === 200 && !!m.j?.user?.id, JSON.stringify(m.j));
   }
+
+  // ---- QA round 1 fixes (R1-xx are the ids of the break session) ----
+  clearRateLimits();
+  const ghostMail = 'ghost@concret.io';
+  check('R1-01: an ADMIN_EMAILS address cannot be created with a password', (await new Client().call('POST', '/api/auth/signup', { email: 'boss@concret.io', password: 'longenough1', name: 'Squatter' })).s === 403);
+  check('R1-01: ...and it is still the real admin', (await boss.call('GET', '/api/auth/me')).j?.user?.role === 'admin');
+  // An invite above learner needs the token from the email when the person signs up with a password.
+  await boss.call('POST', '/api/admin/invites', { emails: ['tok.admin@concret.io', 'tok.squat@concret.io'], role: 'admin' });
+  await settle();
+  const tokOf = (to: string) => /[?&]t=([A-Za-z0-9_-]+)/.exec(mailTo(to, /invited you/)?.text ?? '')?.[1] ?? '';
+  const squat = new Client();
+  check('R1-08: signing up with an invited admin address and no token gives a learner', (await squat.call('POST', '/api/auth/signup', { email: 'tok.squat@concret.io', password: 'longenough1', name: 'Squat' })).s === 201 && (await squat.call('GET', '/api/auth/me')).j?.user?.role === 'learner');
+  check('R1-08: ...and a wrong token does not help', (await new Client().call('POST', '/api/auth/signup', { email: 'tok.wrong@concret.io', password: 'longenough1', inviteToken: tokOf('tok.admin@concret.io') })).s === 201);
+  const owner = new Client();
+  check('R1-08: with the token from the email the invite applies', !!tokOf('tok.admin@concret.io') && (await owner.call('POST', '/api/auth/signup', { email: 'tok.admin@concret.io', password: 'longenough1', name: 'Real Owner', inviteToken: tokOf('tok.admin@concret.io') })).s === 201 && (await owner.call('GET', '/api/auth/me')).j?.user?.role === 'admin');
+  // Google proves the address, so a plain invite for a manager applies without a token.
+  await boss.call('POST', '/api/admin/invites', { emails: ['late@concret.io'], role: 'manager' });
+  const lateClient = new Client();
+  await lateClient.call('POST', '/api/auth/signup', { email: 'late@concret.io', password: 'longenough1', name: 'Pre Hijack' });
+  check('R1-02: someone signed up with the address first (as a learner)', (await lateClient.call('GET', '/api/auth/me')).j?.user?.role === 'learner');
+  const lateOwner = new Client(); await lateOwner.google('late');
+  check('R1-02: the owner links Google; the earlier password stops working and its session ends', (await new Client().call('POST', '/api/auth/login', { email: 'late@concret.io', password: 'longenough1' })).s === 401 && (await lateClient.call('GET', '/api/auth/me')).s === 401);
+  check('R1-02: the owner is in', (await lateOwner.call('GET', '/api/auth/me')).j?.user?.email === 'late@concret.io');
+  // R1-11: demoting an ADMIN_EMAILS account that has not made a request yet sticks.
+  process.env.ADMIN_EMAILS = 'boss@concret.io,boss2@concret.io';
+  const b2 = new Client(); await b2.google('boss2');
+  const b2Id = ((await boss.call('GET', '/api/admin/users')).j?.users ?? []).find((x: { email: string }) => x.email === 'boss2@concret.io')?.id;
+  check('R1-11: demoting a pending ADMIN_EMAILS account answers 200', (await boss.call('PATCH', `/api/admin/users/${b2Id}/role`, { role: 'learner' })).s === 200);
+  check('R1-11: and it stays demoted', (await b2.call('GET', '/api/auth/me')).j?.user?.role === 'learner');
+  process.env.ADMIN_EMAILS = 'boss@concret.io';
+  // R1-06 / R1-07 / R1-03
+  const long = 'a'.repeat(72);
+  check('R1-06: a password over 72 bytes is refused', (await new Client().call('POST', '/api/auth/signup', { email: 'long.pw@concret.io', password: long + 'XXXX1' })).s === 400);
+  check('R1-07: a huge email is refused before it is counted', (await new Client().call('POST', '/api/auth/login', { email: 'x'.repeat(300) + '@concret.io', password: 'whatever1' })).s === 400);
+  let last = 0;
+  for (let i = 0; i < 45; i++) last = (await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `10.9.${i}.1`, 'Fly-Client-IP': `10.8.${i}.1` }, body: JSON.stringify({ email: ghostMail, password: 'wrong-pass-1' }) })).status;
+  check('R1-03: rotating the client address does not reset the per-email limit', last === 429, String(last));
+  clearRateLimits();
+  // R1-04: signing out ends the session for good.
+  const sess = new Client(); await sess.call('POST', '/api/auth/signup', { email: 'sess@concret.io', password: 'longenough1', name: 'Sess' });
+  const saved = sess.cookie;
+  check('R1-04: the cookie works before sign out', (await fetch(base + '/api/auth/me', { headers: { Cookie: saved } })).status === 200);
+  await sess.call('POST', '/api/auth/logout');
+  check('R1-04: a copy of the cookie does not work after sign out', (await fetch(base + '/api/auth/me', { headers: { Cookie: saved } })).status === 401);
+  check('R1-04: signing in again works at once', (await new Client().call('POST', '/api/auth/login', { email: 'sess@concret.io', password: 'longenough1' })).s === 200);
+  // R1-05: asking for resets for an address with no account does not use up its owner's three.
+  clearRateLimits();
+  for (let i = 0; i < 5; i++) await new Client().call('POST', '/api/auth/forgot', { email: 'nobody-at-all@concret.io' });
+  const before = mails.length;
+  await new Client().call('POST', '/api/auth/forgot', { email: 'sess@concret.io' });
+  await settle();
+  check('R1-05: the owner still gets their reset mail', mails.length > before && mails.slice(before).some((m) => m.to === 'sess@concret.io'));
+  // R1-13 / R1-12: an assignment step is done only after a real hand-in.
+  const cheat = new Client(); await cheat.call('POST', '/api/auth/login', { email: 'sess@concret.io', password: 'longenough1' });
+  const forgedPut = await cheat.call('PUT', '/api/progress', { data: { ...emptyProgress('light'), courses: { [cq?.id]: { lessons: { task: Date.now(), read: Date.now() }, quiz: null } } } });
+  const afterForge = (await cheat.call('GET', '/api/progress')).j?.data?.courses?.[cq?.id]?.lessons ?? {};
+  check('R1-13: an assignment step cannot be marked done from the browser', forgedPut.s === 200 && !afterForge.task, JSON.stringify(afterForge));
+  check('R1-13: an ordinary lesson still can', !!afterForge.read, JSON.stringify(afterForge));
+  // R1-15: a pass mark of 0 is refused.
+  check('R1-15: a course with a pass mark of 0 is refused', (await boss.call('POST', '/api/admin/courses', { ...chap, title: 'Zero pass mark', body: { ...chap.body, passMark: 0 } })).s === 400);
+  // R1-09 / R1-10: manager scope.
+  check('R1-09: pat reports to lea', (await boss.call('PATCH', `/api/admin/users/${patId}/manager`, { managerId: leaId })).s === 200);
+  await pw.call('PUT', '/api/progress', { data: { ...emptyProgress('light'), assignments: { a1: { checked: [], done: false, notes: 'SECRET PRIVATE NOTE' } }, history: [{ t: 1, text: 'private history' }] } });
+  const mgrSees = JSON.stringify((await lea.call('GET', '/api/admin/cohort')).j);
+  check('R1-09: a manager does not get the learner notes or history', mgrSees.includes('"id":"' + patId + '"') && !mgrSees.includes('SECRET PRIVATE NOTE') && !mgrSees.includes('private history'));
+  check('R1-09: an admin still does', JSON.stringify((await boss.call('GET', '/api/admin/cohort')).j).includes('SECRET PRIVATE NOTE'));
+  await boss.call('PATCH', `/api/admin/users/${leaId}/role`, { role: 'learner' });
+  check('R1-10: a demoted manager no longer has reports', ((await boss.call('GET', '/api/admin/users')).j?.users ?? []).find((x: { id: string }) => x.id === patId)?.managerId === null);
+  await boss.call('PATCH', `/api/admin/users/${leaId}/role`, { role: 'manager' });
+  check('R1-10: promoting them again does not bring the team back', ((await lea.call('GET', '/api/admin/cohort')).j?.learners ?? []).length === 0);
+  // R1-17: a reset keeps a reviewed hand-in counted.
+  check('R1-17: reset keeps the reviewed final approval', (await pw.call('DELETE', '/api/progress')).s === 200 && typeof (await pw.call('GET', '/api/progress')).j?.data?.courses?.[rc?.id]?.finalApproved === 'number');
 
   // ---- other protections ----
   check('cross origin write is blocked', (await fetch(base + '/api/progress', { method: 'PUT', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example', Cookie: lea.cookie }, body: '{}' })).status === 403);

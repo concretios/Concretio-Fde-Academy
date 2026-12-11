@@ -19,7 +19,7 @@ export const isRole = (v: unknown): v is Role => typeof v === 'string' && (ROLES
 // disabled accounts cannot sign in or use the API; their progress is kept.
 // envAdminDone: ADMIN_EMAILS has already made this account an admin once. From then on the stored role decides,
 // so another admin can change it in the app without a config change or a restart.
-export interface UserRecord { id: string; email: string; name: string; passwordHash: string | null; googleSub: string | null; createdAt: number; role?: Role; managerId?: string | null; disabled?: boolean; envAdminDone?: boolean; failedLogins?: number; lockedUntil?: number | null }
+export interface UserRecord { id: string; email: string; name: string; passwordHash: string | null; googleSub: string | null; createdAt: number; role?: Role; managerId?: string | null; disabled?: boolean; envAdminDone?: boolean; failedLogins?: number; lockedUntil?: number | null; sessionsValidFrom?: number | null }
 /** A password reset link. Only the SHA-256 of the token is stored; the token itself is only in the email. */
 export interface ResetTokenRecord { hash: string; userId: string; expiresAt: number; usedAt: number | null; createdAt: number; createdBy: string | null }
 export interface ProgressRecord { data: ProgressData; updatedAt: number }
@@ -54,7 +54,9 @@ export interface Store {
   /** Marks the given ids as read, or all of them when ids is null. Only the person's own notifications. */
   markRead(userId: string, ids: string[] | null): Promise<void>;
   setDisabled(userId: string, disabled: boolean): Promise<void>;
-  setPassword(userId: string, passwordHash: string): Promise<void>;
+  setPassword(userId: string, passwordHash: string | null): Promise<void>;
+  /** Sessions issued before this time stop working (set when the person signs out). */
+  setSessionsValidFrom(userId: string, at: number): Promise<void>;
   /** Counts one wrong password. When the count reaches lockAfter, the account is locked until lockUntil. Atomic. */
   recordFailedLogin(userId: string, lockAfter: number, lockUntil: number): Promise<{ failed: number; lockedUntil: number | null }>;
   /** Clears the wrong password count and any lock. */
@@ -236,6 +238,7 @@ async function createPgStore(url: string): Promise<Store> {
     CREATE INDEX IF NOT EXISTS academy_events_user_at ON academy_events (user_id, at);
     ALTER TABLE academy_users ADD COLUMN IF NOT EXISTS failed_logins INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE academy_users ADD COLUMN IF NOT EXISTS locked_until BIGINT;
+    ALTER TABLE academy_users ADD COLUMN IF NOT EXISTS sessions_valid_from BIGINT;
     CREATE TABLE IF NOT EXISTS academy_due (
       user_id TEXT NOT NULL REFERENCES academy_users(id) ON DELETE CASCADE,
       course_id TEXT NOT NULL,
@@ -339,6 +342,7 @@ async function createPgStore(url: string): Promise<Store> {
     id: r.id, email: r.email, name: r.name, passwordHash: r.password_hash ?? null, googleSub: r.google_sub ?? null, createdAt: Number(r.created_at),
     role: isRole(r.role) ? r.role : 'learner', managerId: r.manager_id ?? null, disabled: !!r.disabled, envAdminDone: !!r.env_admin_done,
     failedLogins: Number(r.failed_logins ?? 0), lockedUntil: r.locked_until == null ? null : Number(r.locked_until),
+    sessionsValidFrom: r.sessions_valid_from == null ? null : Number(r.sessions_valid_from),
   });
   return {
     kind: 'postgres',
@@ -365,6 +369,7 @@ async function createPgStore(url: string): Promise<Store> {
     },
     async setDisabled(userId, disabled) { await pool.query('UPDATE academy_users SET disabled = $2 WHERE id = $1', [userId, disabled]); },
     async setPassword(userId, hash) { await pool.query('UPDATE academy_users SET password_hash = $2 WHERE id = $1', [userId, hash]); },
+    async setSessionsValidFrom(userId, at) { await pool.query('UPDATE academy_users SET sessions_valid_from = $2 WHERE id = $1', [userId, at]); },
     async recordFailedLogin(userId, lockAfter, lockUntil) {
       // The right hand side reads the row as it was, so the count and the lock change together in one statement.
       const r = await pool.query(
@@ -631,6 +636,7 @@ async function createFileStore(file: string): Promise<Store> {
     },
     async setDisabled(userId, disabled) { const u = user(userId); if (u) { u.disabled = disabled; await persist(); } },
     async setPassword(userId, hash) { const u = user(userId); if (u) { u.passwordHash = hash; await persist(); } },
+    async setSessionsValidFrom(userId, at) { const u = user(userId); if (u) { u.sessionsValidFrom = at; await persist(); } },
     async recordFailedLogin(userId, lockAfter, lockUntil) {
       const u = user(userId);
       if (!u) return { failed: 0, lockedUntil: null };

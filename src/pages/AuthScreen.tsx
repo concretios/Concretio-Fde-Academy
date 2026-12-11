@@ -61,6 +61,7 @@ function Foot() { return <footer className="authx-foot">Concretio Academy</foote
 export function AuthScreen() {
   // An invite email links to #/?invite=<email>: open on Create account with that email filled in.
   const [invited] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('invite')?.trim().toLowerCase() ?? '');
+  const [inviteToken] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('t') ?? '');
   const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>(() => { if (invited) return 'signup'; try { return localStorage.getItem(SEEN_KEY) === '1' ? 'login' : 'signup'; } catch { return 'signup'; } });
   const [name, setName] = useState('');
   const [email, setEmail] = useState(invited);
@@ -83,7 +84,7 @@ export function AuthScreen() {
       if (r.ok) setSent(r.text); else setError(r.text);
       return;
     }
-    const err = await signIn(mode, email, password, name);
+    const err = await signIn(mode, email, password, name, email.trim().toLowerCase() === invited ? inviteToken : undefined);
     setBusy(false);
     if (err) setError(err);
     else { try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* ignore */ } }

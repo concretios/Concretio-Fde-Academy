@@ -151,9 +151,9 @@ export async function initAuth(): Promise<void> {
   }
 }
 
-export async function signIn(mode: 'login' | 'signup', email: string, password: string, name?: string): Promise<string | null> {
+export async function signIn(mode: 'login' | 'signup', email: string, password: string, name?: string, inviteToken?: string): Promise<string | null> {
   try {
-    const r = await api<{ user: AuthUser }>(`/api/auth/${mode}`, { method: 'POST', body: JSON.stringify({ email, password, name }) });
+    const r = await api<{ user: AuthUser }>(`/api/auth/${mode}`, { method: 'POST', body: JSON.stringify({ email, password, name, inviteToken }) });
     if (!r.ok) return r.body.error || 'Could not sign in';
     clearCourseIndex(); // what the last person on this device could open (courses, reviewer) is not this person's
     set({ status: 'user', user: r.body.user });

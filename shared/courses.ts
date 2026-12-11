@@ -231,7 +231,7 @@ export function validateCourseInput(input: unknown, makeId: () => string): Resul
     }
     return { ok: true, list };
   };
-  const readPassMark = (v: unknown) => { const pm = v === undefined ? 70 : v; return typeof pm === 'number' && Number.isFinite(pm) && pm >= 0 && pm <= 100 ? Math.round(pm) : null; };
+  const readPassMark = (v: unknown) => { const pm = v === undefined ? 70 : v; return typeof pm === 'number' && Number.isFinite(pm) && pm >= 1 && pm <= 100 ? Math.round(pm) : null; };
 
   const lessons: CourseLesson[] = [];
   for (const [i, l] of rawLessons.entries()) {
@@ -273,7 +273,7 @@ export function validateCourseInput(input: unknown, makeId: () => string): Resul
   if (!final.ok) return final;
   const quiz = final.list;
   const pm = b.passMark === undefined ? 70 : b.passMark;
-  if (typeof pm !== 'number' || !Number.isFinite(pm) || pm < 0 || pm > 100) return { ok: false, error: 'Pass mark must be a percentage from 0 to 100' };
+  if (typeof pm !== 'number' || !Number.isFinite(pm) || pm < 1 || pm > 100) return { ok: false, error: 'Pass mark must be a percentage from 1 to 100' };
   const fin = readFinal(b.final);
   if (!fin.ok) return fin;
   return { ok: true, value: { title, summary, body: { lessons, quiz, passMark: Math.round(pm), ...(fin.value ? { final: fin.value } : {}) } } };
