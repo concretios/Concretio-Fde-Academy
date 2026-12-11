@@ -85,7 +85,10 @@ function retryNow() {
 function markExpired() { if (state.status === 'user' && !state.expired) set({ expired: true }); }
 
 /** Leaves the page as it is and opens the sign in screen. Progress on this device is kept, so the same account merges it back. */
-export function signInAgain() { clearTimeout(timer); clearTimeout(retryTimer); clearCourseIndex(); set({ status: 'guest', user: null, sync: 'idle', expired: false }); }
+export function signInAgain() {
+  try { localStorage.setItem('cca-has-account', '1'); } catch { /* ignore */ } // they have an account: open Sign in, not Create account
+  clearTimeout(timer); clearTimeout(retryTimer); clearCourseIndex(); set({ status: 'guest', user: null, sync: 'idle', expired: false });
+}
 
 let fetchWatched = false;
 function watchSession() {
