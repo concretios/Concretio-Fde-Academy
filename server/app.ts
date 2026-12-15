@@ -941,7 +941,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
 
   // Text for Ctrl+K search: the courses this person may open, with each lesson as plain text (no markup, no media
   // lines, no quiz answers). Admins also find drafts.
-  const plain = (s: string) => s.replace(/^!(video|audio|file)?\[[^\]]*\]\([^)]*\)\s*$/gm, ' ').replace(/```[^\n]*/g, ' ')
+  const plain = (s: string) => s.replace(/^!(video|audio|file|pdf)?\[[^\]]*\]\([^)]*\)\s*$/gm, ' ').replace(/```[^\n]*/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#*`>_-]+/g, ' ').replace(/\s+/g, ' ').trim();
   app.get('/api/search/courses', requireUser, wrap(async (req, res) => {
     const admin = await isAdmin(req);
@@ -1658,7 +1658,9 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const c = m ? await store.getCourse(m.courseId) : null;
     if (!m || m.status !== 'ready' || !c || !mayOpen(c, await isAdmin(req), await assignedTo(req.userId!))) return res.status(404).json({ error: 'File not found' });
     if (!storage) return res.status(503).json({ error: NO_STORAGE });
-    const url = await storage.readUrl(m.key, { type: m.type, download: m.kind === 'file' ? m.name : undefined });
+    // ?view=1 on a PDF is the lesson's inline viewer: shown in the page, not saved. Any other document downloads.
+    const inline = req.query.view === '1' && m.type === 'application/pdf';
+    const url = await storage.readUrl(m.key, { type: m.type, download: m.kind === 'file' && !inline ? m.name : undefined });
     res.set('Cache-Control', 'private, max-age=600');
     res.redirect(302, url);
   }));

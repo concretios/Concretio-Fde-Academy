@@ -46,13 +46,15 @@ export const safeFileName = (name: string) => name.normalize('NFKD').replace(/[^
  * The line put in a lesson. A picture uses the usual Markdown form; the others say what they are, so the reader can
  * draw a player or a download link without asking the server first.
  */
-export function mediaMarkup(m: Pick<MediaRecord, 'id' | 'kind' | 'name'>): string {
+export function mediaMarkup(m: Pick<MediaRecord, 'id' | 'kind' | 'name'> & { type?: string }): string {
   const label = m.name.replace(/[[\]\n]/g, ' ').replace(/\.[a-z0-9]{2,5}$/i, '');
-  return `!${m.kind === 'image' ? '' : m.kind}[${label}](media:${m.id})`;
+  // A PDF is read in the lesson itself (an inline viewer with a download link); every other document is a download.
+  const word = m.type === 'application/pdf' ? 'pdf' : m.kind === 'image' ? '' : m.kind;
+  return `!${word}[${label}](media:${m.id})`;
 }
 
 /** One media line in lesson text: ![caption](media:id), !video[title](media:id), !audio[..](..), !file[..](..). https links work too. */
-export const MEDIA_LINE = /^!(video|audio|file)?\[([^\]\n]*)\]\((media:[\w-]{1,64}|https:\/\/[^\s)]+)\)\s*$/;
+export const MEDIA_LINE = /^!(video|audio|file|pdf)?\[([^\]\n]*)\]\((media:[\w-]{1,64}|https:\/\/[^\s)]+)\)\s*$/;
 export const mediaSrc = (ref: string) => (ref.startsWith('media:') ? `/api/media/${ref.slice(6)}` : ref);
 /** Media ids a lesson body uses, for showing which uploads are in use. */
 export const mediaIdsIn = (text: string) => [...text.matchAll(/\(media:([\w-]{1,64})\)/g)].map((x) => x[1]!);

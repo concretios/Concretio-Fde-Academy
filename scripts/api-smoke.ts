@@ -1182,6 +1182,16 @@ try {
       const nr = await read(nia, vid);
       check('media: someone on the course is sent to a signed read link', nr.s === 302 && nr.loc.startsWith('https://bucket.test/get/'), JSON.stringify(nr));
       check('media: a document is offered as a download with its name', (await read(nia, doc.j.media.id)).loc.includes('download=NDA%20template.docx'));
+      // A PDF is read inside the lesson: its line says !pdf, and ?view=1 asks for an inline link (no download name).
+      const pdf = await up({ name: 'Handbook.pdf', type: 'application/pdf', size: 8000 });
+      bucket.set(decodeURIComponent(/put\/([^?]+)/.exec(pdf.j.uploadUrl)![1]!), 8000);
+      await boss.call('POST', `/api/admin/media/${pdf.j.media.id}/complete`);
+      const viewPdf = await fetch(`${base}/api/media/${pdf.j.media.id}?view=1`, { headers: { Cookie: nia.cookie }, redirect: 'manual' });
+      check('pdf: the lesson viewer gets an inline link, a plain read still downloads with the name', viewPdf.status === 302 && !(viewPdf.headers.get('location') ?? '').includes('download=') && (await read(nia, pdf.j.media.id)).loc.includes('download=Handbook.pdf'));
+      check('pdf: ?view=1 does not turn other documents inline', (await fetch(`${base}/api/media/${doc.j.media.id}?view=1`, { headers: { Cookie: nia.cookie }, redirect: 'manual' })).headers.get('location')?.includes('download=') === true);
+      const { mediaMarkup, MEDIA_LINE } = await import('../shared/media');
+      check('pdf: a PDF upload is written as a !pdf line, other documents as !file, pictures as plain images', mediaMarkup({ id: 'x1', kind: 'file', name: 'Hand book.pdf', type: 'application/pdf' }) === '!pdf[Hand book](media:x1)' && mediaMarkup({ id: 'x2', kind: 'file', name: 'a.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) === '!file[a](media:x2)' && mediaMarkup({ id: 'x3', kind: 'image', name: 'p.png', type: 'image/png' }) === '![p](media:x3)' && !!MEDIA_LINE.exec('!pdf[Hand book](media:x1)'));
+      await boss.call('DELETE', `/api/admin/media/${pdf.j.media.id}`); // keep the later library and storage counts as they were
       check('media: someone not on the course gets not found', (await read(lea, vid)).s === 404);
       check('media: signed out gets nothing', (await fetch(`${base}/api/media/${vid}`, { redirect: 'manual' })).status === 401);
       check('media: a pending upload cannot be read', (await read(boss, big.j.media.id)).s === 404);

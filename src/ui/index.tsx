@@ -256,6 +256,24 @@ function List({ lines }: { lines: string[] }) {
   return <>{render(root, 0)}</>;
 }
 
+/** A PDF read in the lesson: an inline viewer, with Open in a new tab and Download beside it for browsers or phones that
+ *  cannot show a PDF in a page. The viewer loads only when asked on small screens, so a long lesson stays light. */
+function PdfView({ src, viewSrc, caption }: { src: string; viewSrc: string; caption?: string }) {
+  const [show, setShow] = useState(() => typeof window === 'undefined' || window.innerWidth > 700);
+  return (
+    <figure className="rich-media rich-pdf">
+      <div className="rich-pdf-bar">
+        <span className="rich-pdf-name"><Icon name="book" size={16} />{caption || 'PDF document'}</span>
+        <span className="rich-pdf-acts">
+          <a className="btn sm" href={viewSrc} target="_blank" rel="noreferrer">Open in new tab</a>
+          <a className="btn sm" href={src} target="_blank" rel="noreferrer" download>Download</a>
+        </span>
+      </div>
+      {show ? <iframe className="rich-pdf-frame" src={viewSrc} title={caption || 'PDF document'} loading="lazy" /> : <button type="button" className="btn sm" onClick={() => setShow(true)}>Show the PDF here</button>}
+    </figure>
+  );
+}
+
 /** One media line of lesson text: a picture, a video or audio player, or a document to download. */
 function Media({ line }: { line: string }) {
   const m = MEDIA_LINE.exec(line);
@@ -267,6 +285,7 @@ function Media({ line }: { line: string }) {
   if (kind === 'video' && ref!.startsWith('https://') && parseYouTube(ref!)) return <YouTubePlayer url={ref!} title={caption || 'Video'} />;
   if (kind === 'video') return <figure className="rich-media"><video controls preload="metadata" playsInline src={src} aria-label={caption || 'Video'} />{caption && <figcaption>{caption}</figcaption>}</figure>;
   if (kind === 'audio') return <figure className="rich-media rich-audio">{caption && <figcaption>{caption}</figcaption>}<audio controls preload="metadata" src={src} aria-label={caption || 'Audio'} /></figure>;
+  if (kind === 'pdf') return <PdfView src={src} viewSrc={ref!.startsWith('media:') ? `${src}?view=1` : src} caption={caption} />;
   if (kind === 'file') return <p><a className="rich-file" href={src} target="_blank" rel="noreferrer"><Icon name="book" size={18} /><span>{caption || 'Download the file'}</span><small>Download</small></a></p>;
   return <figure className="rich-media"><img src={src} alt={caption || ''} loading="lazy" decoding="async" />{caption && <figcaption>{caption}</figcaption>}</figure>;
 }
