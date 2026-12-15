@@ -103,6 +103,7 @@ function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
         <span className="bld-cover-badges">
           <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>
           {c.access === 'assigned' && <Badge tone="info">Assigned only</Badge>}
+          {c.access !== 'assigned' && !!c.members && c.status !== 'archived' && <Badge tone="warn">Open to all, {c.members} assigned</Badge>}
         </span>
       </a>
       <div className="bld-card-body">
