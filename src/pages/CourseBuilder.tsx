@@ -361,6 +361,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
       <PageHead kicker={course ? STATUS_LABEL[status] : 'New course'} title={d.title.trim() || 'Untitled course'} trail={[{ label: 'Course builder', href: href('build') }]} />
 
       <div className="bld-bar" role="toolbar" aria-label="Course actions">
+        <LinkButton size="sm" href={href('build')}><Icon name="x" size={14} />Exit</LinkButton>
         <span className="bld-state">
           {course ? <Badge tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Badge> : <Badge>Not saved yet</Badge>}
           <span className={`muted small${dirty ? ' bld-dirty' : ''}`} aria-live="polite">{dirty ? 'Unsaved changes' : course ? `Saved ${when(course.updatedAt)}` : ''}</span>
