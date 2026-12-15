@@ -1711,7 +1711,7 @@ a.tcard:hover, button.tcard:hover { border-color: var(--border-strong); backgrou
 .matrix.health :is(th, td):is(:nth-child(2), :nth-child(4), :nth-child(5)),
 .matrix.teams :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(5)),
 .matrix.ins-table :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4), :last-child),
-.matrix:not(.health):not(.teams):not(.ins-table) :is(th, td):last-child:not(:first-child),
+.matrix:not(.health):not(.teams):not(.ins-table):not(.prog) :is(th, td):last-child:not(:first-child),
 .admtable:not(.mbrtable):not(.duetable) :is(th, td):last-child,
 .admtable.mbrtable:not(.teamtable):not(.roletable) :is(th, td):is(:nth-child(4), :nth-child(5)),
 .admtable.teamtable :is(th, td):nth-child(4),
@@ -1719,7 +1719,7 @@ a.tcard:hover, button.tcard:hover { border-color: var(--border-strong); backgrou
 .matrix.health td:is(:nth-child(2), :nth-child(4), :nth-child(5)),
 .matrix.teams td:is(:nth-child(2), :nth-child(3), :nth-child(5)),
 .matrix.ins-table td:is(:nth-child(2), :nth-child(3), :nth-child(4), :last-child),
-.matrix:not(.health):not(.teams):not(.ins-table) td:last-child:not(:first-child),
+.matrix:not(.health):not(.teams):not(.ins-table):not(.prog) td:last-child:not(:first-child),
 .admtable:not(.mbrtable):not(.duetable) td:last-child,
 .admtable.mbrtable:not(.teamtable):not(.roletable) td:is(:nth-child(4), :nth-child(5)),
 .admtable.teamtable td:nth-child(4),
@@ -1888,3 +1888,8 @@ tr.rowlink:focus-visible { outline: 2px solid var(--info); outline-offset: -2px;
 .rich-pdf-acts { display: inline-flex; gap: 8px; }
 .rich-pdf-frame { display: block; width: 100%; height: min(78vh, 820px); min-height: 420px; border: 0; background: #fff; }
 .rich-pdf > button { margin: 12px; }
+
+/* People and progress (.prog): the name and every course column read left to right; only Last active is a number on the right.
+   Course columns share the free width equally, so a bar always starts at the same distance from its heading. */
+.matrix.prog :is(th, td).mcell, .matrix.prog th:nth-child(n+3) { text-align: left; }
+.matrix.prog :is(th, td):nth-child(n+3) { min-width: 190px; }
