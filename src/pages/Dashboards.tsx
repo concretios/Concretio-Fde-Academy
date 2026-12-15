@@ -7,10 +7,10 @@ import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { activityKind, ago, agoShort, DAY, initials, pctOf, shortTitle, STALL_DAYS, STATE_LABEL, summarize, type CohortRow, type CourseCard, type Person } from '../lib/people';
 import { href } from '../lib/router';
-import { closeKey, oneOf, orNull, patchHash, useHashQuery, useQueryText } from '../lib/hashQuery';
+import { oneOf, orNull, patchHash, useHashQuery, useQueryText } from '../lib/hashQuery';
 import { Badge, EmptyState, LinkButton, LoadError, PageHead, PagedList, Pager, Progress, ResultCount, Skeleton, StatCard, usePaging } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
-import { CloseButton, Modal } from '../ui/Modal';
+import { openPerson, personRow } from '../components/PersonProfile';
 import { greeting } from './Courses';
 
 /* ---------------- small building blocks ---------------- */
@@ -94,13 +94,13 @@ const FILTERS = {
 function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: CourseCard[]; scopeLabel: string }) {
   // Search (q), sort and the table filter live in the URL, e.g. #/team?filter=stalled; defaults are left out.
   const [qs, setQs] = useHashQuery();
-  const sel = qs.get('p');
   const [q, setQ] = useQueryText();
-  const sort = oneOf(qs, 'sort', ['attention', 'name', 'avg', 'active'] as const, 'attention');
+  const sort = oneOf(qs, 'sort', ['progress', 'attention', 'active', 'name'] as const, 'progress');
+  const courseId = qs.get('course') ?? '';
   const filter = oneOf(qs, 'filter', ['all', 'stalled', 'never', 'attention', 'active', 'overdue'] as const, 'all');
-  const setSort = (v: string) => setQs({ sort: orNull(v, 'attention') });
+  const setSort = (v: string) => setQs({ sort: orNull(v, 'progress') });
+  const setCourse = (v: string) => setQs({ course: v || null });
   const setFilter = (v: string) => setQs({ filter: orNull(v, 'all') });
-  const openPerson = (id: string) => setQs({ p: id }, { push: true }); // a history entry: Back closes the drawer
   const live = people.filter((p) => !p.disabled);
   // Due dates load on their own: if they fail, the Overdue filter simply matches nobody.
   const dues = useApi('/api/due', (j) => ({ due: (j.due ?? []) as { userId: string; due: string; done: boolean }[], today: (j.today as string) ?? '' }));
@@ -118,13 +118,20 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
   const passRate = pctOf(recent.filter((x) => x.passed).length, recent.length);
   const n = q.trim().toLowerCase();
   const byQ = live.filter((p) => !n || (p.name + ' ' + p.email).toLowerCase().includes(n));
-  const rows = byQ.filter(test(filter)).sort((a, b) => {
+  // One course picked: only the people who started it, and only its column. Progress sorts by that course.
+  const course = courses.find((c) => c.id === courseId) ?? null;
+  const shownCourses = course ? [course] : courses;
+  const byCourse = course ? byQ.filter((p) => p.course[course.id]?.started) : byQ;
+  const progressOf = (p: Person) => (course ? p.course[course.id]?.pct ?? 0 : p.avg);
+  const doneOf = (p: Person) => Object.values(p.course).filter((c) => c.pct >= 100).length;
+  const rows = byCourse.filter(test(filter)).sort((a, b) => {
     if (sort === 'name') return a.name.localeCompare(b.name);
-    if (sort === 'avg') return b.avg - a.avg;
     if (sort === 'active') return b.updatedAt - a.updatedAt;
-    return b.reasons.length - a.reasons.length || a.name.localeCompare(b.name);
+    if (sort === 'attention') return b.reasons.length - a.reasons.length || progressOf(b) - progressOf(a) || a.name.localeCompare(b.name);
+    return progressOf(b) - progressOf(a) || doneOf(b) - doneOf(a) || b.updatedAt - a.updatedAt || a.name.localeCompare(b.name); // most done first
   });
-  const cur = people.find((p) => p.id === sel) ?? null;
+  const filtered = filter !== 'all' || !!n || !!course;
+  const clearAll = () => { setQ(''); setQs({ filter: null, course: null }); };
   const pg = useTablePage(rows, 10);
 
   if (!live.length) return <EmptyState title={scopeLabel === 'team' ? 'No one reports to you yet. An admin sets who reports to you on the Teams tab of Members and roles.' : 'No one in this team yet.'} />;
@@ -167,30 +174,38 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
         </Panel>
       </div>
 
-      <div ref={tableTop}><Panel title="Progress by course" action={
-        <div className="row panel-tools">
-          <input type="search" className="input" placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
-          <ResultCount n={rows.length} />
-          <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort people">
-            <option value="attention">Needs attention first</option><option value="avg">Highest progress</option><option value="active">Recently active</option><option value="name">Name A to Z</option>
-          </select>
+      <div ref={tableTop}><Panel title="People and progress" action={<span className="muted small">{filtered ? `${rows.length} of ${live.length} people` : `${live.length} people`}, {sort === 'progress' ? 'most progress first' : sort === 'attention' ? 'needs attention first' : sort === 'active' ? 'recently active first' : 'A to Z'}</span>}>
+        <div className="tbar" role="search">
+          <label className="tbar-f tbar-search"><span>Search</span><input type="search" className="input" placeholder="Name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" /></label>
+          <label className="tbar-f"><span>Show</span>
+            <select className="input" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Show people who are">
+              {(Object.keys(FILTERS) as (keyof typeof FILTERS)[]).map((f) => <option key={f} value={f}>{FILTERS[f].label} ({byCourse.filter(test(f)).length})</option>)}
+            </select>
+          </label>
+          <label className="tbar-f"><span>Course</span>
+            <select className="input" value={course?.id ?? ''} onChange={(e) => setCourse(e.target.value)} aria-label="Course">
+              <option value="">All courses</option>
+              {courses.map((c) => <option key={c.id} value={c.id}>{shortTitle(c.title)}</option>)}
+            </select>
+          </label>
+          <label className="tbar-f"><span>Sort by</span>
+            <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort people">
+              <option value="progress">Most progress first</option><option value="attention">Needs attention first</option><option value="active">Recently active</option><option value="name">Name A to Z</option>
+            </select>
+          </label>
+          {filtered && <button type="button" className="btn sm ghost tbar-clear" onClick={clearAll}>Clear filters</button>}
         </div>
-      }>
-        <div className="admchips" role="group" aria-label="Show">
-          {(Object.keys(FILTERS) as (keyof typeof FILTERS)[]).map((f) => (
-            <button key={f} type="button" className={`admchip${filter === f ? ' on' : ''}`} aria-pressed={filter === f} onClick={() => setFilter(f)}>{FILTERS[f].label} <span className="admchip-n">{byQ.filter(test(f)).length}</span></button>
-          ))}
-        </div>
+        <ResultCount n={rows.length} />
         <div className={`matrixwrap keep${pg.wrap}`}>
           <table className="matrix prog">
-            <thead><tr><th>Person</th><th className="num">Last active</th>{courses.map((c) => { const t = shortTitle(c.title); return <th key={c.id} title={t}><span className="th-trunc">{t}</span></th>; })}</tr></thead>
+            <thead><tr><th>Person</th><th className="num">Last active</th>{shownCourses.map((c) => { const t = shortTitle(c.title); return <th key={c.id} title={t}><span className="th-trunc">{t}</span></th>; })}</tr></thead>
             <tbody ref={pg.body}>
-              {rows.length === 0 && <tr><td colSpan={courses.length + 2} className="muted">{n ? `No people match "${q.trim()}".` : 'No one matches this filter.'}</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={shownCourses.length + 2} className="muted">{n ? `No people match "${q.trim()}".` : 'No one matches these filters.'}</td></tr>}
               {pg.rows.map((p) => (
-                <tr key={p.id} onClick={() => openPerson(p.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPerson(p.id); } }}>
+                <tr key={p.id} {...personRow(p.id)}>
                   <td><span className="pwho"><Avatar name={p.name} /><span><b title={p.name}>{p.name}</b><small className={`st-${p.state}`}>{STATE_LABEL[p.state]}{overdueIds.has(p.id) && <> <i className="qbad">Overdue</i></>}</small></span></span></td>
                   <td data-label="Last active" className={`num ${p.idleDays !== null && p.idleDays >= STALL_DAYS ? 'warnText' : 'muted'}`}>{ago(p.updatedAt)}</td>
-                  {courses.map((c) => {
+                  {shownCourses.map((c) => {
                     const s = p.course[c.id]!;
                     return (
                       <td key={c.id} className="mcell" data-label={shortTitle(c.title)}>

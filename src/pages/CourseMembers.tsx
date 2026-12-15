@@ -93,6 +93,14 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
       </div>
       <p className="muted small">{access === 'everyone' ? 'Every learner and manager can see and open this course.' : 'Only the people you assign below, and admins, can see and open this course.'}</p>
 
+      {access === 'assigned' && <h3 className="asg-h">Assigned people ({members.length})</h3>}
+      {note && <p className={`small ${note.bad ? 'warnText' : 'muted'}`} role="status">{note.text}</p>}
+
+      {access !== 'assigned' ? null : list.state === 'loading' ? <Skeleton lines={4} />
+        : list.state === 'error' ? <p className="warnText">{list.error}</p>
+        : members.length === 0 ? <EmptyState title="Nobody is assigned yet, so only admins can see this course." />
+        : <MemberTable members={members} today={today} remove={remove} />}
+      {access === 'assigned' && status !== 'archived' && <h3 className="asg-h">Add people</h3>}
       {access !== 'assigned' ? null : status === 'archived' ? <p className="muted small">This course is archived. Restore it to assign it to more people.</p> : (
         <div className="stack asg-form">
           <div className="duegrid">
@@ -131,12 +139,6 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
           </div>
         </div>
       )}
-      {note && <p className={`small ${note.bad ? 'warnText' : 'muted'}`} role="status">{note.text}</p>}
-
-      {access !== 'assigned' ? null : list.state === 'loading' ? <Skeleton lines={4} />
-        : list.state === 'error' ? <p className="warnText">{list.error}</p>
-        : members.length === 0 ? <EmptyState title="Nobody is assigned yet, so only admins can see this course." />
-        : <MemberTable members={members} today={today} remove={remove} />}
     </Fold>
   );
 }

@@ -1873,3 +1873,11 @@ h1, h2, h3, h4, .t-page, .t-section, .t-card, .tcard-title, .cc-title, .bld-card
 tr.rowlink, .rowlink { cursor: pointer; }
 tr.rowlink:hover { background: var(--surface2); }
 tr.rowlink:focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }
+
+.tbar { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(140px, 1fr)) auto; gap: 10px 12px; align-items: end; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.tbar-f { display: grid; gap: 4px; font-size: .75rem; color: var(--muted); font-weight: 600; }
+.tbar-f .input { width: 100%; font-weight: 400; color: var(--text); }
+.tbar-clear { white-space: nowrap; }
+@media (max-width: 900px) { .tbar { grid-template-columns: 1fr 1fr; } .tbar-search { grid-column: 1 / -1; } }
+@media (max-width: 520px) { .tbar { grid-template-columns: 1fr; } }
+.asg-h { margin: 18px 0 8px; font-size: .95rem; }
