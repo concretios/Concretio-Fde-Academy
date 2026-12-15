@@ -8,6 +8,7 @@ import { Badge, Button, EmptyState, IconButton, LinkButton, LoadError, PageHead,
 import { ask } from '../ui/confirm';
 import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
 import { Icon } from '../ui/icons';
+import { PersonLink } from '../components/PersonProfile';
 import { PeoplePicker, type PickPerson } from '../components/PeoplePicker';
 
 export interface Group { id: string; name: string; description: string; createdAt: number; memberIds: string[] }
@@ -161,7 +162,7 @@ function GroupDetail({ g, people, loading, reload }: { g: Group; people: PickPer
               <tbody>
                 {members.map((p) => (
                   <tr key={p.id}>
-                    <td><b title={p.name}>{p.name}</b><div className="small muted" title={p.email}>{p.email}</div></td>
+                    <td><b title={p.name}><PersonLink id={p.id}>{p.name}</PersonLink></b><div className="small muted" title={p.email}>{p.email}</div></td>
                     <td className="small muted" data-label="Reports to">{managerName(p) ?? 'No manager'}</td>
                     <td data-label="Role">{p.role === 'admin' ? 'Admin' : p.role === 'manager' ? 'Manager' : 'Learner'}</td>
                     <td className="end" data-label="Account">{p.disabled ? <Badge>Disabled</Badge> : <Badge tone="ok">Active</Badge>}</td>

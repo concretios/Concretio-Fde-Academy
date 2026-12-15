@@ -7,6 +7,7 @@ import '../styles/cert-templates.css';
 import { oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
 import { ask, askReason } from '../ui/confirm';
 import { useTablePage } from './Dashboards';
+import { PersonLink } from '../components/PersonProfile';
 
 interface Person { id: string; name: string; email: string; joined: number; lastActive: number; role: Role; managerId: string | null; disabled: boolean; lockedUntil: number | null; password: boolean }
 type Tab = 'members' | 'teams' | 'roles';
@@ -249,7 +250,7 @@ export function UsersPage() {
   const who = (p: Person) => (
     <div className="mbrwho">
       <span className="mbravatar" aria-hidden="true">{initials(p.name)}</span>
-      <span><b title={p.name}>{p.name}{p.id === auth.user?.id && <span className="muted"> (you)</span>}</b><small title={p.email}>{p.email}</small></span>
+      <span><b title={p.name}><PersonLink id={p.id}>{p.name}</PersonLink>{p.id === auth.user?.id && <span className="muted"> (you)</span>}</b><small title={p.email}>{p.email}</small></span>
     </div>
   );
   const tabBtn = (t: Tab, label: string, count?: number) => (

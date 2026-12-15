@@ -13,6 +13,7 @@ import { FINAL_STEP, readReview, readSubmission, type SubmissionRecord } from '.
 import { mediaSettings, s3Storage, type MediaStorage } from './media.js';
 import { defaultMailer, emailConfigured, layout, type Mailer } from './email.js';
 import { googleConfigured, newPkce, randomToken, realGoogle, type GoogleClient } from './google.js';
+import { buildProfile } from './profile.js';
 import { EXPORTS, buildExport, type ExportKind } from './exports.js';
 import { getStore, isRole, type InviteRecord, type Role, type Store, type UserRecord } from './store.js';
 
@@ -2037,6 +2038,14 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const store = await getStore();
     const ids = (await store.listAll()).filter((r) => req.role === 'admin' || r.user.managerId === req.me!.id).map((r) => r.user.id);
     res.json({ scope: req.role === 'admin' ? 'all' : 'team', people: timeByPerson(ids, await store.listEvents({ userIds: ids }), todayOf(req)) });
+  }));
+
+  // The learner profile: one person's whole story (courses, journey timeline, time, quizzes, hand-ins, certificates).
+  // Admins open anyone; managers only their direct reports.
+  app.get('/api/people/:id/profile', requireUser, requireRole('admin', 'manager'), wrap(async (req, res) => {
+    const r = await buildProfile(await getStore(), req.params.id!, { id: req.userId!, role: req.role! }, roleOf, todayOf(req));
+    if ('error' in r) return res.status(r.error === 'forbidden' ? 403 : 404).json({ error: r.error === 'forbidden' ? 'You can open only your own direct reports' : 'Person not found' });
+    res.json(r);
   }));
 
   // Report exports (CSV). The list says what this role may download; the download is built on the server, so the scope

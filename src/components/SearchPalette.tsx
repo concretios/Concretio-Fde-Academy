@@ -5,6 +5,7 @@ import { Icon } from '../ui/icons';
 import { href } from '../lib/router';
 import { showConcept } from '../ui';
 import { CloseButton, Modal } from '../ui/Modal';
+import { patchHash } from '../lib/hashQuery';
 
 let open = false;
 const subs = new Set<() => void>();
@@ -14,7 +15,7 @@ export const useSearchOpen = () => useSyncExternalStore((cb) => { subs.add(cb); 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const modKey = isMac ? '⌘' : 'Ctrl';
 
-const KIND_ICON: Record<string, string> = { Page: 'arrow', Course: 'award', Module: 'layers', Lesson: 'book', Concept: 'help', Exercise: 'play', Assignment: 'pencil', Resource: 'list' };
+const KIND_ICON: Record<string, string> = { Page: 'arrow', Course: 'award', Module: 'layers', Lesson: 'book', Concept: 'help', Exercise: 'play', Assignment: 'pencil', Resource: 'list', Person: 'users' };
 
 export function SearchPalette() {
   const isOpen = useSearchOpen();
@@ -25,11 +26,22 @@ export function SearchPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  // Admins and managers also find people (everyone, or their direct reports) and jump to their profile.
+  const [people, setPeople] = useState<{ id: string; name: string; email: string }[]>([]);
+  useEffect(() => {
+    if (!isOpen || (role !== 'admin' && role !== 'manager')) return;
+    let live = true;
+    fetch('/api/admin/cohort', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (live && j) setPeople(j.learners ?? []); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [isOpen, role]);
   const results: Entry[] = useMemo(() => {
     if (!isOpen) return [];
     if (!q.trim()) return pagesFor(role).map(([k, title, sub]) => ({ id: 'p' + k, kind: 'Page' as const, title, sub, text: '', go: k ? href(k) : '#/' }));
-    return search(q, role);
-  }, [q, isOpen, role, loaded]);
+    const n = q.trim().toLowerCase();
+    const found: Entry[] = people.filter((p) => `${p.name} ${p.email}`.toLowerCase().includes(n)).slice(0, 5)
+      .map((p) => ({ id: 'u' + p.id, kind: 'Person' as const, title: p.name, sub: `${p.email}, open the profile and journey`, text: '', go: patchHash(window.location.hash || '#/', { person: p.id }) }));
+    return [...found, ...search(q, role)];
+  }, [q, isOpen, role, loaded, people]);
   // Admin-made courses and their lessons, as far as this person may open them.
   useEffect(() => { if (isOpen) void loadCourseIndex().then(() => setLoaded((n) => n + 1)); }, [isOpen]);
 

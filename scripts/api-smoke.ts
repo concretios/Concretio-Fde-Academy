@@ -709,6 +709,18 @@ try {
   check('exports: narrowing to one course keeps only that course', xf.s === 200 && csvRows(xf.body).slice(1).every((r) => r.includes('"Expense policy"')) && csvRows(xf.body).length > 1);
   const exLog = ((await boss.call('GET', '/api/admin/activity')).j?.activity ?? []).map((a: { text: string }) => a.text).join(' | ');
   check('exports: every download is written to the activity log', exLog.includes('exported learner progress by course') && exLog.includes('(their team)'), exLog.slice(0, 300));
+  // ---- learner profile ----
+  const prof = (await boss.call('GET', `/api/people/${insId}/profile${tq}`)).j;
+  check('profile: an admin opens anyone and gets the person, courses and journey', prof?.person?.email === 'ines@concret.io' && prof?.person?.manager?.name === 'Lea Learner' && prof?.courses?.some((c: { title: string }) => c.title === 'Expense policy') && prof?.journey?.some((x: { title: string }) => x.title === 'Joined the academy'), JSON.stringify(prof)?.slice(0, 400));
+  check('profile: the journey holds the quiz result and is newest first', prof?.journey?.some((x: { kind: string; title: string }) => x.kind === 'quiz' && /0 of 5/.test(x.title)) && prof.journey.every((x: { at: number }, k: number, a: { at: number }[]) => k === 0 || a[k - 1]!.at >= x.at));
+  check('profile: time and quiz numbers match the insights', prof?.insights?.time?.total === 2110 && prof?.insights?.quiz?.questions === 5, JSON.stringify(prof?.insights?.time));
+  check('profile: a manager opens their own report', (await lea.call('GET', `/api/people/${insId}/profile${tq}`)).s === 200);
+  check('profile: a manager cannot open anyone else, nor an admin', (await lea.call('GET', `/api/people/${bossId}/profile`)).s === 403 && (await lea.call('GET', `/api/people/${patId}/profile`)).s === 403);
+  check('profile: a learner and a signed out visitor are refused', (await pw.call('GET', `/api/people/${insId}/profile`)).s === 403 && (await new Client().call('GET', `/api/people/${insId}/profile`)).s === 401);
+  check('profile: an unknown person is a 404', (await boss.call('GET', '/api/people/nobody/profile')).s === 404);
+  const profText = JSON.stringify(prof) + JSON.stringify((await lea.call('GET', `/api/people/${insId}/profile${tq}`)).j);
+  check('profile: no hash, Google id or quiz answers', !profText.includes('$2a$') && !profText.includes('g-') && !/"answers"/.test(profText));
+  check('profile: account activity lines are for admins only', !(await lea.call('GET', `/api/people/${insId}/profile${tq}`)).j?.journey?.some((x: { kind: string }) => x.kind === 'account'));
   await boss.call('PATCH', `/api/admin/users/${insId}/manager`, { managerId: null }); // leave Lea's team as the later checks expect
 
   const certLog = ((await boss.call('GET', '/api/admin/activity')).j?.activity ?? []).map((a: { text: string }) => a.text).join(' | ');

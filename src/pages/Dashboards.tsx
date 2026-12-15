@@ -80,54 +80,6 @@ const lastActive = (t: number) => (t ? `Last active ${ago(t).toLowerCase()}` : '
 
 const pickCourses = (j: any) => ((j.courses ?? []) as CourseCard[]).filter((c) => c.status === 'published');
 
-/* ---------------- person drawer: everything about one person, on demand ---------------- */
-function PersonDrawer({ person, courses, onClose }: { person: Person; courses: CourseCard[]; onClose: () => void }) {
-  return (
-    <Modal open onClose={onClose} label={`Detail for ${person.name}`} kind="drawer" className="admdrawer">
-      <div className="admdhead">
-        <div className="pwho"><Avatar name={person.name} /><span><b>{person.name}</b><small>{person.email}</small></span></div>
-        <CloseButton onClick={onClose} />
-      </div>
-      <div className="admdbody">
-        <div className="admdgrid">
-          <div><span className="small muted">Status</span><b>{STATE_LABEL[person.state]}</b></div>
-          <div><span className="small muted">Average</span><b>{person.avg}%</b></div>
-          <div><span className="small muted">Last active</span><b>{ago(person.updatedAt)}</b></div>
-        </div>
-        {person.reasons.length > 0 && <div className="reasons">{person.reasons.map((r) => <span key={r} className="reason">{r}</span>)}</div>}
-        <h3>Courses</h3>
-        {courses.map((c) => {
-          const s = person.course[c.id]!;
-          return (
-            <div key={c.id} className="admmrow">
-              <span className="small">{shortTitle(c.title)}</span>
-              <Progress value={s.pct} tone={s.pct === 100 ? 'ok' : undefined} />
-              <span className="small">{s.started ? `${s.pct}%` : '-'}</span>
-            </div>
-          );
-        })}
-        <h3>Quiz results</h3>
-        {person.quizzes.length === 0 ? <p className="small muted">No quiz taken yet.</p> : (
-          <ul className="qlist">
-            {person.quizzes.slice(0, 12).map((q) => (
-              <li key={q.what + q.at}>
-                <span className={`qdot ${q.passed ? 'ok' : 'bad'}`} aria-hidden="true" />
-                <span className="qwhat">{q.what}</span>
-                <span className="qscore">{q.best}/{q.total}</span>
-                <span className="qwhen">{ago(q.at)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div className="admdfoot">
-        <a className="btn sm" href={`mailto:${person.email}`}><Icon name="mail" size={14} />Email {person.name.split(' ')[0]}</a>
-        <span className="admspacer" />
-      </div>
-    </Modal>
-  );
-}
-
 /** Table filters of the team view, set by the admin home's "Needs your action" rows (#/team?filter=stalled). */
 const FILTERS = {
   all: { label: 'Everyone', match: (_: Person) => true },
@@ -140,7 +92,7 @@ const FILTERS = {
 
 /* ---------------- shared team view: attention list, quiz feed, progress by course ---------------- */
 function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: CourseCard[]; scopeLabel: string }) {
-  // Drawer (p), search (q), sort and the table filter live in the URL, e.g. #/team?filter=stalled&p=<id>; defaults are left out.
+  // Search (q), sort and the table filter live in the URL, e.g. #/team?filter=stalled; defaults are left out.
   const [qs, setQs] = useHashQuery();
   const sel = qs.get('p');
   const [q, setQ] = useQueryText();
@@ -253,7 +205,6 @@ function TeamBody({ people, courses, scopeLabel }: { people: Person[]; courses: 
         </div>
         {pg.foot}
       </Panel></div>
-      {cur && <PersonDrawer person={cur} courses={courses} onClose={() => closeKey('p')} />}
     </>
   );
 }

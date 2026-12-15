@@ -14,6 +14,7 @@ import { PeoplePicker, type PickPerson } from '../components/PeoplePicker';
 import { Fold } from '../components/Fold';
 import type { Group } from './Groups';
 import { useTablePage } from './Dashboards';
+import { PersonLink } from '../components/PersonProfile';
 
 interface Member { userId: string; name: string; email: string; role: string; disabled: boolean; manager: string | null; by: string | null; at: number; due: string | null; started: boolean; done: boolean }
 type Person = PickPerson;
@@ -158,7 +159,7 @@ function MemberTable({ members, today, remove }: { members: Member[]; today: str
               const who = `${m.email}${m.manager ? `, reports to ${m.manager}` : ''}`;
               return (
                 <tr key={m.userId}>
-                  <td><b title={m.name}>{m.name}</b><div className="small muted" title={who}>{who}</div></td>
+                  <td><b title={m.name}><PersonLink id={m.userId}>{m.name}</PersonLink></b><div className="small muted" title={who}>{who}</div></td>
                   <td className="small muted" data-label="Assigned">{new Date(m.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}{m.by ? ` by ${m.by}` : ''}</td>
                   <td className="dueday num" data-label="Due">{m.due ? longDay(m.due) : <span className="muted">No due date</span>}</td>
                   <td className="end" data-label="Status">{m.disabled ? <Badge>Disabled</Badge> : m.done ? <Badge tone="ok">Finished</Badge> : l && l.tone === 'bad' ? <Badge tone="bad">{l.text}</Badge> : m.started ? <Badge tone="info">Started</Badge> : <Badge>Not started</Badge>}</td>

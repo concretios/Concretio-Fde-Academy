@@ -1,7 +1,7 @@
 import { href } from './router';
 import type { Role } from './auth';
 
-export type ResultKind = 'Page' | 'Course' | 'Lesson' | 'Concept';
+export type ResultKind = 'Page' | 'Course' | 'Lesson' | 'Concept' | 'Person';
 export interface Entry {
   id: string; kind: ResultKind; title: string; sub: string;
   text: string; // lowercase searchable body
@@ -79,7 +79,7 @@ export function buildIndex(): Entry[] {
   return e;
 }
 
-const KIND_WEIGHT: Record<ResultKind, number> = { Page: 6, Course: 5, Lesson: 4, Concept: 4 };
+const KIND_WEIGHT: Record<ResultKind, number> = { Page: 6, Course: 5, Lesson: 4, Concept: 4, Person: 7 };
 
 export function search(query: string, role: Role = 'learner', limit = 14): Entry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);

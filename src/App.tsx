@@ -16,6 +16,7 @@ import { InsightsPage } from './pages/Insights';
 import { LearnerHome } from './pages/LearnerHome';
 import { DueDatesPage } from './pages/DueDates';
 import { ExportsPage } from './pages/Exports';
+import { PersonProfileHost } from './components/PersonProfile';
 import { GroupsPage } from './pages/Groups';
 import { startHeartbeat } from './lib/heartbeat';
 import { AdminHome, TeamPage } from './pages/Dashboards';
@@ -225,6 +226,7 @@ function AppInner() {
         <div className="page-enter" key={a ?? ''}>{page}</div>
       </main>
       <SearchPalette />
+      <PersonProfileHost />
       {help && <ShortcutsHelp onClose={() => setHelp(false)} />}
       <ConceptDrawer />
       <Celebration />

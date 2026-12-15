@@ -16,6 +16,7 @@ import { ask, askReason } from '../ui/confirm';
 import { CloseButton, Modal } from '../ui/Modal';
 import type { CourseCard } from './Courses';
 import { Avatar } from './Dashboards';
+import { PersonLink } from '../components/PersonProfile';
 import { ago } from '../lib/people';
 import type { MyCertificate } from './Certificates';
 import { CertTemplateEditor } from './CertTemplateEditor';
@@ -164,7 +165,7 @@ function PersonCard({ g, team, lastActive, done, total, busy, onFlip }: { g: Per
       <div className="cf-phead">
         <Avatar name={g.name} />
         <div className="cf-pwho">
-          <b className="t-card" title={g.name}>{g.name}</b>
+          <b className="t-card" title={g.name}><PersonLink id={g.userId}>{g.name}</PersonLink></b>
           {g.email && <span className="t-meta" title={g.email}>{g.email}</span>}
         </div>
         <Badge tone={g.revoked ? 'warn' : 'accent'}>{plural(g.certs.length, 'certificate')}{g.revoked ? `, ${g.revoked} revoked` : ''}</Badge>
