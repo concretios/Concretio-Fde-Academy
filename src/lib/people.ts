@@ -104,5 +104,24 @@ export const ago = (t: number) => {
   const d = Math.floor((Date.now() - t) / DAY);
   return d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`;
 };
+/** `ago` with minutes and hours for the first day: "just now", "12 min ago", "3 h ago", then the day wording. */
+export const agoShort = (t: number, now = Date.now()) => {
+  if (!t) return 'Never';
+  const m = Math.floor((now - t) / 60_000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : ago(t);
+};
+
+/** Which icon an activity line gets. The log stores only text, so this reads it; the first rule that matches wins and anything else is "list".
+ *  ponytail: reads the server's wording, so a reworded log line falls back to the generic icon; add a kind column to the log if this ever matters. */
+const KINDS: [RegExp, 'award' | 'layers' | 'calendar' | 'users' | 'book' | 'check'][] = [
+  [/certificate/i, 'award'],
+  [/\bgroup\b/i, 'layers'],
+  [/due date|assigned .* to|took .* off/i, 'calendar'],
+  [/invite|joined|role of|report to|manager of|account|password|locked|admin/i, 'users'],
+  [/hand-in|reviewer/i, 'check'],
+  [/course|cover|section|uploaded|the file|template/i, 'book'],
+];
+export const activityKind = (text: string): 'award' | 'layers' | 'calendar' | 'users' | 'book' | 'check' | 'list' => KINDS.find(([re]) => re.test(text))?.[1] ?? 'list';
+
 export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
 export const pctOf = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);

@@ -15,8 +15,14 @@ export interface AskOptions {
   typeToConfirm?: string;
   /** Start on Cancel even when the action is not dangerous, so a stray Enter changes nothing. */
   cancelFirst?: boolean;
+  /** Ask for a written reason; Confirm stays off until it is not blank. Use askReason, which returns the text. */
+  reasonLabel?: string;
+  /** Label and value pairs shown in a box above the reason, e.g. who is affected and who will be emailed. */
+  facts?: [string, string][];
+  /** One click reasons for the textarea; the person can still edit the text. */
+  presets?: string[];
 }
-interface Pending extends AskOptions { id: number; done: (ok: boolean) => void }
+interface Pending extends AskOptions { id: number; done: (ok: boolean, reason?: string) => void }
 
 let pending: Pending | null = null;
 let seq = 0;
@@ -24,9 +30,18 @@ const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
 export function ask(o: AskOptions): Promise<boolean> {
-  if (pending) return Promise.resolve(false);
-  return new Promise<boolean>((resolve) => {
-    pending = { ...o, id: ++seq, done: (ok) => { pending = null; emit(); resolve(ok); } };
+  return open(o).then((r) => r !== null);
+}
+
+/** Like ask, but the person must write a reason first. Resolves to the trimmed reason, or null on Cancel. */
+export function askReason(o: Omit<AskOptions, 'reasonLabel'> & { reasonLabel?: string }): Promise<string | null> {
+  return open({ ...o, reasonLabel: o.reasonLabel ?? 'Reason' });
+}
+
+function open(o: AskOptions): Promise<string | null> {
+  if (pending) return Promise.resolve(null);
+  return new Promise<string | null>((resolve) => {
+    pending = { ...o, id: ++seq, done: (ok, reason) => { pending = null; emit(); resolve(ok ? reason ?? '' : null); } };
     emit();
   });
 }
@@ -60,15 +75,17 @@ export function ConfirmHost() {
 
 function ConfirmDialog({ p }: { p: Pending }) {
   const [typed, setTyped] = useState('');
+  const [reason, setReason] = useState('');
   const settled = useRef(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const why = useRef<HTMLTextAreaElement>(null);
   const danger = p.tone !== 'primary';
-  const ready = !p.typeToConfirm || typed.trim() === p.typeToConfirm;
-  const finish = (ok: boolean) => { if (settled.current) return; settled.current = true; p.done(ok); };
+  const ready = (!p.typeToConfirm || typed.trim() === p.typeToConfirm) && (!p.reasonLabel || !!reason.trim());
+  const finish = (ok: boolean) => { if (settled.current) return; settled.current = true; p.done(ok, reason.trim()); };
   return (
-    <Modal open onClose={() => finish(false)} label={p.title} kind="dialog" className={`cfm ${danger ? 'danger' : 'primary'}`} initialFocus={p.typeToConfirm ? field : danger || p.cancelFirst ? cancel : confirm}>
+    <Modal open onClose={() => finish(false)} label={p.title} kind="dialog" className={`cfm ${danger ? 'danger' : 'primary'}`} initialFocus={p.typeToConfirm ? field : p.reasonLabel ? why : danger || p.cancelFirst ? cancel : confirm}>
       <div className="cfm-main">
         <span className="cfm-ic" aria-hidden="true">
           {danger
@@ -83,6 +100,21 @@ function ConfirmDialog({ p }: { p: Pending }) {
               <input ref={field} type="text" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={`Type ${p.typeToConfirm} to confirm`}
                 onKeyDown={(e) => { if (e.key === 'Enter' && ready) finish(true); }} />
             </label>
+          )}
+          {p.facts?.length ? (
+            <dl className="cfm-facts">{p.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          ) : null}
+          {p.reasonLabel && (
+            <div className="cfm-field">
+              <label htmlFor="cfm-reason"><span>{p.reasonLabel} <em>(required)</em></span></label>
+              {p.presets?.length ? (
+                <div className="cfm-chips" role="group" aria-label="Quick reasons">
+                  {p.presets.map((t) => <button key={t} type="button" className="cfm-chip" aria-pressed={reason === t} onClick={() => { setReason(t); why.current?.focus(); }}>{t}</button>)}
+                </div>
+              ) : null}
+              <textarea id="cfm-reason" ref={why} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} aria-required="true" aria-describedby="cfm-count" placeholder="Say why. This is sent in the email." />
+              <small id="cfm-count" className="cfm-count">{reason.length} / 500</small>
+            </div>
           )}
         </div>
       </div>

@@ -1,4 +1,4 @@
-// Course catalog (the learner's home), course home, lesson reader, course quiz and the profile page.
+// Course catalog (My learning), course home, lesson reader, course quiz and the profile page.
 import { dueLabel } from '../../shared/due';
 import { utcDay } from '../../shared/insights';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -10,7 +10,7 @@ import { leaveAccount } from '../lib/leave';
 import { courseContents, coursePct, shortTitle, type CourseCard } from '../lib/people';
 import { href } from '../lib/router';
 import { actions, useProgress } from '../lib/store';
-import { Badge, Button, EmptyState, LinkButton, LoadError, PageHead, Progress, Rich, Skeleton, StatCard } from '../ui';
+import { Badge, Button, EmptyState, LinkButton, LoadError, PageHead, Progress, Rich, Skeleton } from '../ui';
 import { Icon } from '../ui/icons';
 import { CourseCertificate, type MyCertificate } from './Certificates';
 import { YouTubePlayer } from '../components/YouTubePlayer';
@@ -90,8 +90,8 @@ function CourseTile({ c, pct, started, due, today }: { c: CourseCard; pct: numbe
 
 type Filter = 'all' | 'progress' | 'fresh' | 'done' | 'draft' | 'archived';
 
-/* ---------------- Catalog: the learner's home, and My learning for managers and admins ---------------- */
-export function CatalogPage({ home = false }: { home?: boolean }) {
+/* ---------------- My learning (#/courses): every course open to this person, with their progress. The learner Home is LearnerHome. ---------------- */
+export function CatalogPage() {
   const p = useProgress();
   const auth = useAuth();
   const admin = roleOf(auth.user) === 'admin';
@@ -112,10 +112,6 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
   const shown = list.filter((c) => !n || c.title.toLowerCase().includes(n));
   const inProgress = shown.filter((c) => { const v = mine(c); return (v > 0 || lastAt(c) > 0) && v < 100; }).sort((a, b) => lastAt(b) - lastAt(a));
   const done = shown.filter((c) => mine(c) === 100);
-  // Rail numbers describe all courses, not the search result.
-  const railIn = list.filter((c) => { const v = mine(c); return (v > 0 || lastAt(c) > 0) && v < 100; }).length;
-  const railDone = list.filter((c) => mine(c) === 100).length;
-  const railFresh = list.length - railIn - railDone;
   // Not started: what was assigned to you first, soonest due date first.
   const fresh = shown.filter((c) => !inProgress.includes(c) && !done.includes(c))
     .sort((a, b) => Number(!!b.assigned) - Number(!!a.assigned) || (dueOf.get(a.id) ?? '9999').localeCompare(dueOf.get(b.id) ?? '9999'));
@@ -185,29 +181,11 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
     </section>
   );
 
-  // Home: the continue card leads the main column; progress numbers sit in a right rail from 1200 px.
-  const rail = home && (
-    <aside className="lc-rail" aria-label="Your progress">
-      <div className="lc-stats">
-        <StatCard label="In progress" value={railIn} tone="blue" icon="play" />
-        <StatCard label="Completed" value={railDone} tone="green" icon="check" />
-        <StatCard label="Not started yet" value={railFresh} tone="navy" icon="book" />
-      </div>
-    </aside>
-  );
-
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Concretio Academy" title={home ? greeting(auth.user?.name) : 'My learning'}>
-        {home ? 'Pick up where you left off, or start something new.' : 'Every course open to you, with your progress.'}
-      </PageHead>
+      <PageHead kicker="Concretio Academy" title="My learning">Every course open to you, with your progress.</PageHead>
       {res.state === 'error' && <LoadError error={res.error} onRetry={res.reload} title="Could not load the full course list" />}
-      {home ? (
-        <div className="lc-home">
-          <div className="lc-main">{continueCard}{courses}</div>
-          {rail}
-        </div>
-      ) : <>{continueCard}{courses}</>}
+      {continueCard}{courses}
     </div>
   );
 }

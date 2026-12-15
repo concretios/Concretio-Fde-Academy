@@ -125,7 +125,8 @@ export interface Store {
   issueCertificate(c: CertificateRecord): Promise<{ cert: CertificateRecord; created: boolean }>;
   getCertificate(id: string): Promise<CertificateRecord | null>;
   listCertificates(filter?: { userId?: string }): Promise<CertificateRecord[]>;
-  setCertificateRevoked(id: string, revokedAt: number | null, revokedBy: string | null): Promise<void>;
+  /** Revokes (revokedAt set, with who and why) or reinstates (all null: the reason is cleared too). */
+  setCertificateRevoked(id: string, revokedAt: number | null, revokedBy: string | null, revokeReason?: string | null): Promise<void>;
   /** The certificate and badge template settings. The defaults when nothing was saved (or what was saved no longer validates). */
   getCertSettings(): Promise<CertSettings>;
   saveCertSettings(s: CertSettings): Promise<void>;
@@ -315,11 +316,12 @@ async function createPgStore(url: string): Promise<Store> {
     );
     ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS cert_template_id TEXT;
     ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS badge_template_id TEXT;
-    ALTER TABLE academy_certificates ADD COLUMN IF NOT EXISTS template_id TEXT;`);
+    ALTER TABLE academy_certificates ADD COLUMN IF NOT EXISTS template_id TEXT;
+    ALTER TABLE academy_certificates ADD COLUMN IF NOT EXISTS revoke_reason TEXT;`);
   const event = (r: any): LearnEvent => ({ id: r.id, userId: r.user_id, course: r.course, lesson: r.lesson ?? null, seconds: Number(r.seconds), day: r.day, at: Number(r.at) });
   const cert = (r: any): CertificateRecord => ({
     id: r.id, userId: r.user_id, courseId: r.course_id, name: r.name, courseTitle: r.course_title, issuedAt: Number(r.issued_at),
-    revokedAt: r.revoked_at == null ? null : Number(r.revoked_at), revokedBy: r.revoked_by ?? null, templateId: templateById(r.template_id)?.id ?? null,
+    revokedAt: r.revoked_at == null ? null : Number(r.revoked_at), revokedBy: r.revoked_by ?? null, revokeReason: r.revoke_reason ?? null, templateId: templateById(r.template_id)?.id ?? null,
   });
   const course = (r: any): Course => ({
     id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', cover: r.cover ?? null, reviewerId: r.reviewer_id ?? null,
@@ -538,7 +540,7 @@ async function createPgStore(url: string): Promise<Store> {
         : await pool.query('SELECT * FROM academy_certificates ORDER BY issued_at DESC');
       return r.rows.map(cert);
     },
-    async setCertificateRevoked(id, revokedAt, revokedBy) { await pool.query('UPDATE academy_certificates SET revoked_at = $2, revoked_by = $3 WHERE id = $1', [id, revokedAt, revokedBy]); },
+    async setCertificateRevoked(id, revokedAt, revokedBy, revokeReason = null) { await pool.query('UPDATE academy_certificates SET revoked_at = $2, revoked_by = $3, revoke_reason = $4 WHERE id = $1', [id, revokedAt, revokedBy, revokedAt ? revokeReason : null]); },
     async getCertSettings() {
       const r = await pool.query("SELECT data FROM academy_cert_settings WHERE id = 'main'");
       const v = r.rows[0] ? validateSettings(r.rows[0].data) : null;
@@ -602,7 +604,7 @@ async function createFileStore(file: string): Promise<Store> {
   if (!Array.isArray(db.activity)) db.activity = [];
   // Courses and certificates saved before templates existed have no template: they use the default.
   for (const c of db.courses) { if (c.certTemplateId === undefined) c.certTemplateId = null; if (c.badgeTemplateId === undefined) c.badgeTemplateId = null; }
-  for (const c of db.certificates) if (c.templateId === undefined) c.templateId = null;
+  for (const c of db.certificates) { if (c.templateId === undefined) c.templateId = null; if (c.revokeReason === undefined) c.revokeReason = null; }
   // Files written before roles existed have no role or manager: treat them as learners.
   for (const u of db.users) { if (!isRole(u.role)) u.role = 'learner'; if (u.managerId === undefined) u.managerId = null; }
   const user = (id: string) => db.users.find((x) => x.id === id);
@@ -744,13 +746,13 @@ async function createFileStore(file: string): Promise<Store> {
     async issueCertificate(c) {
       const had = db.certificates.find((x) => x.userId === c.userId && x.courseId === c.courseId);
       if (had) return { cert: { ...had }, created: false };
-      const stored = { ...c, templateId: c.templateId ?? null };
+      const stored = { ...c, templateId: c.templateId ?? null, revokeReason: c.revokeReason ?? null };
       db.certificates.push(stored); await persist();
       return { cert: { ...stored }, created: true };
     },
     async getCertificate(id) { const c = db.certificates.find((x) => x.id === id); return c ? { ...c } : null; },
     async listCertificates(filter) { return db.certificates.filter((c) => !filter?.userId || c.userId === filter.userId).sort((a, b) => b.issuedAt - a.issuedAt).map((c) => ({ ...c })); },
-    async setCertificateRevoked(id, revokedAt, revokedBy) { const c = db.certificates.find((x) => x.id === id); if (c) { c.revokedAt = revokedAt; c.revokedBy = revokedBy; await persist(); } },
+    async setCertificateRevoked(id, revokedAt, revokedBy, revokeReason = null) { const c = db.certificates.find((x) => x.id === id); if (c) { c.revokedAt = revokedAt; c.revokedBy = revokedBy; c.revokeReason = revokedAt ? revokeReason : null; await persist(); } },
     async getCertSettings() {
       const v = db.certSettings ? validateSettings(db.certSettings) : null;
       return v?.ok ? v.value : structuredClone(DEFAULT_SETTINGS);

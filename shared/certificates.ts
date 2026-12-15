@@ -15,6 +15,8 @@ export interface CertificateRecord {
   issuedAt: number;
   revokedAt: number | null;
   revokedBy: string | null;
+  /** Why an admin revoked it. Admin listing only: never part of the public verify view. Null when valid or revoked before reasons were stored. */
+  revokeReason?: string | null;
   /** The template the certificate was issued with. Null on certificates issued before templates existed: they use the default. */
   templateId: TemplateId | null;
 }

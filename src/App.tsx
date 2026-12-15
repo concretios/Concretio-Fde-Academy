@@ -13,7 +13,9 @@ import { ReviewsPage } from './pages/Reviews';
 import { VerifyPage } from './pages/Certificates';
 import { CertificatesAdminPage } from './pages/CertificatesAdmin';
 import { InsightsPage } from './pages/Insights';
+import { LearnerHome } from './pages/LearnerHome';
 import { DueDatesPage } from './pages/DueDates';
+import { ExportsPage } from './pages/Exports';
 import { GroupsPage } from './pages/Groups';
 import { startHeartbeat } from './lib/heartbeat';
 import { AdminHome, TeamPage } from './pages/Dashboards';
@@ -43,7 +45,9 @@ const RETIRED = new Set(['fde', 'start', 'glossary', 'path', 'journey', 'tiers',
 /** Routes only some roles may open. Every other route is open to anyone signed in. */
 const ROUTE_ROLES: Record<string, readonly ('admin' | 'manager' | 'learner')[]> = {
   users: ['admin'], activity: ['admin'], groups: ['admin'], certificates: ['admin'], build: ['admin'],
-  due: ['admin', 'manager'], team: ['admin', 'manager'],
+  due: ['admin', 'manager'], exports: ['admin', 'manager'], team: ['admin', 'manager'],
+  // Insights tabs: each role sees only its own tab, so a typed or bookmarked address of another role's tab is refused too.
+  'insights/team': ['manager'], 'insights/org': ['admin'],
 };
 
 /** The two exits of a dead end: Home, and one step back in history. */
@@ -51,11 +55,12 @@ function Exits() {
   return <div className="row" style={{ marginTop: 12 }}><LinkButton href={href()}>Back to Home</LinkButton><Button variant="ghost" onClick={() => window.history.back()}>Go back</Button></div>;
 }
 
-function NotForYourRole({ admins }: { admins: boolean }) {
+function NotForYourRole({ allowed }: { allowed: readonly ('admin' | 'manager' | 'learner')[] }) {
+  const who = allowed.length === 1 ? `${allowed[0]}s only` : 'managers and admins';
   return (
     <>
       <PageHead title="Not available">
-        {admins ? 'This page is for admins only.' : 'This page is for managers and admins.'} Ask an admin if you need access.
+        This page is for {who}. Ask an admin if you need access.
       </PageHead>
       <Exits />
     </>
@@ -170,10 +175,10 @@ function AppInner() {
   const role = roleOf(auth.user);
   // Pages for some roles only. Checked here, before the page renders, so no page can show its controls to the wrong
   // role (the server refuses the calls anyway). Add a route here when it gets a role-only page.
-  const allowed = ROUTE_ROLES[a ?? ''];
+  const allowed = ROUTE_ROLES[`${a}/${b}`] ?? ROUTE_ROLES[a ?? ''];
   let page;
-  if (allowed && (auth.status !== 'user' || !allowed.includes(role))) page = <NotForYourRole admins={allowed.length === 1} />;
-  else if (!a) page = auth.status !== 'user' ? <CatalogPage home /> : role === 'admin' ? <AdminHome /> : role === 'manager' ? <TeamPage home /> : <CatalogPage home />;
+  if (allowed && (auth.status !== 'user' || !allowed.includes(role))) page = <NotForYourRole allowed={allowed} />;
+  else if (!a) page = role === 'admin' ? <AdminHome /> : role === 'manager' ? <TeamPage home /> : <LearnerHome />;
   else if (a && RETIRED.has(a)) page = <CatalogPage />; // the effect above moves the address to #/courses
   else if (a === 'reviews') page = <ReviewsPage />;
   else if (a === 'login') page = <LoginPage />;
@@ -181,6 +186,7 @@ function AppInner() {
   else if (a === 'users') page = <UsersPage />;
   else if (a === 'activity') page = <ActivityPage />;
   else if (a === 'due') page = <DueDatesPage />;
+  else if (a === 'exports') page = <ExportsPage />;
   else if (a === 'groups') page = <GroupsPage key={b ?? ''} id={b} />;
   else if (a === 'courses' && b === 'fde') page = <CatalogPage />;
   else if (a === 'courses' && b) page = <CoursePage key={b} slug={b} part={c} sub={route[3]} />;

@@ -150,6 +150,8 @@ const pairs: [string, string, number, string][] = [
   ['#15803d', '#ffffff', T, 'accent green on pure white'],
   ['#86198f', '#ffffff', T, 'accent plum on pure white'],
   ['#475569', '#ffffff', T, 'accent slate on pure white'],
+  // Initials avatar palette (Avatar in src/pages/Dashboards.tsx), 8 hues per theme
+  ...Array.from({ length: 8 }, (_, i): [string, string, number, string] => [`--av${i}-fg`, `--av${i}-bg`, T, `initials avatar colour ${i}`]),
 ];
 
 let failed = 0;
