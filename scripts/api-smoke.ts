@@ -79,6 +79,11 @@ class Client {
     this.eat(r);
     return { s: r.status, loc: r.headers.get('location') ?? '', j: (await r.json().catch(() => null)) as any };
   }
+  /** A text download (CSV): the status, the headers worth checking and the body. */
+  async text(url: string) {
+    const r = await fetch(base + url, { redirect: 'manual', headers: this.cookie ? { Cookie: this.cookie } : {} });
+    return { s: r.status, type: r.headers.get('content-type') ?? '', disp: r.headers.get('content-disposition') ?? '', body: await r.text() };
+  }
   /** The whole Google round trip against the fake. */
   async google(code: string, tamperState = false) {
     const start = await this.call('GET', '/api/auth/google');
@@ -675,6 +680,35 @@ try {
   check('IN3-T558: a huge batch is refused', (await beat(Array.from({ length: 21 }, () => ({ course: made?.id, lesson: null, seconds: 1, day: T })))).s === 400);
   check('IN3-T558: the funnel counts started, halfway and completed', JSON.stringify(funnel([0, 10, 50, 99, 100])) === '{"people":5,"started":4,"halfway":3,"completed":1}');
   check('IN3-T558: CSV cells are quoted and formulas made safe', toCsv([['a,b', '=SUM(A1)', 'say "hi"', 3]]) === '"a,b","\'=SUM(A1)","say ""hi""","3"\r\n');
+  // ---- report exports ----
+  const csvRows = (b: string) => b.replace(/^\uFEFF/, '').trim().split('\r\n');
+  check('exports: signed out is refused', (await new Client().call('GET', '/api/exports')).s === 401 && (await new Client().text('/api/exports/progress')).s === 401);
+  check('exports: a learner gets nothing', (await pw.call('GET', '/api/exports')).s === 403 && (await pw.text('/api/exports/progress')).s === 403);
+  const expAdmin = (await boss.call('GET', '/api/exports')).j, expMgr = (await lea.call('GET', '/api/exports')).j;
+  check('exports: an admin is offered all 11 reports, a manager the 6 about their team', expAdmin?.scope === 'all' && expAdmin?.exports?.length === 11 && expMgr?.scope === 'team' && expMgr?.exports?.map((e: { kind: string }) => e.kind).sort().join() === 'certificates,due,people,progress,quizzes,reviews', JSON.stringify([expAdmin?.exports?.length, expMgr?.exports?.map((e: { kind: string }) => e.kind)]));
+  const xp = await boss.text(`/api/exports/progress${tq}`);
+  check('exports: progress is a CSV download with a header row and a file name', xp.s === 200 && xp.type.startsWith('text/csv') && xp.disp.includes(`academy-progress-${T}.csv`) && csvRows(xp.body)[0]!.startsWith('"Name","Email","Manager","Course"'), xp.disp);
+  check('exports: progress lists Ines in the course she started, with her time and quiz', xp.body.includes('"Ines Insight","ines@concret.io","Lea Learner","Expense policy"') && xp.body.includes('"0 of 5, not passed"'), xp.body.slice(0, 600));
+  const xq = await boss.text(`/api/exports/quizzes${tq}`);
+  check('exports: quiz scores list the course quiz result, never answers', xq.body.includes('"Ines Insight"') && xq.body.includes('"Course quiz"') && xq.body.includes('"Not passed"') && !/answers/i.test(xq.body));
+  const xm = await lea.text(`/api/exports/progress${tq}`);
+  check('exports: a manager gets their own report only (Ines, nobody else)', xm.s === 200 && xm.body.includes('ines@concret.io') && !xm.body.includes('boss@concret.io') && !xm.body.includes('pat@concret.io'), xm.body.slice(0, 400));
+  const xpeople = await lea.text(`/api/exports/people${tq}`);
+  check('exports: the people summary for a manager holds only direct reports', xpeople.s === 200 && csvRows(xpeople.body).length === 1 + leaReports.split(',').filter(Boolean).length && csvRows(xpeople.body).slice(1).every((r) => r.includes('"Lea Learner"')), xpeople.body.slice(0, 300));
+  check('exports: an admin-only report is refused for a manager', (await Promise.all(['courses', 'users', 'invites', 'groups', 'activity'].map((k) => lea.text(`/api/exports/${k}`)))).every((r) => r.s === 403));
+  const xc = await boss.text('/api/exports/courses');
+  const xr = await boss.text(`/api/exports/reviews${tq}`);
+  check('exports: reviews show the hand-in, the reviewer and the decision, but not the hand-in text', xr.body.includes('"Reviewed course"') && xr.body.includes('"Riya Reviewer"') && xr.body.includes('"Approved"') && !xr.body.includes('Homework done.'), xr.body.slice(0, 500));
+  check('exports: courses list status, reviewer and counts', xc.s === 200 && xc.body.includes('"Expense policy"') && xc.body.includes('"Reviewer"') && csvRows(xc.body).length >= 2, xc.body.slice(0, 300));
+  const xu = await boss.text('/api/exports/users');
+  check('exports: members list roles and sign in methods, never a hash or a Google id', xu.body.includes('"ines@concret.io"') && xu.body.includes('"Password"') && !xu.body.includes('$2a$') && !xu.body.includes('g-lea'));
+  check('exports: the other admin reports work', (await Promise.all(['invites', 'groups', 'activity', 'people', 'reviews', 'due', 'certificates'].map((k) => boss.text(`/api/exports/${k}${tq}`)))).every((r) => r.s === 200 && csvRows(r.body).length >= 1));
+  check('exports: an unknown report is a 404', (await boss.call('GET', '/api/exports/nope')).s === 404);
+  check('exports: a course filter needs a real course, and only on reports that can narrow', (await boss.call('GET', '/api/exports/progress?course=nope')).s === 404 && (await boss.call('GET', `/api/exports/users?course=${made?.id}`)).s === 400);
+  const xf = await boss.text(`/api/exports/progress${tq}&course=${made?.id}`);
+  check('exports: narrowing to one course keeps only that course', xf.s === 200 && csvRows(xf.body).slice(1).every((r) => r.includes('"Expense policy"')) && csvRows(xf.body).length > 1);
+  const exLog = ((await boss.call('GET', '/api/admin/activity')).j?.activity ?? []).map((a: { text: string }) => a.text).join(' | ');
+  check('exports: every download is written to the activity log', exLog.includes('exported learner progress by course') && exLog.includes('(their team)'), exLog.slice(0, 300));
   await boss.call('PATCH', `/api/admin/users/${insId}/manager`, { managerId: null }); // leave Lea's team as the later checks expect
 
   const certLog = ((await boss.call('GET', '/api/admin/activity')).j?.activity ?? []).map((a: { text: string }) => a.text).join(' | ');

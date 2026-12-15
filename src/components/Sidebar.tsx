@@ -86,6 +86,7 @@ function linksFor(role: Role, active: string, sub?: string): { home: Link[]; man
   if (role === 'admin') manage.push({ to: '#/team', label: 'Teams', icon: 'users', title: 'Every team: attention list and progress by course', on: active === 'team' });
   if (role === 'admin') manage.push({ to: '#/groups', label: 'Groups', icon: 'grid', title: 'People grouped across managers, to assign courses and due dates at once', on: active === 'groups' });
   if (role !== 'learner') manage.push({ to: '#/due', label: 'Due dates', icon: 'calendar', title: role === 'admin' ? 'Set when a course should be finished, with reminders' : 'Set when your team should finish a course, with reminders', on: active === 'due' });
+  if (role !== 'learner') manage.push({ to: '#/exports', label: 'Exports', icon: 'list', title: role === 'admin' ? 'Download reports as CSV: progress, reviews, courses and more' : 'Download reports about your team as CSV', on: active === 'exports' });
   if (role === 'admin') {
     manage.push({ to: '#/build', label: 'Course builder', icon: 'layers', title: 'Create, edit, publish and archive courses', on: active === 'build' });
     manage.push({ to: '#/certificates', label: 'Certificates', icon: 'award', title: 'Every certificate issued, with revoke', on: active === 'certificates' });

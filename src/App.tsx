@@ -15,6 +15,7 @@ import { CertificatesAdminPage } from './pages/CertificatesAdmin';
 import { InsightsPage } from './pages/Insights';
 import { LearnerHome } from './pages/LearnerHome';
 import { DueDatesPage } from './pages/DueDates';
+import { ExportsPage } from './pages/Exports';
 import { GroupsPage } from './pages/Groups';
 import { startHeartbeat } from './lib/heartbeat';
 import { AdminHome, TeamPage } from './pages/Dashboards';
@@ -44,7 +45,7 @@ const RETIRED = new Set(['fde', 'start', 'glossary', 'path', 'journey', 'tiers',
 /** Routes only some roles may open. Every other route is open to anyone signed in. */
 const ROUTE_ROLES: Record<string, readonly ('admin' | 'manager' | 'learner')[]> = {
   users: ['admin'], activity: ['admin'], groups: ['admin'], certificates: ['admin'], build: ['admin'],
-  due: ['admin', 'manager'], team: ['admin', 'manager'],
+  due: ['admin', 'manager'], exports: ['admin', 'manager'], team: ['admin', 'manager'],
   // Insights tabs: each role sees only its own tab, so a typed or bookmarked address of another role's tab is refused too.
   'insights/team': ['manager'], 'insights/org': ['admin'],
 };
@@ -185,6 +186,7 @@ function AppInner() {
   else if (a === 'users') page = <UsersPage />;
   else if (a === 'activity') page = <ActivityPage />;
   else if (a === 'due') page = <DueDatesPage />;
+  else if (a === 'exports') page = <ExportsPage />;
   else if (a === 'groups') page = <GroupsPage key={b ?? ''} id={b} />;
   else if (a === 'courses' && b === 'fde') page = <CatalogPage />;
   else if (a === 'courses' && b) page = <CoursePage key={b} slug={b} part={c} sub={route[3]} />;

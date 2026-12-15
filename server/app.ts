@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
-import { myInsights, plausibleDay, timeByPerson, utcDay, validateEvents } from '../shared/insights.js';
+import { myInsights, plausibleDay, timeByPerson, toCsv, utcDay, validateEvents } from '../shared/insights.js';
 import { CREDENTIAL_ALPHABET, CREDENTIAL_ID, completion, normalizeCredential, toPublic, type CertificateRecord } from '../shared/certificates.js';
 import { TEMPLATES, pickTemplate, resolveTweaks, templateById, validateCourseTemplates, validateSettings, type CertSettings, type TemplateId } from '../shared/certTemplates.js';
 import { keepServerQuizzes, mergeProgress, sanitize, type ProgressData } from '../shared/progress.js';
@@ -13,6 +13,7 @@ import { FINAL_STEP, readReview, readSubmission, type SubmissionRecord } from '.
 import { mediaSettings, s3Storage, type MediaStorage } from './media.js';
 import { defaultMailer, emailConfigured, layout, type Mailer } from './email.js';
 import { googleConfigured, newPkce, randomToken, realGoogle, type GoogleClient } from './google.js';
+import { EXPORTS, buildExport, type ExportKind } from './exports.js';
 import { getStore, isRole, type InviteRecord, type Role, type Store, type UserRecord } from './store.js';
 
 const COOKIE = 'cca_session';
@@ -2036,6 +2037,33 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const store = await getStore();
     const ids = (await store.listAll()).filter((r) => req.role === 'admin' || r.user.managerId === req.me!.id).map((r) => r.user.id);
     res.json({ scope: req.role === 'admin' ? 'all' : 'team', people: timeByPerson(ids, await store.listEvents({ userIds: ids }), todayOf(req)) });
+  }));
+
+  // Report exports (CSV). The list says what this role may download; the download is built on the server, so the scope
+  // is enforced here: admins get everyone, managers their direct reports only. Every download is written to the activity log.
+  app.get('/api/exports', requireUser, requireRole('admin', 'manager'), wrap(async (req, res) => {
+    res.json({ scope: req.role === 'admin' ? 'all' : 'team', exports: EXPORTS.filter((e) => e.roles.includes(req.role!)).map(({ roles: _r, ...e }) => e) });
+  }));
+  app.get('/api/exports/:kind', requireUser, requireRole('admin', 'manager'), wrap(async (req, res) => {
+    const info = EXPORTS.find((e) => e.kind === req.params.kind);
+    if (!info) return res.status(404).json({ error: 'Unknown export' });
+    if (!info.roles.includes(req.role!)) return res.status(403).json({ error: 'Not allowed for your role' });
+    if (limited(`export:${req.userId}`, 30, 60_000)) return res.status(429).json({ error: 'Too many exports. Try again in a minute.' });
+    const store = await getStore();
+    let courseId: string | undefined;
+    if (typeof req.query.course === 'string' && req.query.course) {
+      if (!info.byCourse) return res.status(400).json({ error: 'This export cannot be narrowed to one course' });
+      const c = await store.getCourse(req.query.course);
+      if (!c) return res.status(404).json({ error: 'Course not found' });
+      courseId = c.id;
+    }
+    const table = await buildExport(info.kind as ExportKind, store, { role: req.role!, meId: req.userId!, today: todayOf(req), courseId }, roleOf);
+    if (!table) return res.status(403).json({ error: 'Not allowed for your role' });
+    await logActivity(req.userId!, `${req.me!.name} exported ${info.label.toLowerCase()}${courseId ? ' for one course' : ''}${req.role === 'manager' ? ' (their team)' : ''}: ${Math.max(0, table.rows.length - 1)} rows`);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${table.filename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send('\uFEFF' + toCsv(table.rows));
   }));
 
   // Everyone's own notifications. Nobody can read or mark another person's.

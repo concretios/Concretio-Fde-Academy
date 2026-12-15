@@ -54,6 +54,7 @@ const STAFF_PAGES: [string, string, string, Role[]][] = [
   ['team', 'Teams', 'Every team: who needs attention and progress by course', ['admin']],
   ['groups', 'Groups', 'Departments, projects or cohorts across managers, to assign courses at once', ['admin']],
   ['due', 'Due dates', 'Set when a course should be finished, with reminders', ['admin', 'manager']],
+  ['exports', 'Exports', 'Download reports as CSV: progress, reviews, courses and more', ['admin', 'manager']],
   ['build', 'Course builder', 'Create, edit, publish and archive courses', ['admin']],
   ['certificates', 'Certificates', 'Every certificate issued, with revoke', ['admin']],
   ['activity', 'Activity log', 'Who changed what', ['admin']],
