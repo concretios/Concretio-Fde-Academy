@@ -1268,8 +1268,9 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const me = req.me!, role = req.role!;
     const store = await getStore();
     const c = await findCourse(req.body?.courseId);
-    if (!c || c.status !== 'published') return res.status(400).json({ error: 'Pick a published course' });
     const due = req.body?.due ?? null;
+    // Setting a date needs a published course; removing one must always work, even if the course was unpublished since.
+    if (!c || (due !== null && c.status !== 'published')) return res.status(400).json({ error: 'Pick a published course' });
     const today = utcDay(Date.now());
     if (due !== null) { const p = dueProblem(due, today); if (p) return res.status(400).json({ error: p }); }
     const tg = await resolveTarget(req.body?.target, role, me.id);
@@ -1278,7 +1279,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const { what } = tg;
     if (!people.length) return res.status(400).json({ error: `Nobody to set a date for: ${req.body?.target?.kind === 'group' ? 'this group' : 'this team'} has no members yet` });
     // A course for assigned people only: a date applies to the people on its list. Assign it first to add someone.
-    if (accessOf(c) === 'assigned') {
+    // Removing a date is never blocked by the assignment list: a person who was unassigned later must still be cleanable.
+    if (due !== null && accessOf(c) === 'assigned') {
       // Managers cannot open the course builder, so they are sent to an admin instead.
       const assignHow = role === 'admin' ? 'Assign the course to them first, from the course builder.' : 'Ask an admin to assign the course to them first.';
       const on = new Set((await store.listEnrollments({ courseId: c.id })).map((e) => e.userId));

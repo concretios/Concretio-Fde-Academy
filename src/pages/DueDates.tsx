@@ -96,6 +96,7 @@ export function DueDatesPage() {
     const res = await post({ courseId: r.courseId, due: null, target: { kind: 'user', id: r.userId } });
     setNote(res.error ? { text: res.error, bad: true } : { text: `Removed the due date of ${r.courseTitle} for ${r.name}.`, bad: false });
     if (!res.error) list.reload();
+    else window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
