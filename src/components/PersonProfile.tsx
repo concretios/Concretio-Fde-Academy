@@ -84,16 +84,6 @@ function Profile({ id, admin }: { id: string; admin: boolean }) {
 
 function Body({ d, admin, tab, setTab, close }: { d: Data; admin: boolean; tab: 'journey' | 'courses'; setTab: (t: 'journey' | 'courses') => void; close: () => void }) {
   const p = d.person, i = d.insights;
-  const [note, setNote] = useState('');
-  // A mailto link does nothing on a computer with no mail app, and says nothing either way. So the address is copied as
-  // well, and the page says what happened.
-  const email = async (to: string) => {
-    let copied = false;
-    try { await navigator.clipboard.writeText(to); copied = true; } catch { /* no clipboard access: the address is shown instead */ }
-    setNote(copied ? `Copied ${to}. Your mail app opens now; if nothing opens, paste the address into a new email.` : `Email address: ${to}. Your mail app opens now; if nothing opens, copy it by hand.`);
-    window.location.href = `mailto:${to}`;
-    setTimeout(() => setNote(''), 8000);
-  };
   return (
     <>
       <div className="admdhead pp-head">
@@ -130,9 +120,7 @@ function Body({ d, admin, tab, setTab, close }: { d: Data; admin: boolean; tab: 
         </div>
         {tab === 'journey' ? <Journey items={d.journey} /> : <Courses rows={d.courses} admin={admin} />}
       </div>
-      {note && <p className="small pp-note" role="status">{note}</p>}
       <div className="admdfoot">
-        <Button size="sm" onClick={() => void email(p.email)} title={`Opens your mail app, and copies ${p.email}`}><Icon name="mail" size={14} />Email {p.name.split(' ')[0]}</Button>
         {admin && <a className="btn sm" href={`#/users?q=${encodeURIComponent(p.email)}`} title="Change this person's role, manager or status">
           <Icon name="users" size={14} />Members and roles</a>}
         <span className="admspacer" />

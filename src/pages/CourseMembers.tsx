@@ -86,31 +86,12 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
 
 
   return (
-    <Fold id="bld-who" title="Who can take it" count={members.length} summary={access === 'everyone' ? (members.length ? `Open to everyone, ${members.length} assigned` : 'Open to everyone') : `Limited to ${members.length} ${members.length === 1 ? 'person' : 'people'}`}>
-      <p className="small"><b>Step 1.</b> Choose who is allowed to see and open this course.</p>
+    <Fold id="bld-who" title="Who can take it" count={members.length} summary={access === 'everyone' ? 'Everyone' : `${members.length} ${members.length === 1 ? 'person' : 'people'} assigned`}>
       <div className="bld-filter" role="radiogroup" aria-label="Who can see this course">
-        <button role="radio" aria-checked={access === 'everyone'} className={access === 'everyone' ? 'on' : ''} disabled={busy} onClick={() => void setAccess('everyone')}>Everyone can open it</button>
-        <button role="radio" aria-checked={access === 'assigned'} className={access === 'assigned' ? 'on' : ''} disabled={busy} onClick={() => void setAccess('assigned')}>Only the people I assign</button>
+        <button role="radio" aria-checked={access === 'everyone'} className={access === 'everyone' ? 'on' : ''} disabled={busy} onClick={() => void setAccess('everyone')}>Everyone</button>
+        <button role="radio" aria-checked={access === 'assigned'} className={access === 'assigned' ? 'on' : ''} disabled={busy} onClick={() => void setAccess('assigned')}>Only assigned people</button>
       </div>
-      <p className="muted small">
-        {access === 'everyone'
-          ? 'Every learner and manager sees it in their catalog. Assigning it to someone only marks it as theirs to do, with an optional due date. It does not hide it from anyone else.'
-          : 'Only the people on the list below, and admins, can see or open it. Everyone else does not know it exists.'}
-      </p>
-      {access === 'everyone' && status !== 'archived' && (
-        <p className="small muted">There is nothing to assign while this course is open to everyone. To give it to chosen people only, pick "Only the people I assign". To ask chosen people to finish it by a date, use <a href="#/due">Due dates</a>.</p>
-      )}
-      {access === 'everyone' && members.length > 0 && status !== 'archived' && (
-        <div className="callout version" role="status">
-          <div className="ct">{members.length} {members.length === 1 ? 'person is' : 'people are'} assigned, but everyone else can still open this course</div>
-          <p className="small" style={{ margin: '2px 0 8px' }}>If this course is only for the people on the list, limit it to them. Anyone who has already started it stays on the list, so nobody loses their progress.</p>
-          <Button size="sm" variant="primary" disabled={busy} onClick={() => void setAccess('assigned')}>Limit to these {members.length} {members.length === 1 ? 'person' : 'people'}</Button>
-        </div>
-      )}
-      {access === 'assigned' && members.length === 0 && status !== 'archived' && (
-        <div className="callout info" role="status"><div className="ct">Nobody can open this course yet</div><p className="small" style={{ margin: '2px 0 0' }}>It is limited to assigned people and the list is empty, so only admins see it. Assign people below.</p></div>
-      )}
-      {access === 'assigned' && <p className="small" style={{ marginTop: 14 }}><b>Step 2.</b> Assign people. They get a notification and an email, and the course goes on their list.</p>}
+      <p className="muted small">{access === 'everyone' ? 'Every learner and manager can see and open this course.' : 'Only the people you assign below, and admins, can see and open this course.'}</p>
 
       {access !== 'assigned' ? null : status === 'archived' ? <p className="muted small">This course is archived. Restore it to assign it to more people.</p> : (
         <div className="stack asg-form">
