@@ -7,7 +7,7 @@ import '../styles/cert-templates.css';
 import { oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
 import { ask, askReason } from '../ui/confirm';
 import { useTablePage } from './Dashboards';
-import { PersonLink } from '../components/PersonProfile';
+import { PersonLink, personRow } from '../components/PersonProfile';
 
 interface Person { id: string; name: string; email: string; joined: number; lastActive: number; role: Role; managerId: string | null; disabled: boolean; lockedUntil: number | null; password: boolean }
 type Tab = 'members' | 'teams' | 'roles';
@@ -314,7 +314,7 @@ export function UsersPage() {
                   const seen = lastSeen(p.lastActive);
                   const locked = p.id === auth.user?.id; // nobody changes or disables their own account, so an admin always remains
                   return (
-                    <tr key={p.id} className={p.disabled ? 'mbroff' : ''}>
+                    <tr key={p.id} {...personRow(p.id)} className={`rowlink${p.disabled ? ' mbroff' : ''}`}>
                       <td>{who(p)}</td>
                       <td data-label="Role">
                         {locked
@@ -362,7 +362,7 @@ export function UsersPage() {
               {pg.rows.map((p) => {
                 const reports = people.filter((x) => x.managerId === p.id).length;
                 return (
-                  <tr key={p.id}>
+                  <tr key={p.id} {...personRow(p.id)}>
                     <td>{who(p)}</td>
                     <td data-label="Role">{ROLE_LABEL[p.role]}</td>
                     <td data-label="Reports to">

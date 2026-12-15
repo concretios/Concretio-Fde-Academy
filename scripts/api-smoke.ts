@@ -721,6 +721,14 @@ try {
   const profText = JSON.stringify(prof) + JSON.stringify((await lea.call('GET', `/api/people/${insId}/profile${tq}`)).j);
   check('profile: no hash, Google id or quiz answers', !profText.includes('$2a$') && !profText.includes('g-') && !/"answers"/.test(profText));
   check('profile: account activity lines are for admins only', !(await lea.call('GET', `/api/people/${insId}/profile${tq}`)).j?.journey?.some((x: { kind: string }) => x.kind === 'account'));
+  // ---- learners of one course ----
+  const cl = (await boss.call('GET', `/api/admin/courses/${made?.id}/learners`)).j?.learners ?? [];
+  const ines = cl.find((x: { userId: string }) => x.userId === insId);
+  check('course learners: an admin sees who started the course, with progress and status', !!ines && ines.status === 'In progress' && ines.stepsTotal > 0 && ines.manager === 'Lea Learner' && !ines.assigned, JSON.stringify(ines));
+  check('course learners: managers and learners are refused, an unknown course is a 404', (await lea.call('GET', `/api/admin/courses/${made?.id}/learners`)).s === 403 && (await pw.call('GET', `/api/admin/courses/${made?.id}/learners`)).s === 403 && (await boss.call('GET', '/api/admin/courses/nope/learners')).s === 404);
+  const madeCard = (await boss.call('GET', '/api/courses')).j?.courses?.find((c: { id: string }) => c.id === made?.id);
+  check('course list: an admin gets started and completed counts per course', madeCard?.started >= 1 && typeof madeCard?.completed === 'number', JSON.stringify(madeCard));
+  check('course list: a learner does not get those counts', (await pw.call('GET', '/api/courses')).j?.courses?.every((c: { started?: number }) => c.started === undefined));
   await boss.call('PATCH', `/api/admin/users/${insId}/manager`, { managerId: null }); // leave Lea's team as the later checks expect
 
   const certLog = ((await boss.call('GET', '/api/admin/activity')).j?.activity ?? []).map((a: { text: string }) => a.text).join(' | ');

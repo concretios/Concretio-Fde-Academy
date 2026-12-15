@@ -14,7 +14,7 @@ import { PeoplePicker, type PickPerson } from '../components/PeoplePicker';
 import { Fold } from '../components/Fold';
 import type { Group } from './Groups';
 import { useTablePage } from './Dashboards';
-import { PersonLink } from '../components/PersonProfile';
+import { PersonLink, personRow } from '../components/PersonProfile';
 
 interface Member { userId: string; name: string; email: string; role: string; disabled: boolean; manager: string | null; by: string | null; at: number; due: string | null; started: boolean; done: boolean }
 type Person = PickPerson;
@@ -53,6 +53,7 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
 
   const setAccess = async (a: CourseAccess) => {
     if (a === access) return;
+    if (a === 'everyone' && !(await ask({ title: `Open ${title} to everyone?`, body: status === 'published' ? 'Every learner and manager will see it in their catalog and can start it right away.' : 'Once you publish it, every learner and manager will see it in their catalog and can start it.', confirmLabel: 'Open to everyone', tone: 'primary', cancelFirst: true }))) return;
     setBusy(true); setNote(null);
     const r = await call('PATCH', `/api/admin/courses/${courseId}/access`, { access: a });
     setBusy(false);
@@ -96,6 +97,9 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
           ? 'Every learner and manager sees it in their catalog. Assigning it to someone only marks it as theirs to do, with an optional due date. It does not hide it from anyone else.'
           : 'Only the people on the list below, and admins, can see or open it. Everyone else does not know it exists.'}
       </p>
+      {access === 'everyone' && status !== 'archived' && (
+        <p className="small muted">There is nothing to assign while this course is open to everyone. To give it to chosen people only, pick "Only the people I assign". To ask chosen people to finish it by a date, use <a href="#/due">Due dates</a>.</p>
+      )}
       {access === 'everyone' && members.length > 0 && status !== 'archived' && (
         <div className="callout version" role="status">
           <div className="ct">{members.length} {members.length === 1 ? 'person is' : 'people are'} assigned, but everyone else can still open this course</div>
@@ -106,9 +110,9 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
       {access === 'assigned' && members.length === 0 && status !== 'archived' && (
         <div className="callout info" role="status"><div className="ct">Nobody can open this course yet</div><p className="small" style={{ margin: '2px 0 0' }}>It is limited to assigned people and the list is empty, so only admins see it. Assign people below.</p></div>
       )}
-      <p className="small" style={{ marginTop: 14 }}><b>Step 2.</b> Assign people. They get a notification and an email, and the course goes on their list.</p>
+      {access === 'assigned' && <p className="small" style={{ marginTop: 14 }}><b>Step 2.</b> Assign people. They get a notification and an email, and the course goes on their list.</p>}
 
-      {status === 'archived' ? <p className="muted small">This course is archived. Restore it to assign it to more people.</p> : (
+      {access !== 'assigned' ? null : status === 'archived' ? <p className="muted small">This course is archived. Restore it to assign it to more people.</p> : (
         <div className="stack asg-form">
           <div className="duegrid">
             <label>Assign to
@@ -148,9 +152,9 @@ export function CourseMembers({ courseId, title, status, access, onAccess }: {
       )}
       {note && <p className={`small ${note.bad ? 'warnText' : 'muted'}`} role="status">{note.text}</p>}
 
-      {list.state === 'loading' ? <Skeleton lines={4} />
+      {access !== 'assigned' ? null : list.state === 'loading' ? <Skeleton lines={4} />
         : list.state === 'error' ? <p className="warnText">{list.error}</p>
-        : members.length === 0 ? <EmptyState title={access === 'assigned' ? 'Nobody is assigned yet, so only admins can see this course.' : 'Not assigned to anyone yet.'} />
+        : members.length === 0 ? <EmptyState title="Nobody is assigned yet, so only admins can see this course." />
         : <MemberTable members={members} today={today} remove={remove} />}
     </Fold>
   );
@@ -170,7 +174,7 @@ function MemberTable({ members, today, remove }: { members: Member[]; today: str
               const l = m.due ? dueLabel(m.due, today) : null;
               const who = `${m.email}${m.manager ? `, reports to ${m.manager}` : ''}`;
               return (
-                <tr key={m.userId}>
+                <tr key={m.userId} {...personRow(m.userId)}>
                   <td><b title={m.name}><PersonLink id={m.userId}>{m.name}</PersonLink></b><div className="small muted" title={who}>{who}</div></td>
                   <td className="small muted" data-label="Assigned">{new Date(m.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}{m.by ? ` by ${m.by}` : ''}</td>
                   <td className="dueday num" data-label="Due">{m.due ? longDay(m.due) : <span className="muted">No due date</span>}</td>

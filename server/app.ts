@@ -913,13 +913,28 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     }
     const counts = new Map<string, number>();
     if (admin) for (const e of await store.listEnrollments()) counts.set(e.courseId, (counts.get(e.courseId) ?? 0) + 1);
+    // Admins also see how many people started and finished each course, for the course list.
+    const reach = new Map<string, { started: number; completed: number }>();
+    if (admin) {
+      const rows = (await store.listAll()).filter((r) => !r.user.disabled);
+      for (const c of all) {
+        let started = 0, completed = 0;
+        for (const r of rows) {
+          const cp = r.progress?.data.courses[c.id];
+          if (!cp || !(Object.keys(cp.lessons).length || cp.quiz || Object.keys(cp.quizzes ?? {}).length)) continue;
+          started++;
+          if (completion(c, cp).complete) completed++;
+        }
+        reach.set(c.id, { started, completed });
+      }
+    }
     const out = [];
     const authorOf = await authorNames(all);
     for (const c of all) {
       const open = mayOpen(c, admin, mine) && (admin || c.status === 'published');
       const forTeam = !open && c.status === 'published' && team.has(c.id);
       if (!open && !forTeam) continue;
-      out.push({ ...card(c, authorOf(c)), assigned: mine.has(c.id), open, ...(admin ? { members: counts.get(c.id) ?? 0 } : {}) });
+      out.push({ ...card(c, authorOf(c)), assigned: mine.has(c.id), open, ...(admin ? { members: counts.get(c.id) ?? 0, started: reach.get(c.id)?.started ?? 0, completed: reach.get(c.id)?.completed ?? 0 } : {}) });
     }
     res.json({ courses: out });
   }));
@@ -2046,6 +2061,32 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const r = await buildProfile(await getStore(), req.params.id!, { id: req.userId!, role: req.role! }, roleOf, todayOf(req));
     if ('error' in r) return res.status(r.error === 'forbidden' ? 403 : 404).json({ error: r.error === 'forbidden' ? 'You can open only your own direct reports' : 'Person not found' });
     res.json(r);
+  }));
+
+  // Everyone on one course with how far they are: people assigned to it and people who started it. Admins only.
+  app.get('/api/admin/courses/:id/learners', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const store = await getStore();
+    const c = await store.getCourse(req.params.id!);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    const [all, enr, dues] = await Promise.all([store.listAll(), store.listEnrollments({ courseId: c.id }), store.listDue({ courseId: c.id })]);
+    const names = new Map(all.map((r) => [r.user.id, r.user.name]));
+    const on = new Set(enr.map((e) => e.userId)), dueBy = new Map(dues.map((d) => [d.userId, d.due]));
+    const today = utcDay(Date.now());
+    const learners = [];
+    for (const r of all) {
+      const cp = r.progress?.data.courses[c.id];
+      const started = !!cp && (Object.keys(cp.lessons).length > 0 || !!cp.quiz || Object.keys(cp.quizzes ?? {}).length > 0);
+      if (!started && !on.has(r.user.id)) continue;
+      const k = completion(c, cp);
+      const pct = k.complete ? 100 : k.lessonsTotal ? Math.min(99, Math.round((k.lessonsDone / k.lessonsTotal) * 100)) : 0;
+      const stamps = [...Object.values(cp?.lessons ?? {}), cp?.quiz?.at ?? 0].filter((x) => x > 1);
+      const due = dueBy.get(r.user.id) ?? null;
+      learners.push({ userId: r.user.id, name: r.user.name, email: r.user.email, manager: r.user.managerId ? names.get(r.user.managerId) ?? null : null, disabled: !!r.user.disabled,
+        assigned: on.has(r.user.id), status: k.complete ? 'Completed' : started ? 'In progress' : 'Not started', pct, stepsDone: k.lessonsDone, stepsTotal: k.lessonsTotal,
+        due, overdue: !!due && !k.complete && due < today, lastAt: stamps.length ? Math.max(...stamps) : 0 });
+    }
+    learners.sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
+    res.json({ learners });
   }));
 
   // Report exports (CSV). The list says what this role may download; the download is built on the server, so the scope

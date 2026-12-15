@@ -1862,3 +1862,14 @@ h1, h2, h3, h4, .t-page, .t-section, .t-card, .tcard-title, .cc-title, .bld-card
 .pp-steps li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; padding: 4px 0; color: var(--muted); }
 .pp-steps li.done { color: inherit; }
 .pp-steps li:not(.done) svg { opacity: .45; }
+
+.pp-more { display: flex; justify-content: center; padding: 4px 0 8px; }
+.pp-note { margin: 0; padding: 8px 20px; background: var(--info-soft); border-top: 1px solid var(--border); }
+.pp-tools { display: grid; gap: 8px; }
+.pp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pp-chip { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 4px 10px; font-size: .8rem; color: var(--muted); }
+.pp-chip b { color: var(--text); margin-left: 2px; }
+.pp-chip.on { background: var(--info-soft); border-color: var(--info); color: var(--text); }
+tr.rowlink, .rowlink { cursor: pointer; }
+tr.rowlink:hover { background: var(--surface2); }
+tr.rowlink:focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }

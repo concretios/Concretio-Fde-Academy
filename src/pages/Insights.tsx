@@ -15,7 +15,7 @@ import { Badge, Button, EmptyState, LoadError, PageHead, PagedList, Progress, Sk
 import { Icon, type IconName } from '../ui/icons';
 import { Avatar, Panel, useTablePage } from './Dashboards';
 import { LeaderboardView } from './Leaderboard';
-import { PersonLink } from '../components/PersonProfile';
+import { PersonLink, personRow } from '../components/PersonProfile';
 
 export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dateOf = (day: string) => new Date(day + 'T00:00:00');
@@ -313,7 +313,7 @@ function PeopleTable({ shown, list, time, lastActive, completedOf }: { shown: Pe
             {pg.rows.map((p) => {
               const t = time.get(p.id);
               return (
-                <tr key={p.id}>
+                <tr key={p.id} {...personRow(p.id)}>
                   <td><span className="pwho ins-who"><Avatar name={p.name} /><span><b title={p.name}><PersonLink id={p.id}>{p.name}</PersonLink></b><small title={p.email}>{p.email}</small></span></span></td>
                   <td className="num" data-label="Last active">{ago(lastActive(p))}</td>
                   <td className="num" data-label="Time this week">{fmtSeconds(t?.week ?? 0)}</td>

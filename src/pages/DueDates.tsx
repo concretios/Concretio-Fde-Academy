@@ -11,7 +11,7 @@ import { Badge, Button, EmptyState, IconButton, LoadError, PageHead, SearchSelec
 import { Icon } from '../ui/icons';
 import { ask } from '../ui/confirm';
 import { useTablePage } from './Dashboards';
-import { PersonLink } from '../components/PersonProfile';
+import { PersonLink, personRow } from '../components/PersonProfile';
 
 interface DueRow { userId: string; name: string; email: string; courseId: string; courseTitle: string; due: string; done: boolean; setBy: string | null }
 type Kind = 'user' | 'team' | 'group' | 'all';
@@ -190,7 +190,7 @@ function DueTable({ rows, today, removeOne }: { rows: DueRow[]; today: string; r
               const l = dueLabel(r.due, today);
               const course = r.courseTitle;
               return (
-                <tr key={r.userId + r.courseId}>
+                <tr key={r.userId + r.courseId} {...personRow(r.userId)}>
                   <td><b title={r.name}><PersonLink id={r.userId}>{r.name}</PersonLink></b><div className="small muted" title={r.email}>{r.email}</div></td>
                   <td data-label="Course"><span className="due-course" title={course}>{course}</span>{r.setBy && <div className="small muted">Set by {r.setBy}</div>}</td>
                   <td className="dueday num" data-label="Due">{longDay(r.due)}</td>

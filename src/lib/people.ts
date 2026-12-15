@@ -38,6 +38,8 @@ export interface CourseCard {
   open?: boolean;
   /** Admins only: how many people it is assigned to. */
   members?: number;
+  /** Admins only: people who started it, and who finished it. */
+  started?: number; completed?: number;
 }
 
 export type State = 'notstarted' | 'inprogress' | 'stalled' | 'done';

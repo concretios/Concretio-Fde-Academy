@@ -2,7 +2,7 @@
 // URL (?person=<id>) so a link, Back and a reload all bring it back, and one host in App.tsx shows it on every page.
 // Everything in it comes from one call, /api/people/:id/profile; the server decides who may open whom (admins anyone,
 // managers their direct reports), so a hidden link does nothing for anyone else.
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { closeKey, patchHash, setQuery, useHashQuery } from '../lib/hashQuery';
@@ -10,7 +10,7 @@ import { ago, agoShort } from '../lib/people';
 import { fmtSeconds } from '../../shared/insights';
 import { localDay } from '../pages/Insights';
 import { Avatar } from '../pages/Dashboards';
-import { Badge, EmptyState, LoadError, Progress, Skeleton } from '../ui';
+import { Badge, Button, EmptyState, LoadError, Progress, Skeleton } from '../ui';
 import { Icon, type IconName } from '../ui/icons';
 import { CloseButton, Modal } from '../ui/Modal';
 
@@ -27,6 +27,18 @@ export function PersonLink({ id, children, className = '' }: { id: string | null
       {children}
     </a>
   );
+}
+
+/** Props that make a table row open this person's profile when clicked or when Enter is pressed on it. Clicks on links, buttons,
+ *  menus and inputs inside the row keep doing their own thing. */
+export function personRow(id: string | null | undefined, enabled = true) {
+  if (!id || !enabled) return {};
+  const inner = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('a,button,select,input,textarea,label,summary,[role=combobox],[role=listbox],[role=menu]');
+  return {
+    className: 'rowlink', tabIndex: 0, title: 'Open profile',
+    onClick: (e: MouseEvent<HTMLElement>) => { if (!inner(e.target) && !window.getSelection()?.toString()) openPerson(id); },
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); openPerson(id); } },
+  };
 }
 
 export function PersonProfileHost() {
@@ -72,6 +84,16 @@ function Profile({ id, admin }: { id: string; admin: boolean }) {
 
 function Body({ d, admin, tab, setTab, close }: { d: Data; admin: boolean; tab: 'journey' | 'courses'; setTab: (t: 'journey' | 'courses') => void; close: () => void }) {
   const p = d.person, i = d.insights;
+  const [note, setNote] = useState('');
+  // A mailto link does nothing on a computer with no mail app, and says nothing either way. So the address is copied as
+  // well, and the page says what happened.
+  const email = async (to: string) => {
+    let copied = false;
+    try { await navigator.clipboard.writeText(to); copied = true; } catch { /* no clipboard access: the address is shown instead */ }
+    setNote(copied ? `Copied ${to}. Your mail app opens now; if nothing opens, paste the address into a new email.` : `Email address: ${to}. Your mail app opens now; if nothing opens, copy it by hand.`);
+    window.location.href = `mailto:${to}`;
+    setTimeout(() => setNote(''), 8000);
+  };
   return (
     <>
       <div className="admdhead pp-head">
@@ -80,9 +102,9 @@ function Body({ d, admin, tab, setTab, close }: { d: Data; admin: boolean; tab: 
       </div>
       <div className="admdbody">
         <div className="pp-badges">
-          <Badge tone="info">{ROLE[p.role] ?? p.role}</Badge>
-          <Badge tone={p.status === 'Active' ? 'ok' : 'bad'}>{p.status}</Badge>
-          {p.groups.map((g) => <Badge key={g}>{g}</Badge>)}
+          <span title="What this person can do in the academy"><Badge tone="info">Role: {ROLE[p.role] ?? p.role}</Badge></span>
+          <span title={p.status === 'Active' ? 'The account can sign in' : p.status === 'Disabled' ? 'An admin disabled this account, so it cannot sign in' : 'Locked after wrong passwords, unlocks by itself or by an admin'}><Badge tone={p.status === 'Active' ? 'ok' : 'bad'}>Account: {p.status}</Badge></span>
+          {p.groups.map((g) => <span key={g} title="A group this person belongs to. Groups are managed on the Groups page"><Badge>Group: {g}</Badge></span>)}
         </div>
         <dl className="pp-facts">
           <div><dt>Manager</dt><dd>{p.manager ? <PersonLink id={p.manager.id}>{p.manager.name}</PersonLink> : 'None'}</dd></div>
@@ -108,21 +130,27 @@ function Body({ d, admin, tab, setTab, close }: { d: Data; admin: boolean; tab: 
         </div>
         {tab === 'journey' ? <Journey items={d.journey} /> : <Courses rows={d.courses} admin={admin} />}
       </div>
+      {note && <p className="small pp-note" role="status">{note}</p>}
       <div className="admdfoot">
-        <a className="btn sm" href={`mailto:${p.email}`}><Icon name="mail" size={14} />Email {p.name.split(' ')[0]}</a>
-        {admin && <a className="btn sm" href="#/users" onClick={close}><Icon name="users" size={14} />Members and roles</a>}
+        <Button size="sm" onClick={() => void email(p.email)} title={`Opens your mail app, and copies ${p.email}`}><Icon name="mail" size={14} />Email {p.name.split(' ')[0]}</Button>
+        {admin && <a className="btn sm" href={`#/users?q=${encodeURIComponent(p.email)}`} title="Change this person's role, manager or status">
+          <Icon name="users" size={14} />Members and roles</a>}
         <span className="admspacer" />
       </div>
     </>
   );
 }
 
+const JOURNEY_FIRST = 6;
 function Journey({ items }: { items: Item[] }) {
+  const [all, setAll] = useState(false);
   if (!items.length) return <EmptyState title="Nothing has happened yet." />;
+  const shown = all ? items : items.slice(0, JOURNEY_FIRST);
   let lastYear = '';
   return (
+    <>
     <ol className="pp-line">
-      {items.map((it, k) => {
+      {shown.map((it, k) => {
         const year = new Date(it.at).getFullYear().toString();
         const head = year !== lastYear ? year : '';
         lastYear = year;
@@ -139,14 +167,42 @@ function Journey({ items }: { items: Item[] }) {
         );
       })}
     </ol>
+    {items.length > JOURNEY_FIRST && (
+      <div className="pp-more"><Button size="sm" onClick={() => setAll(!all)} aria-expanded={all}>{all ? 'Show less' : `Show ${items.length - JOURNEY_FIRST} more`}</Button></div>
+    )}
+    </>
   );
 }
 
+const COURSE_PAGE = 6;
+const FILTERS = [['all', 'All'], ['progress', 'In progress'], ['new', 'Not started'], ['done', 'Completed'], ['late', 'Overdue']] as const;
+type CourseFilter = (typeof FILTERS)[number][0];
+const fits = (c: CourseRow, f: CourseFilter) => f === 'all' || (f === 'progress' && c.status === 'In progress') || (f === 'new' && c.status === 'Not started') || (f === 'done' && c.status === 'Completed') || (f === 'late' && c.dueState === 'Overdue');
+
+/** Many courses stay easy to scan: filter by state, search by name, and six at a time with "Show more". */
 function Courses({ rows, admin }: { rows: CourseRow[]; admin: boolean }) {
+  const [f, setF] = useState<CourseFilter>('all');
+  const [q, setQ] = useState('');
+  const [limit, setLimit] = useState(COURSE_PAGE);
+  const n = q.trim().toLowerCase();
+  const list = useMemo(() => rows.filter((c) => fits(c, f) && (!n || c.title.toLowerCase().includes(n))), [rows, f, n]);
   if (!rows.length) return <EmptyState title="Not on any course yet." />;
+  const shown = list.slice(0, limit);
   return (
     <div className="pp-courses">
-      {rows.map((c) => (
+      {rows.length > 3 && (
+        <div className="pp-tools">
+          <div className="pp-chips" role="group" aria-label="Filter courses">
+            {FILTERS.map(([k, label]) => {
+              const count = rows.filter((c) => fits(c, k)).length;
+              return count === 0 && k !== 'all' ? null : <button key={k} type="button" className={`pp-chip${f === k ? ' on' : ''}`} aria-pressed={f === k} onClick={() => { setF(k); setLimit(COURSE_PAGE); }}>{label} <b>{count}</b></button>;
+            })}
+          </div>
+          {rows.length > COURSE_PAGE && <input className="input" type="search" placeholder="Search courses" aria-label="Search this person's courses" value={q} onChange={(e) => { setQ(e.target.value); setLimit(COURSE_PAGE); }} />}
+        </div>
+      )}
+      {list.length === 0 && <EmptyState title="No course matches." action={<Button size="sm" onClick={() => { setF('all'); setQ(''); }}>Clear filters</Button>} />}
+      {shown.map((c) => (
         <section key={c.id} className="pp-course">
           <header>
             <a href={`#/courses/${c.slug}`} onClick={(e) => e.stopPropagation()}><b>{c.title}</b></a>
@@ -180,6 +236,7 @@ function Courses({ rows, admin }: { rows: CourseRow[]; admin: boolean }) {
           )}
         </section>
       ))}
+      {list.length > limit && <div className="pp-more"><Button size="sm" onClick={() => setLimit(limit + COURSE_PAGE)}>Show {Math.min(COURSE_PAGE, list.length - limit)} more of {list.length - limit}</Button></div>}
       {admin && <p className="small muted">Quiz answers and the text of hand-ins are never shown here.</p>}
     </div>
   );

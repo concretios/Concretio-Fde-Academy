@@ -14,6 +14,7 @@ import { Badge, Button, EmptyState, IconButton, LinkButton, PageHead, Rich, Sear
 import { ask } from '../ui/confirm';
 import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
 import { Icon, type IconName } from '../ui/icons';
+import { CourseLearners } from './CourseLearners';
 import { CourseMembers } from './CourseMembers';
 import { MEDIA_ACCEPT, mediaMarkup, sizeLabel } from '../../shared/media';
 import { uploadMedia, type StoredMedia } from '../lib/media';
@@ -95,7 +96,7 @@ function CourseList() {
 function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
   const title = c.title;
   const open = href('build', c.slug);
-  const facts = `${courseContents(c)}${c.quizzes || c.questions ? '' : ', no quiz'}${c.members ? `, ${c.members} assigned` : ''}`;
+  const facts = `${courseContents(c)}${c.quizzes || c.questions ? '' : ', no quiz'}${c.members ? `, ${c.members} assigned` : ''}${c.started ? `, ${c.started} started, ${c.completed ?? 0} completed` : ''}`;
   return (
     <li className="card bld-card" style={{ ['--i' as string]: i }}>
       <a className="bld-cover" href={open} aria-label={`Edit ${title}`}>
@@ -464,6 +465,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
         ? <CourseMembers courseId={course.id} title={course.title} status={status} access={accessOf(course)} onAccess={(a) => setCourse({ ...course, access: a })} />
         : <section className="card stack bld-sec"><h2>Who can take it</h2><p className="muted small">Save the draft first. Then you can keep the course to the people you assign it to, and assign it.</p></section>}
 
+      {course && <CourseLearners courseId={course.id} />}
       {course && <ReviewerPicker course={course} onChange={(reviewerId, reviewerName) => setCourse({ ...course, reviewerId, reviewerName })} />}
       {!course && <section className="card stack bld-sec"><h2>Reviewer</h2><p className="muted small">Save the draft first. Then you can pick who reviews hand-ins and approves the final assessment.</p></section>}
 
