@@ -492,7 +492,8 @@ function CourseEditor({ slug }: { slug: string | null }) {
         <div><Button size="sm" disabled={d.quiz.length >= LIMITS.questions} onClick={addQ}><Icon name="plus" size={15} />Add question</Button></div>
       </Fold>
 
-      <FinalEditor value={d.final} onChange={(final) => set({ final })} reviewerSet={!!course?.reviewerId} />
+      <FinalEditor value={d.final} onChange={(final) => set({ final })} reviewerSet={!!course?.reviewerId}
+        courseId={course?.id ?? null} storage={media.state === 'ok' ? media.data.enabled : null} onUploaded={() => setFilesTick((t) => t + 1)} />
 
       {!check.ok && dirty && <p className="muted small" role="note">Before saving: <span className="warnText">{check.error}</span></p>}
 
@@ -683,34 +684,31 @@ function MoveButtons({ i, n, what, onMove, onRemove }: { i: number; n: number; w
   );
 }
 
-function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, courseId, storage, onUploaded, sections, sectionValue, onMoveToSection }: {
-  l: CourseLesson; i: number; n: number; open: boolean; onOpen: () => void;
-  onChange: (p: Partial<CourseLesson>) => void; onMove: (by: number) => void; onRemove: () => void;
-  /** The sections of the course to move this step to (value is the position of the section); null while the course has none. */
-  sections: { value: string; label: string }[] | null; sectionValue: string; onMoveToSection: (value: string) => void;
-  courseId: string | null; storage: boolean | null; onUploaded: () => void;
+/** Adds files to a text field of the course: each one is uploaded, then a media line goes into the text at the cursor.
+ *  Used by lesson text and by the final assessment's brief, so both take pictures, videos, audio and documents the same way. */
+function useMediaInsert({ value, limit, noun, courseId, onText, onUploaded, onStart }: {
+  value: string; limit: number; noun: string; courseId: string | null; onText: (next: string) => void; onUploaded: () => void; onStart?: () => void;
 }) {
-  const [preview, setPreview] = useState(false);
   const text = useRef<HTMLTextAreaElement>(null);
   const pick = useRef<HTMLInputElement>(null);
   const [up, setUp] = useState<{ name: string; pct: number } | null>(null);
   const [upErr, setUpErr] = useState<string | null>(null);
   const cancel = useRef<AbortController | null>(null);
-  const body = useRef(l.body);
-  body.current = l.body;
+  const body = useRef(value);
+  body.current = value;
   // Puts a media line where the cursor is, on its own paragraph.
   const insert = (line: string) => {
     const t = text.current, cur = body.current;
     const at = t && document.activeElement === t ? t.selectionStart : t?.selectionStart ?? cur.length;
     const before = cur.slice(0, at).replace(/\s+$/, ''), after = cur.slice(at).replace(/^\s+/, '');
     const next = `${before}${before ? '\n\n' : ''}${line}${after ? '\n\n' + after : '\n'}`;
-    if (next.length > LIMITS.lessonBody) { setUpErr('The lesson text is full, so the file was uploaded but not added. Shorten the text, then add it from Files in this course.'); return; }
+    if (next.length > limit) { setUpErr(`The ${noun} is full, so the file was uploaded but not added. Shorten the text, then add it from Files in this course.`); return; }
     body.current = next;
-    onChange({ body: next });
+    onText(next);
   };
   const onFiles = async (files: FileList | null) => {
     if (!files?.length || !courseId) return;
-    setUpErr(null); setPreview(false);
+    setUpErr(null); onStart?.();
     for (const f of Array.from(files)) {
       const ctl = new AbortController(); cancel.current = ctl;
       setUp({ name: f.name, pct: 0 });
@@ -723,6 +721,35 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
     setUp(null); cancel.current = null;
     if (pick.current) pick.current.value = '';
   };
+  return { text, pick, up, upErr, cancel, onFiles };
+}
+
+/** The progress bar, the error and the "storage is not set up" note under a text field that takes files. */
+function MediaStatus({ up, upErr, cancel, storage, hint }: { up: { name: string; pct: number } | null; upErr: string | null; cancel: React.MutableRefObject<AbortController | null>; storage: boolean | null; hint?: string }) {
+  return (
+    <>
+      {up && (
+        <div className="bld-up" role="status" aria-live="polite">
+          <span className="grow">Uploading {up.name}</span><b>{up.pct}%</b>
+          <Button size="sm" variant="ghost" onClick={() => cancel.current?.abort()}>Cancel</Button>
+          <span className="bld-upbar" style={{ ['--p' as string]: `${up.pct}%` }} aria-hidden="true" />
+        </div>
+      )}
+      {upErr && <p className="small warnText" role="alert">{upErr}</p>}
+      {storage === false && <p className="muted small">Uploading pictures, videos and files needs file storage, which is not set up yet (see "Lesson media" in the README).{hint ? ` ${hint}` : ''}</p>}
+    </>
+  );
+}
+
+function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, courseId, storage, onUploaded, sections, sectionValue, onMoveToSection }: {
+  l: CourseLesson; i: number; n: number; open: boolean; onOpen: () => void;
+  onChange: (p: Partial<CourseLesson>) => void; onMove: (by: number) => void; onRemove: () => void;
+  /** The sections of the course to move this step to (value is the position of the section); null while the course has none. */
+  sections: { value: string; label: string }[] | null; sectionValue: string; onMoveToSection: (value: string) => void;
+  courseId: string | null; storage: boolean | null; onUploaded: () => void;
+}) {
+  const [preview, setPreview] = useState(false);
+  const { text, pick, up, upErr, cancel, onFiles } = useMediaInsert({ value: l.body, limit: LIMITS.lessonBody, noun: 'lesson text', courseId, onText: (body) => onChange({ body }), onUploaded, onStart: () => setPreview(false) });
   const k = kindOf(l);
   const videoBad = !!l.video?.trim() && !parseYouTube(l.video);
   const qs = l.questions ?? [];
@@ -792,15 +819,7 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
             <Button size="sm" disabled={!courseId || !storage || !!up} title={addTitle} onClick={() => pick.current?.click()}><Icon name="plus" size={15} />Picture, video or file</Button>
             <Count n={l.body.length} max={LIMITS.lessonBody} />
           </div>
-          {up && (
-            <div className="bld-up" role="status" aria-live="polite">
-              <span className="grow">Uploading {up.name}</span><b>{up.pct}%</b>
-              <Button size="sm" variant="ghost" onClick={() => cancel.current?.abort()}>Cancel</Button>
-              <span className="bld-upbar" style={{ ['--p' as string]: `${up.pct}%` }} aria-hidden="true" />
-            </div>
-          )}
-          {upErr && <p className="small warnText" role="alert">{upErr}</p>}
-          {storage === false && <p className="muted small">Uploading pictures, videos and files needs file storage, which is not set up yet (see "Lesson media" in the README). A YouTube video above works without it.</p>}
+          <MediaStatus up={up} upErr={upErr} cancel={cancel} storage={storage} hint="A YouTube video above works without it." />
           {preview
             ? <div className="bld-preview stack">{l.video && !videoBad && <YouTubePlayer url={l.video} title={l.title || `Lesson ${i + 1}`} />}{l.body.trim() ? <Rich md={l.body} /> : !l.video && <p className="muted">Nothing to preview yet.</p>}</div>
             : <textarea ref={text} className="bld-text" value={l.body} maxLength={LIMITS.lessonBody} rows={10} onChange={(e) => onChange({ body: e.target.value })} aria-label={`${what} ${i + 1} text`}
@@ -929,7 +948,10 @@ function TemplatePicks({ cert, badge, onChange }: { cert: TemplateId | null; bad
 }
 
 /** The final assessment: work handed in after every step, approved by the reviewer before the course counts as complete. */
-function FinalEditor({ value, onChange, reviewerSet }: { value: FinalAssessment | null; onChange: (f: FinalAssessment | null) => void; reviewerSet: boolean }) {
+function FinalEditor({ value, onChange, reviewerSet, courseId, storage, onUploaded }: {
+  value: FinalAssessment | null; onChange: (f: FinalAssessment | null) => void; reviewerSet: boolean;
+  courseId: string | null; storage: boolean | null; onUploaded: () => void;
+}) {
   const f = value;
   const patch = (p: Partial<FinalAssessment>) => onChange({ title: f?.title ?? 'Final assessment', brief: f?.brief ?? '', criteria: f?.criteria ?? [], ...p });
   const crit = f?.criteria ?? [];
@@ -943,11 +965,10 @@ function FinalEditor({ value, onChange, reviewerSet }: { value: FinalAssessment 
           <p className="muted small">Learners see this once every step is done and the quiz (if any) is passed.{!reviewerSet && <> <span className="warnText">Pick a reviewer below before publishing.</span></>}</p>
           <label className="bld-field"><span>Title <Count n={f.title.trim().length} max={LIMITS.finalTitle} /></span>
             <input type="text" value={f.title} maxLength={LIMITS.finalTitle} onChange={(e) => patch({ title: e.target.value })} placeholder="For example: Capstone project" /></label>
-          <label className="bld-field"><span>What to hand in <Count n={f.brief.trim().length} max={LIMITS.finalBrief} /></span>
-            <textarea className="bld-text" rows={8} value={f.brief} maxLength={LIMITS.finalBrief} onChange={(e) => patch({ brief: e.target.value })} placeholder="The task, what the work must show, and what to send (a written answer, a link to a repository or recording)" /></label>
+          <FinalBrief brief={f.brief} title={f.title} onChange={(brief) => patch({ brief })} courseId={courseId} storage={storage} onUploaded={onUploaded} />
           <div className="stack"><span className="small"><b>What the reviewer looks for</b> <span className="muted">(optional, shown to the reviewer and the learner)</span></span>
             {crit.map((c, i) => (
-              <div className="row" key={i}>
+              <div className="row bld-crit" key={i}>
                 <input type="text" className="grow" value={c} maxLength={LIMITS.criterion} onChange={(e) => patch({ criteria: crit.map((x, j) => (j === i ? e.target.value : x)) })} aria-label={`Criterion ${i + 1}`} />
                 <button type="button" className="iconbtn" onClick={() => patch({ criteria: crit.filter((_, j) => j !== i) })} aria-label={`Remove criterion ${i + 1}`}><Icon name="x" size={15} /></button>
               </div>
@@ -957,6 +978,35 @@ function FinalEditor({ value, onChange, reviewerSet }: { value: FinalAssessment 
         </div>
       )}
     </Fold>
+  );
+}
+
+/** What the learner must hand in: written like a lesson, with the same Write and Preview views and the same file upload. */
+function FinalBrief({ brief, title, onChange, courseId, storage, onUploaded }: {
+  brief: string; title: string; onChange: (brief: string) => void; courseId: string | null; storage: boolean | null; onUploaded: () => void;
+}) {
+  const [preview, setPreview] = useState(false);
+  const { text, pick, up, upErr, cancel, onFiles } = useMediaInsert({ value: brief, limit: LIMITS.finalBrief, noun: 'brief', courseId, onText: onChange, onUploaded, onStart: () => setPreview(false) });
+  const addTitle = !courseId ? 'Save the draft first, then add files' : storage === false ? 'File storage is not set up yet' : 'Add a picture, video, audio or document';
+  return (
+    <div className="stack">
+      <span className="small"><b>What to hand in</b> <Count n={brief.trim().length} max={LIMITS.finalBrief} /></span>
+      <div className="row">
+        <div className="bld-filter sm" role="group" aria-label="Brief view">
+          <button type="button" aria-pressed={!preview} className={!preview ? 'on' : ''} onClick={() => setPreview(false)}>Write</button>
+          <button type="button" aria-pressed={preview} className={preview ? 'on' : ''} onClick={() => setPreview(true)}>Preview</button>
+        </div>
+        <span className="grow" />
+        <input ref={pick} type="file" hidden multiple accept={MEDIA_ACCEPT} onChange={(e) => void onFiles(e.target.files)} />
+        <Button size="sm" disabled={!courseId || !storage || !!up} title={addTitle} onClick={() => pick.current?.click()}><Icon name="plus" size={15} />Picture, video or file</Button>
+      </div>
+      <MediaStatus up={up} upErr={upErr} cancel={cancel} storage={storage} />
+      {preview
+        ? <div className="bld-preview stack">{brief.trim() ? <Rich md={brief} /> : <p className="muted">Nothing to preview yet.</p>}</div>
+        : <textarea ref={text} className="bld-text" rows={10} value={brief} maxLength={LIMITS.finalBrief} onChange={(e) => onChange(e.target.value)} aria-label={`${title || 'Final assessment'}: what to hand in`}
+            placeholder={'The task, what the work must show, and what to send (a written answer, a link to a repository or recording).\n\n## A heading\n- a list item\n> a note shown in a box'} />}
+      <p className="muted small">Same formatting as a lesson: <code>## heading</code>, <code>- list</code>, <code>- [ ] checklist</code>, <code>&gt; note</code>, <code>---</code>, <code>**bold**</code>, <code>*italic*</code>, tables and <code>[text](https://...)</code>. A file you add shows as a line like <code>![caption](media:...)</code>.</p>
+    </div>
   );
 }
 
