@@ -1588,7 +1588,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // to a signed link that lasts an hour. Video seeking works because the browser reads the bucket directly.
   const NO_STORAGE = 'File storage is not set up yet. An admin adds the Neon Object Storage settings (see the README) and restarts the server.';
   const mediaView = (m: MediaRecord, used?: Set<string>) => ({ id: m.id, name: m.name, type: m.type, size: m.size, kind: m.kind, status: m.status, at: m.at, ...(used ? { used: used.has(m.id) } : {}) });
-  const usedIn = (c: Course) => new Set([...(c.body?.lessons ?? []).flatMap((l) => mediaIdsIn(l.body)), ...(c.cover ? [c.cover] : [])]);
+  const usedIn = (c: Course) => new Set([...(c.body?.lessons ?? []).flatMap((l) => mediaIdsIn(l.body)), ...mediaIdsIn(c.body?.final?.brief ?? ''), ...(c.cover ? [c.cover] : [])]);
 
   app.get('/api/admin/media/status', requireUser, requireRole('admin'), (_req, res) => {
     res.json({ enabled: !!storage, missing: storage ? [] : mediaSettings().missing, max: MEDIA_MAX });
@@ -1644,6 +1644,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (c && c.cover === m.id) return res.status(409).json({ error: 'This picture is the course cover. Remove or replace the cover first, then delete it.' });
     if (c && usedIn(c).has(m.id)) {
       const n = (c.body?.lessons ?? []).findIndex((l) => mediaIdsIn(l.body).includes(m.id));
+      if (n < 0) return res.status(409).json({ error: 'The final assessment still shows this file. Take it out of the brief and save, then delete it.' });
       return res.status(409).json({ error: `Lesson ${n + 1} still shows this file. Take it out of the lesson text and save, then delete it.` });
     }
     if (storage) await storage.remove(m.key);

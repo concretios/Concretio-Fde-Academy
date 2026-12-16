@@ -1,4 +1,5 @@
 import { startTransition, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 export function parseHash(): string[] {
   const h = window.location.hash.replace(/^#\/?/, '').split('?')[0];
@@ -14,6 +15,14 @@ const saveScroll = (route: string, y: number) => { try { sessionStorage.setItem(
 const routeKey = () => parseHash().join('/');
 // Jump, never animate: smooth scrolling on every navigation feels like lag.
 const jump = (top: number) => window.scrollTo({ top, behavior: 'instant' as ScrollBehavior });
+
+/**
+ * Page changes use the View Transitions API where the browser has it (Baseline since Firefox 144, Oct 2025): the old
+ * page fades out and the new one rises in, while the menu stays put. Elsewhere, and for people who asked their system
+ * for less motion, the page just changes. The CSS lives in revamp.css (.main is the 'page' transition group).
+ */
+type ViewDoc = Document & { startViewTransition?: (cb: () => void) => unknown };
+const canAnimate = () => typeof (document as ViewDoc).startViewTransition === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let restoreId = 0;
 /** Scrolls to y once the page is tall enough; a page that loads its data is short at first, so retry for a while. */
@@ -55,10 +64,16 @@ export function useRouteState(): { now: string[]; page: string[] } {
       saveScroll(at, window.scrollY);
       at = route;
       const next = parseHash();
-      setNow(next);
-      startTransition(() => setPage(next));
       if (traversal) pending.current = scrollMap()[route] ?? 0;
-      else { restoreId++; jump(0); }
+      else restoreId++;
+      if (canAnimate()) {
+        // The new page renders inside the transition so the browser can snapshot both states; a new navigation starts at the top there too.
+        (document as ViewDoc).startViewTransition!(() => { flushSync(() => { setNow(next); setPage(next); }); if (!traversal) jump(0); });
+      } else {
+        setNow(next);
+        startTransition(() => setPage(next));
+        if (!traversal) jump(0);
+      }
     };
     const leave = () => saveScroll(at, window.scrollY);
     const stop = () => { restoreId++; }; // the reader took over: stop pulling the page
