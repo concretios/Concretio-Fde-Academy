@@ -8,6 +8,7 @@ import { useApi } from '../lib/api';
 import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
+import { toneOf } from '../lib/tone';
 import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
 import { Badge, Button, Crumbs, LinkButton, PageHead, Rich } from '../ui';
 import { ask } from '../ui/confirm';
@@ -96,7 +97,7 @@ function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
   return (
     <li className="card bld-card" style={{ ['--i' as string]: i }}>
       <a className="bld-cover" href={open} aria-label={`${c.builtin ? 'Open' : 'Edit'} ${title}`}>
-        {c.cover ? <img src={c.cover} alt="" loading="lazy" decoding="async" /> : <span className={`bld-cover-plain t${coverTone(c.id)}`} aria-hidden="true">{title.trim().charAt(0).toUpperCase()}</span>}
+        {c.cover ? <img src={c.cover} alt="" loading="lazy" decoding="async" /> : <span className={`bld-cover-plain tone-${toneOf(c.slug)}`} aria-hidden="true">{title.trim().charAt(0).toUpperCase()}</span>}
         <span className="bld-cover-badges">
           {c.builtin ? <Badge tone="accent">Built in</Badge> : <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
           {c.access === 'assigned' && <Badge tone="info">Assigned only</Badge>}
@@ -117,7 +118,6 @@ function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
 }
 
 /** A steady colour for a course with no cover, picked from its id. */
-const coverTone = (id: string) => [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % 6;
 
 /* ---------------- The editor ---------------- */
 interface Draft { title: string; summary: string; lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number; final: FinalAssessment | null }
@@ -991,7 +991,7 @@ function CoverPicker({ course, enabled, onChange }: { course: Course; enabled: b
   return (
     <div className="bld-cover-edit">
         <div className="bld-cover bld-cover-prev">
-          {course.cover ? <img src={`/api/media/${course.cover}`} alt="The current cover" /> : <span className={`bld-cover-plain t${coverTone(course.id)}`} aria-hidden="true">{course.title.trim().charAt(0).toUpperCase()}</span>}
+          {course.cover ? <img src={`/api/media/${course.cover}`} alt="The current cover" /> : <span className={`bld-cover-plain tone-${toneOf(course.slug)}`} aria-hidden="true">{course.title.trim().charAt(0).toUpperCase()}</span>}
           {pct !== null && <span className="bld-cover-up" role="status">Uploading {pct}%</span>}
         </div>
         <div className="stack bld-cover-side">

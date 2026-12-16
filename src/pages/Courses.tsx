@@ -9,6 +9,7 @@ import { useApi } from '../lib/api';
 import { roleOf, signOut, useAuth, type AuthUser } from '../lib/auth';
 import { courseContents, coursePct, fdeLastAt, shortTitle, type CourseCard } from '../lib/people';
 import { href } from '../lib/router';
+import { toneOf } from '../lib/tone';
 import { nextAction, overall } from '../lib/stats';
 import { actions, useProgress } from '../lib/store';
 import { Badge, Button, Crumbs, LinkButton, PageHead, Progress, Rich } from '../ui';
@@ -67,20 +68,24 @@ interface MyDue { courseId: string; due: string; done: boolean }
 function CourseTile({ c, pct, i, due, today }: { c: CourseCard; pct: number; i: number; due?: string; today: string }) {
   const d = due && pct < 100 ? dueLabel(due, today) : null;
   return (
-    <a className="card click coursecard" href={c.builtin ? '#/fde' : href('courses', c.slug)} style={{ ['--i' as string]: i }}>
-      <div className="row cc-top">
-        <span className="cc-icon" aria-hidden="true"><Icon name={c.builtin ? 'award' : 'book'} /></span>
-        {c.status !== 'published' && <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
-        {pct === 100 && <Badge tone="ok">Done</Badge>}
-        {c.assigned && pct < 100 && !d && <Badge tone="accent">Assigned to you</Badge>}
-        {d && <Badge tone={d.tone}>{d.text}</Badge>}
+    <a className={`card click coursecard tone-${toneOf(c.slug)}`} href={c.builtin ? '#/fde' : href('courses', c.slug)} style={{ ['--i' as string]: i }}>
+      <div className="cc-cover">
+        {c.cover ? <img src={c.cover} alt="" loading="lazy" decoding="async" /> : <span className="cc-glyph" aria-hidden="true">{c.builtin ? <Icon name="award" size={26} /> : shortTitle(c.title).trim().charAt(0).toUpperCase()}</span>}
+        <div className="cc-flags">
+          {c.status !== 'published' && <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
+          {pct === 100 && <Badge tone="ok">Done</Badge>}
+          {c.assigned && pct < 100 && !d && <Badge tone="accent">Assigned to you</Badge>}
+          {d && <Badge tone={d.tone}>{d.text}</Badge>}
+        </div>
       </div>
-      <h3>{c.builtin ? 'FDE Program' : shortTitle(c.title)}</h3>
-      {c.summary && <p className="muted cc-sum">{c.summary}</p>}
-      <div className="cc-meta muted">
-        {c.builtin ? '9 modules, playground, assignments and a final' : courseContents(c)}
+      <div className="cc-body">
+        <h3>{c.builtin ? 'FDE Program' : shortTitle(c.title)}</h3>
+        {c.summary && <p className="muted cc-sum">{c.summary}</p>}
+        <div className="cc-meta muted">
+          {c.builtin ? '9 modules, playground, assignments and a final' : courseContents(c)}
+        </div>
+        <div className="cc-prog"><Progress value={pct} tone={pct === 100 ? 'ok' : undefined} /><span>{pct === 100 ? 'Done' : pct ? `${pct}%` : 'Not started'}</span></div>
       </div>
-      <div className="cc-prog"><Progress value={pct} tone={pct === 100 ? 'ok' : undefined} /><span>{pct === 100 ? 'Done' : pct ? `${pct}%` : 'Not started'}</span></div>
     </a>
   );
 }
@@ -148,22 +153,28 @@ export function CatalogPage({ home = false }: { home?: boolean }) {
       {res.state === 'error' && <p className="muted">Could not load the full list: {res.error} Showing the FDE Program only.</p>}
       {hero && (
         <a className="continuecard" href={hero.href}>
-          <span className="cc-eyebrow">{inProgress.length ? 'Continue where you left off' : 'Suggested first course'}</span>
-          <span className="cc-title">{hero.title}</span>
-          <span className="cc-step">{hero.step}</span>
-          <span className="cc-foot">
-            <span className="cc-bar"><Progress value={hero.pct} /></span>
-            <span className="cc-pct">{hero.pct}%</span>
-            <span className="btn primary">{hero.cta}<Icon name="arrow" size={16} /></span>
+          <span className="cc-main">
+            <span className="cc-eyebrow">{inProgress.length ? 'Continue where you left off' : 'Suggested first course'}</span>
+            <span className="cc-title">{hero.title}</span>
+            <span className="cc-step">{hero.step}</span>
+            <span className="cc-foot"><span className="btn primary">{hero.cta}<Icon name="arrow" size={16} /></span></span>
           </span>
+          <span className="cc-ring" style={{ ['--p' as string]: hero.pct }} role="img" aria-label={`${hero.pct} percent complete`}><b>{hero.pct}<small>%</small></b></span>
         </a>
+      )}
+      {home && !n && res.state === 'ok' && list.length > 0 && (
+        <div className="homestats" aria-label="Your learning at a glance">
+          <div><b>{inProgress.length}</b><span>In progress</span></div>
+          <div><b>{done.length}</b><span>Completed</span></div>
+          <div><b>{fresh.length}</b><span>To start</span></div>
+        </div>
       )}
       {(list.length > 6 || n) && (
         <div className="row">
           <input className="input catq" type="search" placeholder="Search courses" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search courses" />
         </div>
       )}
-      {res.state === 'loading' && <div className="grid c3"><div className="card skel" /><div className="card skel" /><div className="card skel" /></div>}
+      {res.state === 'loading' && <div className="grid c3" aria-busy="true" aria-label="Loading courses"><div className="card skel tile" /><div className="card skel tile" /><div className="card skel tile" /></div>}
       {section('In progress', inProgress)}
       {section(inProgress.length || done.length ? 'Not started yet' : 'Courses', fresh, admin ? 'Admins also see drafts and archived courses.' : undefined)}
       {section('Completed', done)}
@@ -206,62 +217,111 @@ function CourseHome({ c }: { c: Course }) {
   const stepDone = (l: CourseLesson) => (kindOf(l) === 'quiz' ? !!cp?.quizzes?.[l.id]?.passed : !!cp?.lessons[l.id]);
   const next = body.lessons.find((l) => !stepDone(l));
   const done = completion(c, cp);
+  const stepsDone = body.lessons.filter(stepDone).length;
+  const count = (k: string) => body.lessons.filter((l) => kindOf(l) === k).length;
+  // Consecutive steps with the same section name make one module. A course without sections stays one plain list.
+  const groups: { name: string; items: { l: CourseLesson; i: number }[] }[] = [];
+  body.lessons.forEach((l, i) => {
+    const name = l.section ?? '';
+    const last = groups[groups.length - 1];
+    if (last && last.name === name) last.items.push({ l, i }); else groups.push({ name, items: [{ l, i }] });
+  });
+  const sectioned = groups.some((g) => g.name);
+  const openAt = Math.max(0, groups.findIndex((g) => g.items.some((x) => x.l === next)));
+  const list = useRef<HTMLDivElement>(null);
+  const setAll = (open: boolean) => list.current?.querySelectorAll('details').forEach((d) => { d.open = open; });
+  const cta = next ? <LinkButton variant="primary" href={href('courses', c.slug, 'lesson', next.id)}>{cp && Object.keys(cp.lessons).length ? 'Continue' : 'Start'}: {next.title}</LinkButton>
+    : body.quiz.length && !cp?.quiz?.passed && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'quiz')}>Take the quiz</LinkButton>
+    : body.final && !cp?.finalApproved && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'final')}>{FinalStatus.label(c)}</LinkButton>
+    : done.complete && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'certificate')}><Icon name="award" size={16} />Get your certificate</LinkButton>
+    : <Badge tone="ok">All lessons done</Badge>;
+  const step = (l: CourseLesson, i: number) => {
+    const d = stepDone(l);
+    const k = kindOf(l);
+    const qr = k === 'quiz' ? cp?.quizzes?.[l.id] : undefined;
+    const note = k === 'quiz' ? (qr ? `Best ${qr.best} of ${qr.total}${qr.passed ? ', passed' : ''}` : `Quiz, ${l.questions?.length ?? 0} question${l.questions?.length === 1 ? '' : 's'}`)
+      : k === 'assignment' ? (d ? 'Handed in' : 'Assignment') : d ? 'Done' : '';
+    return (
+      <li key={l.id} className={[k !== 'lesson' ? `ll-${k}` : '', l === next ? 'll-up' : ''].filter(Boolean).join(' ') || undefined}>
+        <a href={href('courses', c.slug, 'lesson', l.id)} className={d ? 'done' : ''} aria-current={l === next ? 'step' : undefined}>
+          <span className="ll-n" aria-hidden="true">{d ? <Icon name="check" size={16} /> : k === 'quiz' ? <Icon name="help" size={16} /> : k === 'assignment' ? <Icon name="pencil" size={15} /> : i + 1}</span>
+          <span className="ll-t">{l.title}</span>
+          {l === next ? <span className="ll-pill">Up next</span> : <span className="muted ll-s">{note}</span>}
+        </a>
+      </li>
+    );
+  };
   return (
     <div className="stack">
       <CourseCrumbs c={c} />
-      <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title} back={editorBack(c, admin)}>{c.summary}</PageHead>
-      {admin && <div className="row"><LinkButton size="sm" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit course</LinkButton></div>}
-      {c.status === 'archived' && <div className="card notice">This course is archived. You can still read it, but the quiz is closed.</div>}
-      {c.status === 'draft' && <div className="card notice">Draft: only admins can see this course.</div>}
-      <div className="card stack">
-        <div className="cc-prog big"><Progress value={pct} tone={pct === 100 ? 'ok' : undefined} /><span>{pct}% complete</span></div>
-        <div className="row">
-          {next ? <LinkButton variant="primary" href={href('courses', c.slug, 'lesson', next.id)}>{cp && Object.keys(cp.lessons).length ? 'Continue' : 'Start'}: {next.title}</LinkButton>
-            : body.quiz.length && !cp?.quiz?.passed && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'quiz')}>Take the quiz</LinkButton>
-            : body.final && !cp?.finalApproved && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'final')}>{FinalStatus.label(c)}</LinkButton>
-            : done.complete && c.status === 'published' ? <LinkButton variant="primary" href={href('courses', c.slug, 'certificate')}><Icon name="award" size={16} />Get your certificate</LinkButton>
-            : <Badge tone="ok">All lessons done</Badge>}
+      <div className="cohome">
+        <div className="cohead stack">
+          <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title} back={editorBack(c, admin)}>{c.summary}</PageHead>
+          {admin && <div className="row"><LinkButton size="sm" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit course</LinkButton></div>}
+          {c.status === 'archived' && <div className="card notice">This course is archived. You can still read it, but the quiz is closed.</div>}
+          {c.status === 'draft' && <div className="card notice">Draft: only admins can see this course.</div>}
         </div>
-        {body.final && !done.complete && <p className="muted small">{c.reviewerName ? `${c.reviewerName} reviews` : 'A reviewer checks'} the final assessment. The course is complete once it is approved.</p>}
-        {done.complete && body.final && <p className="small">Final assessment approved. This course is complete.</p>}
+        <aside className={`card coside tone-${toneOf(c.slug)}`} aria-label="Your progress">
+          {c.cover && <img className="co-cover" src={c.cover} alt="" decoding="async" />}
+          <div className="co-top">
+            <span className="cc-ring sm" style={{ ['--p' as string]: pct }} role="img" aria-label={`${pct} percent complete`}><b>{pct}<small>%</small></b></span>
+            <div className="co-sum">
+              <b>{stepsDone} of {body.lessons.length} step{body.lessons.length === 1 ? '' : 's'} done</b>
+              <span className="muted small">{[count('lesson') && `${count('lesson')} lesson${count('lesson') === 1 ? '' : 's'}`, count('quiz') && `${count('quiz')} quiz${count('quiz') === 1 ? '' : 'zes'}`, count('assignment') && `${count('assignment')} assignment${count('assignment') === 1 ? '' : 's'}`].filter(Boolean).join(', ')}</span>
+            </div>
+          </div>
+          <div className="co-cta">{cta}</div>
+          {body.final && !done.complete && <p className="muted small">{c.reviewerName ? `${c.reviewerName} reviews` : 'A reviewer checks'} the final assessment. The course is complete once it is approved.</p>}
+          {done.complete && body.final && <p className="small">Final assessment approved. This course is complete.</p>}
+        </aside>
+        <div className="colist" ref={list}>
+          {sectioned && groups.length > 1 && (
+            <div className="row colist-tools"><span className="muted small">{groups.length} modules</span><span className="grow" /><button type="button" className="btn ghost sm" onClick={() => setAll(true)}>Expand all</button><button type="button" className="btn ghost sm" onClick={() => setAll(false)}>Collapse all</button></div>
+          )}
+          {groups.map((g, gi) => {
+            const n = g.items.filter((x) => stepDone(x.l)).length;
+            const rows = <ol className="lessonlist">{g.items.map((x) => step(x.l, x.i))}</ol>;
+            if (!sectioned) return <div key={gi}>{rows}</div>;
+            return (
+              <details key={gi + g.name} className={`modsec${n === g.items.length ? ' complete' : ''}`} open={gi === openAt}>
+                <summary>
+                  <span className="ms-mark" aria-hidden="true">{n === g.items.length ? <Icon name="check" size={14} /> : gi + 1}</span>
+                  <span className="ms-title">{g.name || 'Lessons'}</span>
+                  <span className="ms-count">{n} of {g.items.length}</span>
+                  <span className="ms-bar" aria-hidden="true"><i style={{ width: `${Math.round((n / g.items.length) * 100)}%` }} /></span>
+                  <Icon name="chevronDown" size={16} />
+                </summary>
+                {rows}
+              </details>
+            );
+          })}
+          {(body.quiz.length > 0 || body.final) && (
+            <div className={sectioned ? 'modsec wrap' : undefined}>
+              {sectioned && <div className="ms-head">Wrap up</div>}
+              <ol className="lessonlist">
+                {body.quiz.length > 0 && (
+                  <li>
+                    <a href={href('courses', c.slug, 'quiz')} className={cp?.quiz?.passed ? 'done' : ''}>
+                      <span className="ll-n" aria-hidden="true">{cp?.quiz?.passed ? <Icon name="check" size={16} /> : <Icon name="help" size={16} />}</span>
+                      <span className="ll-t">Quiz: {body.quiz.length} question{body.quiz.length === 1 ? '' : 's'}, pass mark {body.passMark}%</span>
+                      <span className="muted ll-s">{cp?.quiz ? `Best ${cp.quiz.best} of ${cp.quiz.total}${cp.quiz.passed ? ', passed' : ''}` : ''}</span>
+                    </a>
+                  </li>
+                )}
+                {body.final && (
+                  <li className="ll-assignment">
+                    <a href={href('courses', c.slug, 'final')} className={cp?.finalApproved ? 'done' : ''}>
+                      <span className="ll-n" aria-hidden="true">{cp?.finalApproved ? <Icon name="check" size={16} /> : <Icon name="award" size={15} />}</span>
+                      <span className="ll-t">Final assessment: {body.final.title}</span>
+                      <span className="muted ll-s">{cp?.finalApproved ? 'Approved' : 'Reviewed by ' + (c.reviewerName ?? 'a reviewer')}</span>
+                    </a>
+                  </li>
+                )}
+              </ol>
+            </div>
+          )}
+        </div>
       </div>
-      <ol className="lessonlist">
-        {body.lessons.map((l, i) => {
-          const done = stepDone(l);
-          const k = kindOf(l);
-          const qr = k === 'quiz' ? cp?.quizzes?.[l.id] : undefined;
-          const note = k === 'quiz' ? (qr ? `Best ${qr.best} of ${qr.total}${qr.passed ? ', passed' : ''}` : `Quiz, ${l.questions?.length ?? 0} question${l.questions?.length === 1 ? '' : 's'}`)
-            : k === 'assignment' ? (done ? 'Handed in' : 'Assignment') : done ? 'Done' : '';
-          return (
-            <li key={l.id} className={k !== 'lesson' ? `ll-${k}` : undefined}>
-              {l.section && l.section !== body.lessons[i - 1]?.section && <div className="ll-section">{l.section}</div>}
-              <a href={href('courses', c.slug, 'lesson', l.id)} className={done ? 'done' : ''}>
-                <span className="ll-n" aria-hidden="true">{done ? <Icon name="check" size={16} /> : k === 'quiz' ? <Icon name="help" size={16} /> : k === 'assignment' ? <Icon name="pencil" size={15} /> : i + 1}</span>
-                <span className="ll-t">{l.title}</span>
-                <span className="muted ll-s">{note}</span>
-              </a>
-            </li>
-          );
-        })}
-        {body.quiz.length > 0 && (
-          <li>
-            <a href={href('courses', c.slug, 'quiz')} className={cp?.quiz?.passed ? 'done' : ''}>
-              <span className="ll-n" aria-hidden="true">{cp?.quiz?.passed ? <Icon name="check" size={16} /> : <Icon name="help" size={16} />}</span>
-              <span className="ll-t">Quiz: {body.quiz.length} question{body.quiz.length === 1 ? '' : 's'}, pass mark {body.passMark}%</span>
-              <span className="muted ll-s">{cp?.quiz ? `Best ${cp.quiz.best} of ${cp.quiz.total}${cp.quiz.passed ? ', passed' : ''}` : ''}</span>
-            </a>
-          </li>
-        )}
-        {body.final && (
-          <li className="ll-assignment">
-            <a href={href('courses', c.slug, 'final')} className={cp?.finalApproved ? 'done' : ''}>
-              <span className="ll-n" aria-hidden="true">{cp?.finalApproved ? <Icon name="check" size={16} /> : <Icon name="award" size={15} />}</span>
-              <span className="ll-t">Final assessment: {body.final.title}</span>
-              <span className="muted ll-s">{cp?.finalApproved ? 'Approved' : 'Reviewed by ' + (c.reviewerName ?? 'a reviewer')}</span>
-            </a>
-          </li>
-        )}
-      </ol>
     </div>
   );
 }
@@ -278,14 +338,15 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
   const done = k === 'quiz' ? !!cp?.quizzes?.[l.id]?.passed : !!cp?.lessons[l.id];
   const prev = lessons[i - 1], next = lessons[i + 1];
   const quiz = c.body!.quiz.length > 0;
-  const kicker = k === 'quiz' ? 'Quiz' : k === 'assignment' ? 'Assignment' : `Lesson ${i + 1}`;
+  const kicker = k === 'lesson' ? `Lesson ${i + 1} of ${lessons.length}` : `${k === 'quiz' ? 'Quiz' : 'Assignment'}, step ${i + 1} of ${lessons.length}`;
   return (
-    <div className="stack">
+    <div className="stack lessonpage">
+      {k === 'lesson' && <div className="readbar" aria-hidden="true" />}
       <CourseCrumbs c={c} here={l.title} />
       <PageHead kicker={kicker} title={l.title} back={editorBack(c, roleOf(auth.user) === 'admin')} />
       {l.video && <YouTubePlayer url={l.video} title={l.title} />}
       {k === 'lesson' && (l.body.trim() || !l.video) && <article className="card">{l.body.trim() ? <Rich md={l.body} /> : <p className="muted">This lesson has no text yet.</p>}</article>}
-      {k !== 'lesson' && l.body.trim() && <article className="card">{<Rich md={l.body} />}</article>}
+      {k !== 'lesson' && l.body.trim() && <article className="card intro">{<Rich md={l.body} />}</article>}
       {k === 'quiz' && (
         <QuizBox key={l.id} questions={l.questions ?? []} passMark={l.passMark ?? 70} open={c.status === 'published'} closedText={`This course is ${c.status}, so the quiz is closed.`}
           url={`/api/courses/${encodeURIComponent(c.slug)}/lessons/${encodeURIComponent(l.id)}/quiz`} best={cp?.quizzes?.[l.id]}
@@ -360,7 +421,7 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
       )}
       {questions.map((q, qi) => (
         <div key={q.id} role="group" aria-labelledby={`q-${q.id}`} className="card quizq">
-          <p id={`q-${q.id}`} className="quizqh"><b>{qi + 1}. {q.q}</b>{result && <span className={result.results[qi] ? 'qok' : 'qbad'}>{result.results[qi] ? 'Right' : 'Wrong'}</span>}</p>
+          <p id={`q-${q.id}`} className="quizqh"><span className="qn" aria-hidden="true">{qi + 1}</span><b><span className="sr-only">{qi + 1}. </span>{q.q}</b>{result && <span className={result.results[qi] ? 'qok' : 'qbad'}>{result.results[qi] ? 'Right' : 'Wrong'}</span>}</p>
           {q.multi && <span className="muted small quizmulti">Select all that apply</span>}
           {q.options.map((o, oi) => {
             const on = isPicked(answers[qi]!, oi);
@@ -369,16 +430,20 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
               <button key={oi} type="button" disabled={!!result || !open}
                 className={`opt${q.multi ? ' multi' : ''}${on ? ' sel' : ''}${result && on ? (result.results[qi] ? ' right' : ' wrong') : ''}${missed ? ' answer' : ''}`}
                 role={q.multi ? 'checkbox' : undefined} aria-checked={q.multi ? on : undefined} aria-pressed={q.multi ? undefined : on}
-                onClick={() => pick(qi, oi)}>{q.multi && <span className="optbox" aria-hidden="true">{on && <Icon name="check" size={13} />}</span>}{o}{missed && <span className="opt-tag">Right answer</span>}</button>
+                onClick={() => pick(qi, oi)}>{q.multi ? <span className="optbox" aria-hidden="true">{on && <Icon name="check" size={13} />}</span> : <span className="optradio" aria-hidden="true"><i /></span>}<span className="opttext">{o}</span>{missed && <span className="opt-tag">Right answer</span>}</button>
             );
           })}
         </div>
       ))}
       {!result && open && (
-        <div className="row">
-          <Button variant="primary" disabled={busy || left > 0} onClick={() => void submit()}>{busy ? 'Marking...' : 'Submit answers'}</Button>
-          {left > 0 && <span className="muted">{left} question{left === 1 ? '' : 's'} left to answer</span>}
-          {err && <span className="warnText" role="alert">{err}</span>}
+        <div className="quizbar">
+          <div className="qb-prog" aria-hidden="true"><i style={{ width: `${Math.round(((questions.length - left) / questions.length) * 100)}%` }} /></div>
+          <div className="row qb-row">
+            <span className="qb-count" role="status">{left > 0 ? `${questions.length - left} of ${questions.length} answered` : 'All answered. Ready to submit.'}</span>
+            {err && <span className="warnText" role="alert">{err}</span>}
+            <span className="grow" />
+            <Button variant="primary" disabled={busy || left > 0} onClick={() => void submit()}>{busy ? 'Marking...' : 'Submit answers'}</Button>
+          </div>
         </div>
       )}
     </div>
