@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { SUBMISSION_LABEL, SUBMISSION_LIMITS, type SubmissionRecord } from '../../shared/submissions';
 import { Badge, Button, Rich } from '../ui';
 import { Icon } from '../ui/icons';
+import { PersonLink } from './PersonProfile';
 
 export type HandIn = SubmissionRecord & {
   lessonTitle: string; name: string; email: string; reviewer: string | null;
@@ -53,7 +54,7 @@ export function HandInRow({ x, courseId, onDone, showCourse = false, startOpen =
             </div>
           )}
           <div className="stack">
-            <b className="small">{x.name}'s answer</b>
+            <b className="small"><PersonLink id={x.userId}>{x.name}</PersonLink>'s answer</b>
             {x.text && <p className="asg-text">{x.text}</p>}
             {x.link && <a href={x.link} target="_blank" rel="noreferrer">{x.link}</a>}
           </div>

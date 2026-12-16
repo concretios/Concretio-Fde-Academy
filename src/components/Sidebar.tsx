@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useState, type ReactNode, type Ref } from 'react';
 import { roleOf, useAuth, type Role } from '../lib/auth';
 import { href } from '../lib/router';
 import { actions, useProgress } from '../lib/store';
@@ -6,8 +6,6 @@ import { Icon, type IconName } from '../ui/icons';
 import { modKey, setSearchOpen } from './SearchPalette';
 import { ProfileMenu } from './ProfileMenu';
 import { useMenuCourses } from '../pages/Courses';
-import { isFdeRoute } from '../lib/fde';
-import { overall } from '../lib/stats';
 import { coursePct } from '../lib/people';
 
 const BASE = import.meta.env.BASE_URL;
@@ -25,6 +23,8 @@ interface Props {
   onToggleCollapsed: () => void;
   onPeek?: (on: boolean) => void;
   onHelp: () => void;
+  /** The aside itself, so the shell can trap focus in it while it is the mobile drawer. */
+  asideRef?: Ref<HTMLElement>;
 }
 
 /** Does this person review any course, and how many hand-ins wait for them. Looked up again when the page changes. */
@@ -41,7 +41,7 @@ function useReviewSummary(enabled: boolean, page: string): { reviewer: boolean; 
 
 type Link = { to: string; label: string; icon: IconName; title: string; on: boolean };
 
-/** How many courses the menu lists before "View all": the rest are one click away in My courses, which has search. */
+/** How many courses the menu lists before "View all": the rest are one click away in My learning, which has search. */
 const MENU_COURSES = 5;
 
 // Open or closed, per group, remembered in this browser. Every group starts open.
@@ -64,7 +64,7 @@ function NavGroup({ id, title, count, rail, holdsActive, children }: { id: strin
   const toggle = () => save(!closed);
   const bodyId = `navgroup-${id}`;
   return (
-    <div className={`navgroup fold${open ? ' open' : ''}`}>
+    <div className={`navgroup fold${open ? ' open' : ''}${holdsActive ? ' has-active' : ''}`}>
       <button type="button" className="navtoggle lbl" onClick={toggle} aria-expanded={open} aria-controls={bodyId}
         title={open ? `Fold ${title}` : `Show ${title}`}>
         <span className="navtoggle-name">{title}</span>
@@ -76,16 +76,17 @@ function NavGroup({ id, title, count, rail, holdsActive, children }: { id: strin
   );
 }
 
-// The menu is the same on every page. A course never expands inside it: the FDE Program has its own bar on its pages.
-// What changes is the role: a learner sees Home and courses, a manager adds the team, an admin adds the admin pages.
+// The menu is the same on every page. A course never expands inside it.
+// What changes is the role: a learner sees Home, My learning and courses, a manager adds the team, an admin adds the admin pages.
 function linksFor(role: Role, active: string, sub?: string): { home: Link[]; manage: Link[] } {
-  const home: Link[] = [{ to: '#/', label: 'Home', icon: 'home', title: role === 'admin' ? 'Admin dashboard' : role === 'manager' ? 'Team dashboard' : 'Home: your courses', on: active === '' }];
+  const home: Link[] = [{ to: '#/', label: 'Home', icon: 'home', title: role === 'admin' ? 'Admin dashboard' : role === 'manager' ? 'Team dashboard' : 'Home: what to do next', on: active === '' }];
   home.push({ to: '#/insights', label: 'Insights', icon: 'chart', title: role === 'learner' ? 'Your time, streak and quiz results' : role === 'manager' ? 'Your insights and your team' : 'Your insights and the whole organisation', on: active === 'insights' });
-  if (role !== 'learner') home.push({ to: '#/courses', label: 'My learning', icon: 'book', title: 'Your own courses and progress', on: active === 'courses' && !sub });
+  home.push({ to: '#/courses', label: 'My learning', icon: 'book', title: 'Your own courses and progress', on: active === 'courses' && !sub });
   const manage: Link[] = [];
   if (role === 'admin') manage.push({ to: '#/team', label: 'Teams', icon: 'users', title: 'Every team: attention list and progress by course', on: active === 'team' });
   if (role === 'admin') manage.push({ to: '#/groups', label: 'Groups', icon: 'grid', title: 'People grouped across managers, to assign courses and due dates at once', on: active === 'groups' });
   if (role !== 'learner') manage.push({ to: '#/due', label: 'Due dates', icon: 'calendar', title: role === 'admin' ? 'Set when a course should be finished, with reminders' : 'Set when your team should finish a course, with reminders', on: active === 'due' });
+  if (role !== 'learner') manage.push({ to: '#/exports', label: 'Exports', icon: 'list', title: role === 'admin' ? 'Download reports as CSV: progress, reviews, courses and more' : 'Download reports about your team as CSV', on: active === 'exports' });
   if (role === 'admin') {
     manage.push({ to: '#/build', label: 'Course builder', icon: 'layers', title: 'Create, edit, publish and archive courses', on: active === 'build' });
     manage.push({ to: '#/certificates', label: 'Certificates', icon: 'award', title: 'Every certificate issued, with revoke', on: active === 'certificates' });
@@ -95,25 +96,22 @@ function linksFor(role: Role, active: string, sub?: string): { home: Link[]; man
   return { home, manage };
 }
 
-function SidebarView({ active, activeSub, open, collapsed, peeking = false, onToggleCollapsed, onPeek, onHelp }: Props) {
+function SidebarView({ active, activeSub, open, collapsed, peeking = false, onToggleCollapsed, onPeek, onHelp, asideRef }: Props) {
   const p = useProgress();
   const auth = useAuth();
   const dark = p.theme === 'dark';
   const role = roleOf(auth.user);
   const signedIn = auth.status === 'user' && !!auth.user;
-  const inFde = isFdeRoute(active);
-  const listed = useMenuCourses(signedIn);
-  const courses = listed.length ? listed : [{ id: 'fde', slug: 'fde', title: 'FDE Program', builtin: true, status: 'published' } as (typeof listed)[number]];
+  const courses = useMenuCourses(signedIn);
   const { home, manage } = linksFor(role, active, activeSub);
   const reviews = useReviewSummary(signedIn, active);
   if (reviews.reviewer) home.push({ to: '#/reviews', label: reviews.pending ? `Reviews (${reviews.pending})` : 'Reviews', icon: 'check', title: 'Hand-ins and final assessments waiting for your review', on: active === 'reviews' });
   const rail = collapsed && !peeking && !open;
   // In progress first, then not started, then finished; the course you are on always shows, even past the limit.
-  const fdePct = overall(p).pct;
-  const pctOf = (c: (typeof courses)[number]) => (c.builtin ? fdePct : coursePct(c, p.courses[c.id]));
-  const started = (c: (typeof courses)[number]) => (c.builtin ? fdePct > 0 || p.profile.done : !!p.courses[c.id]);
+  const pctOf = (c: (typeof courses)[number]) => coursePct(c, p.courses[c.id]);
+  const started = (c: (typeof courses)[number]) => !!p.courses[c.id];
   const rank = (c: (typeof courses)[number]) => { const v = pctOf(c); return v >= 100 ? 2 : started(c) ? 0 : 1; };
-  const isOn = (c: (typeof courses)[number]) => (c.builtin ? inFde : active === 'courses' && activeSub === c.slug);
+  const isOn = (c: (typeof courses)[number]) => active === 'courses' && activeSub === c.slug;
   const ordered = courses.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map((x) => x.c);
   const shown = ordered.slice(0, MENU_COURSES);
   const current = ordered.find(isOn);
@@ -125,11 +123,11 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
     </a>
   );
   return (
-    <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Main navigation" onMouseEnter={() => onPeek?.(true)} onMouseLeave={() => onPeek?.(false)}>
+    <aside ref={asideRef} className={`sidebar ${open ? 'open' : ''}`} aria-label="Main navigation" onMouseEnter={() => onPeek?.(true)} onMouseLeave={() => onPeek?.(false)}>
       <div className="brand">
         <a href="#/" className="brandlink" aria-label="Concretio Academy, home">
-          <img className="logo-full" src={LOGO_FULL} alt="Concretio" height={24} />
-          <img className="logo-mark" src={LOGO_MARK} alt="Concretio" width={28} height={28} />
+          <img className="logo-full" src={LOGO_FULL} alt="Concretio" height={32} />
+          <img className="logo-mark" src={LOGO_MARK} alt="Concretio" width={32} height={32} />
         </a>
         <button className="iconbtn collapse-btn" onClick={onToggleCollapsed}
           aria-label={collapsed || peeking ? 'Lock the sidebar open' : 'Unlock: collapse the sidebar, open it on hover'}
@@ -137,31 +135,31 @@ function SidebarView({ active, activeSub, open, collapsed, peeking = false, onTo
           <Icon name={collapsed || peeking ? 'chevronsRight' : 'chevronsLeft'} />
         </button>
       </div>
-      <div className="product lbl">Academy</div>
 
+      <div className="product lbl">Academy</div>
       <button className="searchbtn" onClick={() => setSearchOpen(true)} title={`Search (${modKey} K)`}>
         <Icon name="search" /><span className="lbl">Search</span><kbd className="lbl">{modKey} K</kbd>
       </button>
 
       <nav className="nav" aria-label="Pages">
         <div className="navgroup">{home.map(link)}</div>
-        <NavGroup id="courses" title="Courses" count={courses.length} rail={rail} holdsActive={!!current}>
+        {courses.length > 0 && <NavGroup id="courses" title="Courses" count={courses.length} rail={rail} holdsActive={!!current}>
           {shown.map((c) => {
             const on = isOn(c);
             const v = pctOf(c);
             return (
-              <a key={c.id} href={c.builtin ? '#/fde' : href('courses', c.slug)} className={on ? 'active' : ''} title={`${c.title}${v ? `, ${v}% done` : ''}`} aria-current={on ? 'page' : undefined}>
-                <Icon name={c.builtin ? 'award' : 'book'} /><span className="lbl">{c.builtin ? 'FDE Program' : shortTitle(c.title)}</span>
+              <a key={c.id} href={href('courses', c.slug)} className={on ? 'active' : ''} title={`${c.title}${v ? `, ${v}% done` : ''}`} aria-current={on ? 'page' : undefined}>
+                <Icon name="book" /><span className="lbl">{shortTitle(c.title)}</span>
                 {v >= 100 && <span className="navdone lbl" aria-label="finished"><Icon name="check" size={13} /></span>}
               </a>
             );
           })}
           {hidden > 0 && (
-            <a href="#/courses" className={`navmore${active === 'courses' && !activeSub && role === 'learner' ? ' active' : ''}`} title="Every course, with search">
+            <a href="#/courses" className="navmore" title="Every course, with search">
               <Icon name="more" /><span className="lbl">View all {courses.length} courses</span>
             </a>
           )}
-        </NavGroup>
+        </NavGroup>}
         {manage.length > 0 && (
           <NavGroup id="manage" title={role === 'admin' ? 'Manage' : 'My team'} count={manage.length} rail={rail} holdsActive={manage.some((l) => l.on)}>
             {manage.map(link)}

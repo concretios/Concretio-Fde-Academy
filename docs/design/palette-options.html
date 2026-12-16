@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Academy colour palette options</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f7;color:#111827;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:32px 40px 60px}
+h1{font-size:24px;margin:0 0 4px}.lead{margin:0 0 28px;color:#4b5563;max-width:90ch}
+.opt{margin-bottom:44px}.opt h2{font-size:18px;margin:0 0 12px;display:flex;gap:12px;align-items:baseline}.opt h2 small{font-weight:400;color:#6b7280;font-size:13px}
+.sws{display:grid;grid-template-columns:repeat(9,1fr);gap:10px}.sw .s2{height:56px;border-radius:8px;overflow:hidden;border:1px solid #d1d5db;display:grid;grid-template-rows:1fr 1fr}.sw .s2 i{display:block}
+.sw code{display:block;font-size:11px;margin-top:4px}.sw small{font-size:10.5px;color:#6b7280;font-family:ui-monospace,Menlo,Consolas,monospace}
+.note{font-size:12.5px;color:#6b7280;margin:8px 0 14px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.mock{background:var(--bg);color:var(--text);border:1px solid var(--border-strong);border-radius:12px;overflow:hidden;font-size:13px}
+.mhead{display:flex;justify-content:space-between;padding:6px 12px;background:var(--surface2);border-bottom:1px solid var(--border);color:var(--text-2);font-size:12px}
+.mbody{display:grid;grid-template-columns:150px 1fr;min-height:420px}
+.side{background:var(--side-bg);color:var(--side-text);padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+.logo{color:var(--side-strong);font-weight:700;display:flex;gap:8px;align-items:center;margin-bottom:12px}.logo i{width:14px;height:14px;border-radius:50%;background:var(--blue)}
+.grp{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--side-muted);margin:10px 6px 4px}
+.it{padding:6px 8px;border-radius:6px;position:relative}.it.on{background:var(--side-active-bg);color:var(--side-active-text);box-shadow:inset 3px 0 var(--side-accent)}
+.it u{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--side-ok);margin-left:6px}
+.pg{padding:14px;display:flex;flex-direction:column;gap:12px}
+.hero{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 18px;border-radius:12px;color:var(--hero-text);background:radial-gradient(240px 120px at 100% 0,rgba(91,157,255,.22),transparent 70%),linear-gradient(120deg,var(--hero-from),var(--hero-to))}
+.hero h4{margin:6px 0 2px;font-size:17px;font-weight:600}.hero p{margin:0;color:var(--hero-muted);font-size:12.5px}
+.pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 10px;border-radius:99px;background:var(--accent);color:var(--accent-text)}
+.hbtn{background:var(--hero-btn);color:var(--hero-btn-text);font-weight:600;padding:7px 14px;border-radius:8px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.kpi{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.kpi i{display:block;width:22px;height:22px;border-radius:6px;margin-bottom:6px}
+.kpi b{display:block;font-size:20px;font-weight:600}.kpi small{color:var(--muted)}
+.c-blue{background:var(--info)!important}.c-ok{background:var(--ok)!important}.c-teal{background:var(--teal)!important}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.ch{padding:8px 14px;background:var(--surface2);border-bottom:1px solid var(--border);font-weight:600}.cb{padding:12px 14px;display:flex;flex-direction:column;gap:10px}.cb p{margin:0;color:var(--text-2)}
+.cb a{color:var(--link);text-decoration:underline;text-underline-offset:3px}
+.btns{display:flex;gap:8px}.btn{padding:7px 14px;border-radius:8px;font-weight:600;font-size:13px}
+.pri{background:var(--accent);color:var(--accent-text);box-shadow:0 1px 0 var(--accent-edge)}.sec{background:var(--surface);color:var(--text);border:1px solid var(--btn-line)}
+.dis{background:var(--disabled-bg);color:var(--muted)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{padding:2px 9px;border-radius:99px;font-size:11.5px;font-weight:600}
+.chip.ok{background:var(--ok-soft);color:var(--ok)}.chip.bad{background:var(--bad-soft);color:var(--bad)}.chip.warn{background:var(--warn-soft);color:var(--warn)}.chip.info{background:var(--info-soft);color:var(--info)}.chip.navy{background:var(--navy-soft);color:var(--navy-ink)}.chip.sel{background:var(--accent-soft);color:var(--accent-ink)}
+.bar{height:8px;border-radius:99px;background:var(--surface3);overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:99px}
+.bars{display:flex;gap:8px;align-items:flex-end;height:46px}.bars i{flex:1;border-radius:4px 4px 0 0;display:block}
+</style></head><body>
+<h1>Academy colour palette options</h1>
+<p class="lead">Three curated options (Coolors blocked automation with a 403, so these use the Color Curator fallback moods) plus the current palette for reference. Each option is shown in light and dark, side by side. All values come from the same data as <code>palette-options.md</code>; contrast is computed from the app's own pair list. Static file, no external requests.</p>
+<section class="opt">
+ <h2>Option A: Concretio Blue<small>Cool & Professional (curated) &middot; recommended</small></h2>
+ <div class="sws"><div class="sw"><div class="s2"><i style="background:#1a6dc8"></i><i style="background:#1a6dc8"></i></div><code>accent</code><small>#1a6dc8<br>#1a6dc8</small></div><div class="sw"><div class="s2"><i style="background:#14589f"></i><i style="background:#7cbcf5"></i></div><code>accent-ink</code><small>#14589f<br>#7cbcf5</small></div><div class="sw"><div class="s2"><i style="background:#0ea5a4"></i><i style="background:#14b8a6"></i></div><code>accent-2</code><small>#0ea5a4<br>#14b8a6</small></div><div class="sw"><div class="s2"><i style="background:#e8eff7"></i><i style="background:#0a111c"></i></div><code>bg</code><small>#e8eff7<br>#0a111c</small></div><div class="sw"><div class="s2"><i style="background:#ffffff"></i><i style="background:#141e2c"></i></div><code>surface</code><small>#ffffff<br>#141e2c</small></div><div class="sw"><div class="s2"><i style="background:#dde5ee"></i><i style="background:#24344a"></i></div><code>border</code><small>#dde5ee<br>#24344a</small></div><div class="sw"><div class="s2"><i style="background:#0f172a"></i><i style="background:#e6ecf3"></i></div><code>text</code><small>#0f172a<br>#e6ecf3</small></div><div class="sw"><div class="s2"><i style="background:#566478"></i><i style="background:#9aa9bb"></i></div><code>muted</code><small>#566478<br>#9aa9bb</small></div><div class="sw"><div class="s2"><i style="background:#152c52"></i><i style="background:#194170"></i></div><code>hero-to</code><small>#152c52<br>#194170</small></div></div>
+ <p class="note">Swatch pairs: top half light, bottom half dark. Lowest contrast ratio: light 3.42, dark 3.25; 0 failing pairs.</p>
+ <div class="pair"><div class="mock" style="--bg:#e8eff7;--surface:#ffffff;--surface2:#f3f7fb;--surface3:#e1e8f0;--border:#dde5ee;--border-strong:#c5d0de;--text:#0f172a;--text-2:#2f3d52;--muted:#566478;--faint:#8793a4;--accent:#1a6dc8;--accent-hover:#1559a8;--accent-soft:#e5f1fc;--accent-text:#ffffff;--accent-ink:#14589f;--accent-edge:#0f3f78;--accent-2:#0ea5a4;--link:#14589f;--link-hover:#0f3f78;--teal:#0f766e;--teal-soft:#dcf3f1;--navy-soft:#e2e9f3;--navy-ink:#0f172a;--hero-from:#0f172a;--hero-to:#152c52;--hero-text:#ffffff;--hero-muted:#8b98ae;--hero-btn:#ffffff;--hero-btn-hover:#e5f1fc;--hero-btn-text:#0f172a;--btn-line:#70819b;--ok:#1a7648;--ok-soft:#e0f3e8;--bad:#b3261e;--on-bad:#fff;--bad-soft:#fbe4e2;--warn:#8f5e00;--warn-soft:#fcf1d6;--info:#14589f;--info-soft:#e5f1fc;--code-bg:#141b29;--code-text:#e2e8f2;--focus:#1a6dc8;--focus-ring:#1a6dc8;--hover:#f3f7fb;--selected:#e5f1fc;--disabled:#8a94a3;--disabled-bg:#f3f7fb;--navy:#0f172a;--blue:#1b8be0;--side-bg:#0f172a;--side-text:#cbd5e1;--side-muted:#8b98ae;--side-hover:rgba(255, 255, 255, .07);--side-line:rgba(255, 255, 255, .1);--side-active-bg:rgba(91, 157, 255, .14);--side-active-text:#ffffff;--side-strong:#ffffff;--side-accent:#4aa8f0;--side-ok:#4fbf86;--side-field:rgba(255, 255, 255, .05)">
+  <div class="mhead"><b>Light</b><span>Option A</span></div>
+  <div class="mbody">
+   <aside class="side"><div class="logo"><i></i>Concretio</div><div class="grp">Courses</div><div class="it on">Home</div><div class="it">Catalog</div><div class="it">Progress <u></u></div><div class="grp">Manage</div><div class="it">Members</div></aside>
+   <main class="pg">
+    <section class="hero"><div><span class="pill">Welcome back</span><h4>Keep your streak going</h4><p>3 lessons left this week</p></div><span class="hbtn">Resume</span></section>
+    <div class="kpis"><div class="kpi"><i class="c-blue"></i><b>128</b><small>Members</small></div><div class="kpi"><i class="c-ok"></i><b>86%</b><small>Active</small></div><div class="kpi"><i class="c-teal"></i><b>72%</b><small>Progress</small></div></div>
+    <div class="card"><div class="ch">Module 3: Prompt basics</div><div class="cb">
+      <p>Read the <a href="#" onclick="return false">lesson notes</a> before the quiz, then <a href="#" onclick="return false">review mistakes</a>.</p>
+      <div class="btns"><span class="btn pri">Start quiz</span><span class="btn sec">Save</span><span class="btn dis">Locked</span></div>
+      <div class="chips"><span class="chip ok">Passed</span><span class="chip bad">Overdue</span><span class="chip warn">Needs attention</span><span class="chip info">New</span><span class="chip navy">Team</span><span class="chip sel">Selected</span></div>
+      <div class="bar"><i style="width:68%"></i></div>
+      <div class="bars"><i style="height:38%;background:var(--accent)"></i><i style="height:62%;background:var(--accent-2)"></i><i style="height:80%;background:var(--accent)"></i><i style="height:48%;background:var(--teal)"></i><i style="height:70%;background:var(--info)"></i></div>
+    </div></div>
+   </main>
+  </div>
+</div><div class="mock" style="--bg:#0a111c;--surface:#141e2c;--surface2:#1a2536;--surface3:#263449;--border:#24344a;--border-strong:#3a4d68;--text:#e6ecf3;--text-2:#c3cfdc;--muted:#9aa9bb;--faint:#6f7f93;--accent:#1a6dc8;--accent-hover:#1559a8;--accent-soft:rgba(42, 150, 235, .16);--accent-text:#ffffff;--accent-ink:#7cbcf5;--accent-edge:#0f3f78;--accent-2:#14b8a6;--link:#7cbcf5;--link-hover:#b3d9fa;--teal:#5eead4;--teal-soft:#12302e;--navy-soft:#22314a;--navy-ink:#d5deeb;--hero-from:#12263f;--hero-to:#194170;--hero-text:#ffffff;--hero-muted:#a9b5c8;--hero-btn:#ffffff;--hero-btn-hover:#e8f0ff;--hero-btn-text:#0f172a;--btn-line:#62789d;--ok:#4fbf86;--ok-soft:#132c22;--bad:#f08479;--on-bad:#141922;--bad-soft:#351b1a;--warn:#e6b34b;--warn-soft:#302610;--info:#7fbdf2;--info-soft:#13263d;--code-bg:#0a0f17;--code-text:#e2e8f2;--focus:#6cb4f5;--focus-ring:#6cb4f5;--hover:#1a2536;--selected:rgba(42, 150, 235, .16);--disabled:#5d6a7e;--disabled-bg:#1a2536;--navy:#0f172a;--blue:#1b8be0;--side-bg:#0a0f17;--side-text:#c6cfdc;--side-muted:#8592a6;--side-hover:rgba(255, 255, 255, .06);--side-line:rgba(255, 255, 255, .08);--side-active-bg:rgba(91, 157, 255, .14);--side-active-text:#f8fafc;--side-strong:#e5eaf1;--side-accent:#4aa8f0;--side-ok:#4fbf86;--side-field:rgba(255, 255, 255, .04)">
+  <div class="mhead"><b>Dark</b><span>Option A</span></div>
+  <div class="mbody">
+   <aside class="side"><div class="logo"><i></i>Concretio</div><div class="grp">Courses</div><div class="it on">Home</div><div class="it">Catalog</div><div class="it">Progress <u></u></div><div class="grp">Manage</div><div class="it">Members</div></aside>
+   <main class="pg">
+    <section class="hero"><div><span class="pill">Welcome back</span><h4>Keep your streak going</h4><p>3 lessons left this week</p></div><span class="hbtn">Resume</span></section>
+    <div class="kpis"><div class="kpi"><i class="c-blue"></i><b>128</b><small>Members</small></div><div class="kpi"><i class="c-ok"></i><b>86%</b><small>Active</small></div><div class="kpi"><i class="c-teal"></i><b>72%</b><small>Progress</small></div></div>
+    <div class="card"><div class="ch">Module 3: Prompt basics</div><div class="cb">
+      <p>Read the <a href="#" onclick="return false">lesson notes</a> before the quiz, then <a href="#" onclick="return false">review mistakes</a>.</p>
+      <div class="btns"><span class="btn pri">Start quiz</span><span class="btn sec">Save</span><span class="btn dis">Locked</span></div>
+      <div class="chips"><span class="chip ok">Passed</span><span class="chip bad">Overdue</span><span class="chip warn">Needs attention</span><span class="chip info">New</span><span class="chip navy">Team</span><span class="chip sel">Selected</span></div>
+      <div class="bar"><i style="width:68%"></i></div>
+      <div class="bars"><i style="height:38%;background:var(--accent)"></i><i style="height:62%;background:var(--accent-2)"></i><i style="height:80%;background:var(--accent)"></i><i style="height:48%;background:var(--teal)"></i><i style="height:70%;background:var(--info)"></i></div>
+    </div></div>
+   </main>
+  </div>
+</div></div>
+</section>
+<section class="opt">
+ <h2>Option B: Quiet Cobalt<small>Clean & Minimal (curated)</small></h2>
+ <div class="sws"><div class="sw"><div class="s2"><i style="background:#1565c0"></i><i style="background:#1565c0"></i></div><code>accent</code><small>#1565c0<br>#1565c0</small></div><div class="sw"><div class="s2"><i style="background:#0f52a0"></i><i style="background:#86b9f2"></i></div><code>accent-ink</code><small>#0f52a0<br>#86b9f2</small></div><div class="sw"><div class="s2"><i style="background:#1b8be0"></i><i style="background:#3da0ee"></i></div><code>accent-2</code><small>#1b8be0<br>#3da0ee</small></div><div class="sw"><div class="s2"><i style="background:#eceef1"></i><i style="background:#0c0e12"></i></div><code>bg</code><small>#eceef1<br>#0c0e12</small></div><div class="sw"><div class="s2"><i style="background:#ffffff"></i><i style="background:#16191f"></i></div><code>surface</code><small>#ffffff<br>#16191f</small></div><div class="sw"><div class="s2"><i style="background:#e0e3e8"></i><i style="background:#272c35"></i></div><code>border</code><small>#e0e3e8<br>#272c35</small></div><div class="sw"><div class="s2"><i style="background:#0f172a"></i><i style="background:#e8eaee"></i></div><code>text</code><small>#0f172a<br>#e8eaee</small></div><div class="sw"><div class="s2"><i style="background:#5c6573"></i><i style="background:#9ea5b0"></i></div><code>muted</code><small>#5c6573<br>#9ea5b0</small></div><div class="sw"><div class="s2"><i style="background:#172a4a"></i><i style="background:#172a4a"></i></div><code>hero-to</code><small>#172a4a<br>#172a4a</small></div></div>
+ <p class="note">Swatch pairs: top half light, bottom half dark. Lowest contrast ratio: light 3.48, dark 3.06; 0 failing pairs.</p>
+ <div class="pair"><div class="mock" style="--bg:#eceef1;--surface:#ffffff;--surface2:#f6f7f9;--surface3:#e3e6ea;--border:#e0e3e8;--border-strong:#c8ced6;--text:#0f172a;--text-2:#3a4452;--muted:#5c6573;--faint:#8b929c;--accent:#1565c0;--accent-hover:#0f52a0;--accent-soft:#e8f1fb;--accent-text:#ffffff;--accent-ink:#0f52a0;--accent-edge:#0b3d78;--accent-2:#1b8be0;--link:#0f52a0;--link-hover:#0b3d78;--teal:#35566f;--teal-soft:#e1e9ef;--navy-soft:#e4e7ec;--navy-ink:#0f172a;--hero-from:#0f172a;--hero-to:#172a4a;--hero-text:#ffffff;--hero-muted:#8b98ae;--hero-btn:#ffffff;--hero-btn-hover:#e8f1fb;--hero-btn-text:#0f172a;--btn-line:#757f8f;--ok:#1a7648;--ok-soft:#e0f3e8;--bad:#b3261e;--on-bad:#fff;--bad-soft:#fbe4e2;--warn:#8f5e00;--warn-soft:#fcf1d6;--info:#0f52a0;--info-soft:#e8f1fb;--code-bg:#141b29;--code-text:#e2e8f2;--focus:#1565c0;--focus-ring:#1565c0;--hover:#f6f7f9;--selected:#e8f1fb;--disabled:#8a94a3;--disabled-bg:#f6f7f9;--navy:#0f172a;--blue:#1b8be0;--side-bg:#0f172a;--side-text:#cbd5e1;--side-muted:#8b98ae;--side-hover:rgba(255, 255, 255, .07);--side-line:rgba(255, 255, 255, .1);--side-active-bg:rgba(91, 157, 255, .14);--side-active-text:#ffffff;--side-strong:#ffffff;--side-accent:#5b9dff;--side-ok:#4fbf86;--side-field:rgba(255, 255, 255, .05)">
+  <div class="mhead"><b>Light</b><span>Option B</span></div>
+  <div class="mbody">
+   <aside class="side"><div class="logo"><i></i>Concretio</div><div class="grp">Courses</div><div class="it on">Home</div><div class="it">Catalog</div><div class="it">Progress <u></u></div><div class="grp">Manage</div><div class="it">Members</div></aside>
+   <main class="pg">
+    <section class="hero"><div><span class="pill">Welcome back</span><h4>Keep your streak going</h4><p>3 lessons left this week</p></div><span class="hbtn">Resume</span></section>
+    <div class="kpis"><div class="kpi"><i class="c-blue"></i><b>128</b><small>Members</small></div><div class="kpi"><i class="c-ok"></i><b>86%</b><small>Active</small></div><div class="kpi"><i class="c-teal"></i><b>72%</b><small>Progress</small></div></div>
+    <div class="card"><div class="ch">Module 3: Prompt basics</div><div class="cb">
+      <p>Read the <a href="#" onclick="return false">lesson notes</a> before the quiz, then <a href="#" onclick="return false">review mistakes</a>.</p>
+      <div class="btns"><span class="btn pri">Start quiz</span><span class="btn sec">Save</span><span class="btn dis">Locked</span></div>
+      <div class="chips"><span class="chip ok">Passed</span><span class="chip bad">Overdue</span><span class="chip warn">Needs attention</span><span class="chip info">New</span><span class="chip navy">Team</span><span class="chip sel">Selected</span></div>
+      <div class="bar"><i style="width:68%"></i></div>
+      <div class="bars"><i style="height:38%;background:var(--accent)"></i><i style="height:62%;background:var(--accent-2)"></i><i style="height:80%;background:var(--accent)"></i><i style="height:48%;background:var(--teal)"></i><i style="height:70%;background:var(--info)"></i></div>
+    </div></div>
+   </main>
+  </div>
+</div><div class="mock" style="--bg:#0c0e12;--surface:#16191f;--surface2:#1d2128;--surface3:#2a2f38;--border:#272c35;--border-strong:#3d4451;--text:#e8eaee;--text-2:#c5cad2;--muted:#9ea5b0;--faint:#727a86;--accent:#1565c0;--accent-hover:#0f52a0;--accent-soft:rgba(66, 140, 230, .16);--accent-text:#ffffff;--accent-ink:#86b9f2;--accent-edge:#0b3d78;--accent-2:#3da0ee;--link:#86b9f2;--link-hover:#b6d6f8;--teal:#9ec5de;--teal-soft:#1a2a36;--navy-soft:#232a38;--navy-ink:#d5deeb;--hero-from:#111827;--hero-to:#172a4a;--hero-text:#ffffff;--hero-muted:#a9b5c8;--hero-btn:#ffffff;--hero-btn-hover:#e8f0ff;--hero-btn-text:#0f172a;--btn-line:#6a7686;--ok:#4fbf86;--ok-soft:#132c22;--bad:#f08479;--on-bad:#141922;--bad-soft:#351b1a;--warn:#e6b34b;--warn-soft:#302610;--info:#86b9f2;--info-soft:#14202f;--code-bg:#0a0f17;--code-text:#e2e8f2;--focus:#6ea8ff;--focus-ring:#6ea8ff;--hover:#1d2128;--selected:rgba(66, 140, 230, .16);--disabled:#5d6a7e;--disabled-bg:#1d2128;--navy:#0f172a;--blue:#1b8be0;--side-bg:#0a0f17;--side-text:#c6cfdc;--side-muted:#8592a6;--side-hover:rgba(255, 255, 255, .06);--side-line:rgba(255, 255, 255, .08);--side-active-bg:rgba(91, 157, 255, .14);--side-active-text:#f8fafc;--side-strong:#e5eaf1;--side-accent:#5b9dff;--side-ok:#4fbf86;--side-field:rgba(255, 255, 255, .04)">
+  <div class="mhead"><b>Dark</b><span>Option B</span></div>
+  <div class="mbody">
+   <aside class="side"><div class="logo"><i></i>Concretio</div><div class="grp">Courses</div><div class="it on">Home</div><div class="it">Catalog</div><div class="it">Progress <u></u></div><div class="grp">Manage</div><div class="it">Members</div></aside>
+   <main class="pg">
+    <section class="hero"><div><span class="pill">Welcome back</span><h4>Keep your streak going</h4><p>3 lessons left this week</p></div><span class="hbtn">Resume</span></section>
+    <div class="kpis"><div class="kpi"><i class="c-blue"></i><b>128</b><small>Members</small></div><div class="kpi"><i class="c-ok"></i><b>86%</b><small>Active</small></div><div class="kpi"><i class="c-teal"></i><b>72%</b><small>Progress</small></div></div>
+    <div class="card"><div class="ch">Module 3: Prompt basics</div><div class="cb">
+      <p>Read the <a href="#" onclick="return false">lesson notes</a> before the quiz, then <a href="#" onclick="return false">review mistakes</a>.</p>
+      <div class="btns"><span class="btn pri">Start quiz</span><span class="btn sec">Save</span><span class="btn dis">Locked</span></div>
+      <div class="chips"><span class="chip ok">Passed</span><span class="chip bad">Overdue</span><span class="chip warn">Needs attention</span><span class="chip info">New</span><span class="chip navy">Team</span><span class="chip sel">Selected</span></div>
+      <div class="bar"><i style="width:68%"></i></div>
+      <div class="bars"><i style="height:38%;background:var(--accent)"></i><i style="height:62%;background:var(--accent-2)"></i><i style="height:80%;background:var(--accent)"></i><i style="height:48%;background:var(--teal)"></i><i style="height:70%;background:var(--info)"></i></div>
+    </div></div>
+   </main>
+  </div>
+</div></div>
+</section>
+<section class="opt">
+ <h2>Option C: Warm Harbour<small>Warm & Inviting (curated)</small></h2>
+ <div class="sws"><div class="sw"><div class="s2"><i style="background:#1a72cc"></i><i style="background:#1a72cc"></i></div><code>accent</code><small>#1a72cc<br>#1a72cc</small></div><div class="sw"><div class="s2"><i style="background:#135a9f"></i><i style="background:#86bff4"></i></div><code>accent-ink</code><small>#135a9f<br>#86bff4</small></div><div class="sw"><div class="s2"><i style="background:#0d9488"></i><i style="background:#14b8a6"></i></div><code>accent-2</code><small>#0d9488<br>#14b8a6</small></div><div class="sw"><div class="s2"><i style="background:#f1ede6"></i><i style="background:#11100f"></i></div><code>bg</code><small>#f1ede6<br>#11100f</small></div><div class="sw"><div class="s2"><i style="background:#fffdfa"></i><i style="background:#1c1a17"></i></div><code>surface</code><small>#fffdfa<br>#1c1a17</small></div><div class="sw"><div class="s2"><i style="background:#e6dfd3"></i><i style="background:#2f2b24"></i></div><code>border</code><small>#e6dfd3<br>#2f2b24</small></div><div class="sw"><div class="s2"><i style="background:#0f172a"></i><i style="background:#efe9e0"></i></div><code>text</code><small>#0f172a<br>#efe9e0</small></div><div class="sw"><div class="s2"><i style="background:#5d6472"></i><i style="background:#a69f93"></i></div><code>muted</code><small>#5d6472<br>#a69f93</small></div><div class="sw"><div class="s2"><i style="background:#1a2d55"></i><i style="background:#1b3360"></i></div><code>hero-to</code><small>#1a2d55<br>#1b3360</small></div></div>
+ <p class="note">Swatch pairs: top half light, bottom half dark. Lowest contrast ratio: light 3.23, dark 3.57; 0 failing pairs.</p>
+ <div class="pair"><div class="mock" style="--bg:#f1ede6;--surface:#fffdfa;--surface2:#f8f4ee;--surface3:#e9e3d9;--border:#e6dfd3;--border-strong:#d0c7b8;--text:#0f172a;--text-2:#3b4556;--muted:#5d6472;--faint:#8f8a82;--accent:#1a72cc;--accent-hover:#145daa;--accent-soft:#e4f0fb;--accent-text:#ffffff;--accent-ink:#135a9f;--accent-edge:#0f3f78;--accent-2:#0d9488;--link:#135a9f;--link-hover:#0f3f78;--teal:#0f766e;--teal-soft:#dcf1ec;--navy-soft:#e6e6ea;--navy-ink:#0f172a;--hero-from:#0f172a;--hero-to:#1a2d55;--hero-text:#ffffff;--hero-muted:#8b98ae;--hero-btn:#ffffff;--hero-btn-hover:#f1ede6;--hero-btn-text:#0f172a;--btn-line:#7c8493;--ok:#1a7648;--ok-soft:#e0f3e8;--bad:#b3261e;--on-bad:#fff;--bad-soft:#fbe4e2;--warn:#8f5e00;--warn-soft:#fcf1d6;--info:#135a9f;--info-soft:#e4f0fb;--code-bg:#141b29;--code-text:#e2e8f2;--focus:#1a72cc;--focus-ring:#1a72cc;--hover:#f8f4ee;--selected:#e4f0fb;--disabled:#8a94a3;--disabled-bg:#f8f4ee;--navy:#0f172a;--blue:#1b8be0;--side-bg:#0f172a;--side-text:#cbd5e1;--side-muted:#8b98ae;--side-hover:rgba(255, 255, 255, .07);--side-line:rgba(255, 255, 255, .1);--side-active-bg:rgba(91, 157, 255, .14);--side-active-text:#ffffff;--side-strong:#ffffff;--side-accent:#4aa8f0;--side-ok:#4fbf86;--side-field:rgba(255, 255, 255, .05)">
+  <div class="mhead"><b>Light</b><span>Option C</span></div>
+  <div class="mbody">
+   <aside class="side"><div class="logo"><i></i>Concretio</div><div class="grp">Courses</div><div class="it on">Home</div><div class="it">Catalog</div><div class="it">Progress <u></u></div><div class="grp">Manage</div><div class="it">Members</div></aside>
+   <main class="pg">
+    <section class="hero"><div><span class="pill">Welcome back</span><h4>Keep your streak going</h4><p>3 lessons left this week</p></div><span class="hbtn">Resume</span></section>
+    <div class="kpis"><div class="kpi"><i class="c-blue"></i><b>128</b><small>Members</small></div><div class="kpi"><i class="c-ok"></i><b>86%</b><small>Active</small></div><div class="kpi"><i class="c-teal"></i><b>72%</b><small>Progress</small></div></div>
+    <div class="card"><div class="ch">Module 3: Prompt basics</div><div class="cb">
+      <p>Read the <a href="#" onclick="return false">lesson notes</a> before the quiz, then <a href="#" onclick="return false">review mistakes</a>.</p>
+      <div class="btns"><span class="btn pri">Start quiz</span><span class="btn sec">Save</span><span class="btn dis">Locked</span></div>
+      <div class="chips"><span class="chip ok">Passed</span><span class="chip bad">Overdue</span><span class="chip warn">Needs attention</span><span class="chip info">New</span><span class="chip navy">Team</span><span class="chip sel">Selected</span></div>
+      <div class="bar"><i style="width:68%"></i></div>
+      <div class="bars"><i style="height:38%;background:var(--accent)"></i><i style="height:62%;background:var(--accent-2)"></i><i style="height:80%;background:var(--accent)"></i><i style="height:48%;background:var(--teal)"></i><i style="height:70%;background:var(--info)"></i></div>
+    </div></div>
+   </main>
+  </div>
+</div><div class="mock" style="--bg:#11100f;--surface:#1c1a17;--surface2:#242119;--surface3:#332f27;--border:#2f2b24;--border-strong:#4a443a;--text:#efe9e0;--text-2:#d0c9be;--muted:#a69f93;--faint:#7b756b;--accent:#1a72cc;--accent-hover:#145daa;--accent-soft:rgba(64, 150, 232, .17);--accent-text:#ffffff;--accent-ink:#86bff4;--accent-edge:#0f3f78;--accent-2:#14b8a6;--link:#86bff4;--link-hover:#b8d9f8;--teal:#5eead4;--teal-soft:#17302b;--navy-soft:#26283a;--navy-ink:#d5deeb;--hero-from:#13213d;--hero-to:#1b3360;--hero-text:#ffffff;--hero-muted:#a9b5c8;--hero-btn:#ffffff;--hero-btn-hover:#e8f0ff;--hero-btn-text:#0f172a;--btn-line:#6f7a8e;--ok:#4fbf86;--ok-soft:#132c22;--bad:#f08479;--on-bad:#141922;--bad-soft:#351b1a;--warn:#e6b34b;--warn-soft:#302610;--info:#86bff4;--info-soft:#16243a;--code-bg:#0a0f17;--code-text:#e2e8f2;--focus:#6ea8ff;--focus-ring:#6ea8ff;--hover:#242119;--selected:rgba(64, 150, 232, .17);--disabled:#5d6a7e;--disabled-bg:#242119;--navy:#0f172a;--blue:#1b8be0;--side-bg:#0a0f17;--side-text:#c6cfdc;--side-muted:#8592a6;--side-hover:rgba(255, 255, 255, .06);--side-line:rgba(255, 255, 255, .08);--side-active-bg:rgba(91, 157, 255, .14);--side-active-text:#f8fafc;--side-strong:#e5eaf1;--side-accent:#4aa8f0;--side-ok:#4fbf86;--side-field:rgba(255, 255, 255, .04)">
+  <div class="mhead"><b>Dark</b><span>Option C</span></div>
+  <div class="mbody">
+   <aside class="side"><div class="logo"><i></i>Concretio</div><div class="grp">Courses</div><div class="it on">Home</div><div class="it">Catalog</div><div class="it">Progress <u></u></div><div class="grp">Manage</div><div class="it">Members</div></aside>
+   <main class="pg">
+    <section class="hero"><div><span class="pill">Welcome back</span><h4>Keep your streak going</h4><p>3 lessons left this week</p></div><span class="hbtn">Resume</span></section>
+    <div class="kpis"><div class="kpi"><i class="c-blue"></i><b>128</b><small>Members</small></div><div class="kpi"><i class="c-ok"></i><b>86%</b><small>Active</small></div><div class="kpi"><i class="c-teal"></i><b>72%</b><small>Progress</small></div></div>
+    <div class="card"><div class="ch">Module 3: Prompt basics</div><div class="cb">
+      <p>Read the <a href="#" onclick="return false">lesson notes</a> before the quiz, then <a href="#" onclick="return false">review mistakes</a>.</p>
+      <div class="btns"><span class="btn pri">Start quiz</span><span class="btn sec">Save</span><span class="btn dis">Locked</span></div>
+      <div class="chips"><span class="chip ok">Passed</span><span class="chip bad">Overdue</span><span class="chip warn">Needs attention</span><span class="chip info">New</span><span class="chip navy">Team</span><span class="chip sel">Selected</span></div>
+      <div class="bar"><i style="width:68%"></i></div>
+      <div class="bars"><i style="height:38%;background:var(--accent)"></i><i style="height:62%;background:var(--accent-2)"></i><i style="height:80%;background:var(--accent)"></i><i style="height:48%;background:var(--teal)"></i><i style="height:70%;background:var(--info)"></i></div>
+    </div></div>
+   </main>
+  </div>
+</div></div>
+</section>
+<section class="opt">
+ <h2>Reference: current palette<small>round-one palette, not a proposal</small></h2>
+ <div class="sws"><div class="sw"><div class="s2"><i style="background:#2563eb"></i><i style="background:#2563eb"></i></div><code>accent</code><small>#2563eb<br>#2563eb</small></div><div class="sw"><div class="s2"><i style="background:#1d4fd8"></i><i style="background:#8db4ff"></i></div><code>accent-ink</code><small>#1d4fd8<br>#8db4ff</small></div><div class="sw"><div class="s2"><i style="background:#0ea5a4"></i><i style="background:#14b8a6"></i></div><code>accent-2</code><small>#0ea5a4<br>#14b8a6</small></div><div class="sw"><div class="s2"><i style="background:#eaeff7"></i><i style="background:#0a0f18"></i></div><code>bg</code><small>#eaeff7<br>#0a0f18</small></div><div class="sw"><div class="s2"><i style="background:#ffffff"></i><i style="background:#151d2a"></i></div><code>surface</code><small>#ffffff<br>#151d2a</small></div><div class="sw"><div class="s2"><i style="background:#e1e6ef"></i><i style="background:#253144"></i></div><code>border</code><small>#e1e6ef<br>#253144</small></div><div class="sw"><div class="s2"><i style="background:#0f172a"></i><i style="background:#e5eaf1"></i></div><code>text</code><small>#0f172a<br>#e5eaf1</small></div><div class="sw"><div class="s2"><i style="background:#5a6578"></i><i style="background:#9ba6b7"></i></div><code>muted</code><small>#5a6578<br>#9ba6b7</small></div><div class="sw"><div class="s2"><i style="background:#1a2d55"></i><i style="background:#1b3360"></i></div><code>hero-to</code><small>#1a2d55<br>#1b3360</small></div></div>
+ <p class="note">Swatch pairs: top half light, bottom half dark. Lowest contrast ratio: light 3.35, dark 3.27; 0 failing pairs.</p>
+ <div class="pair"><div class="mock" style="--bg:#eaeff7;--surface:#ffffff;--surface2:#f4f6fb;--surface3:#e4e9f1;--border:#e1e6ef;--border-strong:#c9d1de;--text:#0f172a;--text-2:#334155;--muted:#5a6578;--faint:#8a94a3;--accent:#2563eb;--accent-hover:#1d4fd8;--accent-soft:#e8f0ff;--accent-text:#ffffff;--accent-ink:#1d4fd8;--accent-edge:#1e3a8a;--accent-2:#0ea5a4;--link:#1d4fd8;--link-hover:#1e3a8a;--teal:#0f766e;--teal-soft:#dcf3f1;--navy-soft:#e3e8f2;--navy-ink:#0f172a;--hero-from:#0f172a;--hero-to:#1a2d55;--hero-text:#ffffff;--hero-muted:#8b98ae;--hero-btn:#ffffff;--hero-btn-hover:#e8f0ff;--hero-btn-text:#0f172a;--btn-line:#75829b;--ok:#1a7648;--ok-soft:#e0f3e8;--bad:#b3261e;--on-bad:#fff;--bad-soft:#fbe4e2;--warn:#8f5e00;--warn-soft:#fcf1d6;--info:#1a66b8;--info-soft:#e3eefa;--code-bg:#141b29;--code-text:#e2e8f2;--focus:#2563eb;--focus-ring:#2563eb;--hover:#f4f6fb;--selected:#e8f0ff;--disabled:#8a94a3;--disabled-bg:#f4f6fb;--navy:#0f172a;--blue:#1b8be0;--side-bg:#0f172a;--side-text:#cbd5e1;--side-muted:#8b98ae;--side-hover:rgba(255, 255, 255, .07);--side-line:rgba(255, 255, 255, .1);--side-active-bg:rgba(91, 157, 255, .14);--side-active-text:#ffffff;--side-strong:#ffffff;--side-accent:#5b9dff;--side-ok:#4fbf86;--side-field:rgba(255, 255, 255, .05)">
+  <div class="mhead"><b>Light</b><span>Current</span></div>
+  <div class="mbody">
+   <aside class="side"><div class="logo"><i></i>Concretio</div><div class="grp">Courses</div><div class="it on">Home</div><div class="it">Catalog</div><div class="it">Progress <u></u></div><div class="grp">Manage</div><div class="it">Members</div></aside>
+   <main class="pg">
+    <section class="hero"><div><span class="pill">Welcome back</span><h4>Keep your streak going</h4><p>3 lessons left this week</p></div><span class="hbtn">Resume</span></section>
+    <div class="kpis"><div class="kpi"><i class="c-blue"></i><b>128</b><small>Members</small></div><div class="kpi"><i class="c-ok"></i><b>86%</b><small>Active</small></div><div class="kpi"><i class="c-teal"></i><b>72%</b><small>Progress</small></div></div>
+    <div class="card"><div class="ch">Module 3: Prompt basics</div><div class="cb">
+      <p>Read the <a href="#" onclick="return false">lesson notes</a> before the quiz, then <a href="#" onclick="return false">review mistakes</a>.</p>
+      <div class="btns"><span class="btn pri">Start quiz</span><span class="btn sec">Save</span><span class="btn dis">Locked</span></div>
+      <div class="chips"><span class="chip ok">Passed</span><span class="chip bad">Overdue</span><span class="chip warn">Needs attention</span><span class="chip info">New</span><span class="chip navy">Team</span><span class="chip sel">Selected</span></div>
+      <div class="bar"><i style="width:68%"></i></div>
+      <div class="bars"><i style="height:38%;background:var(--accent)"></i><i style="height:62%;background:var(--accent-2)"></i><i style="height:80%;background:var(--accent)"></i><i style="height:48%;background:var(--teal)"></i><i style="height:70%;background:var(--info)"></i></div>
+    </div></div>
+   </main>
+  </div>
+</div><div class="mock" style="--bg:#0a0f18;--surface:#151d2a;--surface2:#1b2434;--surface3:#273245;--border:#253144;--border-strong:#3a4963;--text:#e5eaf1;--text-2:#c3ccd9;--muted:#9ba6b7;--faint:#6f7b8e;--accent:#2563eb;--accent-hover:#1d4fd8;--accent-soft:rgba(59, 130, 246, .16);--accent-text:#ffffff;--accent-ink:#8db4ff;--accent-edge:#1e3a8a;--accent-2:#14b8a6;--link:#8db4ff;--link-hover:#b5ceff;--teal:#5eead4;--teal-soft:#12302e;--navy-soft:#22304a;--navy-ink:#d5deeb;--hero-from:#13213d;--hero-to:#1b3360;--hero-text:#ffffff;--hero-muted:#a9b5c8;--hero-btn:#ffffff;--hero-btn-hover:#e8f0ff;--hero-btn-text:#0f172a;--btn-line:#62749a;--ok:#4fbf86;--ok-soft:#132c22;--bad:#f08479;--on-bad:#141922;--bad-soft:#351b1a;--warn:#e6b34b;--warn-soft:#302610;--info:#7fb0ee;--info-soft:#15253b;--code-bg:#0a0f17;--code-text:#e2e8f2;--focus:#6ea8ff;--focus-ring:#6ea8ff;--hover:#1b2434;--selected:rgba(59, 130, 246, .16);--disabled:#5d6a7e;--disabled-bg:#1b2434;--navy:#0f172a;--blue:#1b8be0;--side-bg:#0a0f17;--side-text:#c6cfdc;--side-muted:#8592a6;--side-hover:rgba(255, 255, 255, .06);--side-line:rgba(255, 255, 255, .08);--side-active-bg:rgba(91, 157, 255, .14);--side-active-text:#f8fafc;--side-strong:#e5eaf1;--side-accent:#5b9dff;--side-ok:#4fbf86;--side-field:rgba(255, 255, 255, .04)">
+  <div class="mhead"><b>Dark</b><span>Current</span></div>
+  <div class="mbody">
+   <aside class="side"><div class="logo"><i></i>Concretio</div><div class="grp">Courses</div><div class="it on">Home</div><div class="it">Catalog</div><div class="it">Progress <u></u></div><div class="grp">Manage</div><div class="it">Members</div></aside>
+   <main class="pg">
+    <section class="hero"><div><span class="pill">Welcome back</span><h4>Keep your streak going</h4><p>3 lessons left this week</p></div><span class="hbtn">Resume</span></section>
+    <div class="kpis"><div class="kpi"><i class="c-blue"></i><b>128</b><small>Members</small></div><div class="kpi"><i class="c-ok"></i><b>86%</b><small>Active</small></div><div class="kpi"><i class="c-teal"></i><b>72%</b><small>Progress</small></div></div>
+    <div class="card"><div class="ch">Module 3: Prompt basics</div><div class="cb">
+      <p>Read the <a href="#" onclick="return false">lesson notes</a> before the quiz, then <a href="#" onclick="return false">review mistakes</a>.</p>
+      <div class="btns"><span class="btn pri">Start quiz</span><span class="btn sec">Save</span><span class="btn dis">Locked</span></div>
+      <div class="chips"><span class="chip ok">Passed</span><span class="chip bad">Overdue</span><span class="chip warn">Needs attention</span><span class="chip info">New</span><span class="chip navy">Team</span><span class="chip sel">Selected</span></div>
+      <div class="bar"><i style="width:68%"></i></div>
+      <div class="bars"><i style="height:38%;background:var(--accent)"></i><i style="height:62%;background:var(--accent-2)"></i><i style="height:80%;background:var(--accent)"></i><i style="height:48%;background:var(--teal)"></i><i style="height:70%;background:var(--info)"></i></div>
+    </div></div>
+   </main>
+  </div>
+</div></div>
+</section>
+</body></html>

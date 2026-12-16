@@ -8,12 +8,13 @@ import { useApi } from '../lib/api';
 import { courseContents } from '../lib/people';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
-import { toneOf } from '../lib/tone';
-import { oneOf, orNull, useHashQuery } from '../lib/hashQuery';
-import { Badge, Button, Crumbs, LinkButton, PageHead, Rich } from '../ui';
+import { oneOf, orNull, useHashQuery, useQueryText } from '../lib/hashQuery';
+import { templateById, TEMPLATES, type TemplateId, type TemplateShape } from '../../shared/certTemplates';
+import { Badge, Button, EmptyState, IconButton, LinkButton, PageHead, Rich, SearchSelect, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
 import { Icon, type IconName } from '../ui/icons';
+import { CourseLearners } from './CourseLearners';
 import { CourseMembers } from './CourseMembers';
 import { MEDIA_ACCEPT, mediaMarkup, sizeLabel } from '../../shared/media';
 import { uploadMedia, type StoredMedia } from '../lib/media';
@@ -50,11 +51,13 @@ function CourseList() {
   const [qs, setQs] = useHashQuery(); // the stat-card filter lives in the URL (#/build?f=draft)
   const f = oneOf<Filter>(qs, 'f', ['all', 'published', 'draft', 'archived'], 'all');
   const setF = (v: Filter) => setQs({ f: orNull(v, 'all') });
+  const [q, setQ] = useQueryText('q'); // the search text lives in the URL too (#/build?q=security)
   const [note] = useState(listFlash);
   useEffect(() => { listFlash = null; }, []);
   const all = res.state === 'ok' ? res.data : [];
   const count = (s: CourseStatus) => all.filter((c) => c.status === s).length;
-  const shown = all.filter((c) => f === 'all' || c.status === f);
+  const needle = q.trim().toLowerCase();
+  const shown = all.filter((c) => (f === 'all' || c.status === f) && (!needle || c.title.toLowerCase().includes(needle)));
   // The numbers double as the filter: click one to see only those courses.
   const stats: { k: Filter; label: string; n: number; icon: IconName; tone: string }[] = [
     { k: 'all', label: 'Total courses', n: all.length, icon: 'layers', tone: 'accent' },
@@ -64,23 +67,24 @@ function CourseList() {
   ];
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Course builder" back={{ href: href(), label: 'Home' }}>Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
-      <div className="bld-stats" role="tablist" aria-label="Show courses">
+      <PageHead kicker="Manage" title="Course builder">Write a course, add a quiz, and publish it. Learners see it in their catalog on their next refresh.</PageHead>
+      <div className="bld-stats" role="group" aria-label="Show courses">
         {stats.map((s) => (
-          <button key={s.k} role="tab" aria-selected={f === s.k} className={`card bld-stat ${s.tone}${f === s.k ? ' on' : ''}`} onClick={() => setF(s.k)}>
+          <button key={s.k} aria-pressed={f === s.k} className={`card bld-stat ${s.tone}${f === s.k ? ' on' : ''}`} onClick={() => setF(s.k)}>
             <span className="bld-stat-ic" aria-hidden="true"><Icon name={s.icon} size={20} /></span>
             <span className="bld-stat-tx"><b>{res.state === 'ok' ? s.n : '...'}</b><span>{s.label}</span></span>
           </button>
         ))}
       </div>
       <div className="row bld-top">
+        <input className="input catq" type="search" placeholder="Search courses" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search courses by title" />
         <span className="muted small grow">{f === 'all' ? 'Every course' : `${STATUS_LABEL[f as CourseStatus]} courses`}{res.state === 'ok' ? `, ${shown.length}` : ''}</span>
         <LinkButton variant="primary" href={href('build', 'new')}><Icon name="plus" size={16} />New course</LinkButton>
       </div>
       {note && <div className="card bld-msg ok" role="status">{note}</div>}
-      {res.state === 'loading' && <div className="bld-grid">{[0, 1, 2].map((i) => <div key={i} className="card skel bld-skel" />)}</div>}
+      {res.state === 'loading' && <div className="bld-grid">{[0, 1, 2].map((i) => <Skeleton key={i} className="card bld-skel" lines={4} />)}</div>}
       {res.state === 'error' && <div className="card notice">{res.error}</div>}
-      {res.state === 'ok' && shown.length === 0 && <p className="muted">No {f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses yet.</p>}
+      {res.state === 'ok' && shown.length === 0 && <EmptyState title={needle ? `No ${f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses match "${q.trim()}".` : `No ${f === 'all' ? '' : STATUS_LABEL[f as CourseStatus].toLowerCase() + ' '}courses yet.`} />}
       <ul className="bld-grid">
         {shown.map((c, i) => <BuilderCard key={c.id} c={c} i={i} />)}
       </ul>
@@ -90,16 +94,15 @@ function CourseList() {
 
 /** A course on the builder list: cover picture, title, author, summary, and its numbers. */
 function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
-  const title = c.builtin ? 'FDE Program' : c.title;
-  const open = c.builtin ? '#/fde' : href('build', c.slug);
-  const facts = c.builtin ? 'Nine modules. Content lives in the code.'
-    : `${courseContents(c)}${c.quizzes || c.questions ? '' : ', no quiz'}${c.members ? `, ${c.members} assigned` : ''}`;
+  const title = c.title;
+  const open = href('build', c.slug);
+  const facts = `${courseContents(c)}${c.quizzes || c.questions ? '' : ', no quiz'}${c.members ? `, ${c.members} assigned` : ''}${c.started ? `, ${c.started} started, ${c.completed ?? 0} completed` : ''}`;
   return (
     <li className="card bld-card" style={{ ['--i' as string]: i }}>
-      <a className="bld-cover" href={open} aria-label={`${c.builtin ? 'Open' : 'Edit'} ${title}`}>
-        {c.cover ? <img src={c.cover} alt="" loading="lazy" decoding="async" /> : <span className={`bld-cover-plain tone-${toneOf(c.slug)}`} aria-hidden="true">{title.trim().charAt(0).toUpperCase()}</span>}
+      <a className="bld-cover" href={open} aria-label={`Edit ${title}`}>
+        {c.cover ? <img src={c.cover} alt="" loading="lazy" decoding="async" /> : <span className={`bld-cover-plain t${coverTone(c.id)}`} aria-hidden="true">{title.trim().charAt(0).toUpperCase()}</span>}
         <span className="bld-cover-badges">
-          {c.builtin ? <Badge tone="accent">Built in</Badge> : <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
+          <Badge tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>
           {c.access === 'assigned' && <Badge tone="info">Assigned only</Badge>}
         </span>
       </a>
@@ -107,22 +110,24 @@ function BuilderCard({ c, i }: { c: CourseCard; i: number }) {
         <a className="bld-card-title" href={open}>{title}</a>
         {c.author && <span className="bld-card-author">{c.author}</span>}
         {c.summary && <p className="bld-card-sum">{c.summary}</p>}
-        <span className="bld-card-facts muted small">{facts}{c.builtin ? '' : `. Updated ${when(c.updatedAt)}.`}</span>
+        <span className="bld-card-facts muted small">{facts}{`. Updated ${when(c.updatedAt)}.`}</span>
       </div>
       <div className="row bld-card-acts">
-        <LinkButton size="sm" href={c.builtin ? '#/fde' : href('courses', c.slug)}>View</LinkButton>
-        {!c.builtin && <LinkButton size="sm" variant="primary" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit</LinkButton>}
+        <LinkButton size="sm" href={href('courses', c.slug)}>View</LinkButton>
+        <LinkButton size="sm" variant="primary" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit</LinkButton>
       </div>
     </li>
   );
 }
 
 /** A steady colour for a course with no cover, picked from its id. */
+const coverTone = (id: string) => [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % 6;
 
 /* ---------------- The editor ---------------- */
-interface Draft { title: string; summary: string; lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number; final: FinalAssessment | null }
-const EMPTY: Draft = { title: '', summary: '', lessons: [], quiz: [], passMark: 70, final: null };
-const toDraft = (c: Course): Draft => ({ title: c.title, summary: c.summary, lessons: c.body?.lessons ?? [], quiz: c.body?.quiz ?? [], passMark: c.body?.passMark ?? 70, final: c.body?.final ?? null });
+// certTemplateId and badgeTemplateId (null = the default) are not part of toInput: save() sends one only when the admin changed it, so a stale value never overwrites an assignment made elsewhere.
+interface Draft { title: string; summary: string; lessons: CourseLesson[]; quiz: CourseQuestion[]; passMark: number; final: FinalAssessment | null; certTemplateId: TemplateId | null; badgeTemplateId: TemplateId | null }
+const EMPTY: Draft = { title: '', summary: '', lessons: [], quiz: [], passMark: 70, final: null, certTemplateId: null, badgeTemplateId: null };
+const toDraft = (c: Course): Draft => ({ title: c.title, summary: c.summary, lessons: c.body?.lessons ?? [], quiz: c.body?.quiz ?? [], passMark: c.body?.passMark ?? 70, final: c.body?.final ?? null, certTemplateId: c.certTemplateId ?? null, badgeTemplateId: c.badgeTemplateId ?? null });
 const toInput = (d: Draft) => ({ title: d.title, summary: d.summary, body: { lessons: d.lessons, quiz: d.quiz, passMark: d.passMark, final: d.final } });
 const backupKey = (slug: string | null) => `cca-builder:${slug ?? 'new'}`;
 let flash: string | null = null; // a message to show after a new course moves to its own address
@@ -187,9 +192,8 @@ function CourseEditor({ slug }: { slug: string | null }) {
   const errRef = useRef<HTMLDivElement>(null);
   const say = (tone: 'err' | 'ok', text: string) => { setMsg({ tone, text }); if (tone === 'err') requestAnimationFrame(() => errRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); };
 
-  if (slug && res.state === 'loading') return <p className="muted">Loading the course...</p>;
+  if (slug && res.state === 'loading') return <div className="stack page-gap"><PageHead kicker="Manage" title="Course builder" /><Skeleton className="adm-skel" lines={6} /></div>;
   if (slug && res.state === 'error') return <div className="card stack"><b>{res.error === 'not-found' ? 'This course does not exist.' : res.error}</b><div><LinkButton href={href('build')} size="sm">All courses</LinkButton></div></div>;
-  if (course?.builtin) return <div className="card stack"><b>The FDE Program is built in and cannot be edited here.</b><div><LinkButton href={href('build')} size="sm">All courses</LinkButton></div></div>;
 
   const status: CourseStatus = course?.status ?? 'draft';
   const set = (patch: Partial<Draft>) => { setD((x) => ({ ...x, ...patch })); setMsg(null); };
@@ -197,7 +201,9 @@ function CourseEditor({ slug }: { slug: string | null }) {
   // Saves the content. Returns the saved course, or null when it failed (the message is shown).
   const save = async (): Promise<Course | null> => {
     if (!check.ok) { say('err', check.error); return null; }
-    const r = course ? await send('PUT', `/api/admin/courses/${course.id}`, toInput(d)) : await send('POST', '/api/admin/courses', toInput(d));
+    const was = JSON.parse(saved) as Draft;
+    const tpl = { ...(d.certTemplateId !== was.certTemplateId ? { certTemplateId: d.certTemplateId } : {}), ...(d.badgeTemplateId !== was.badgeTemplateId ? { badgeTemplateId: d.badgeTemplateId } : {}) };
+    const r = course ? await send('PUT', `/api/admin/courses/${course.id}`, { ...toInput(d), ...tpl }) : await send('POST', '/api/admin/courses', toInput(d));
     if (!r.ok) { say('err', r.error); return null; }
     const base = toDraft(r.course);
     releaseGuard(); // saved: the code below may move to the new address before this page re-renders as clean
@@ -234,7 +240,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
     if (ok) await runStatus(to)();
   };
 
-  const restore = () => { if (backup) { setD(backup); setBackup(null); } };
+  const restore = () => { if (backup) { setD({ ...backup, certTemplateId: backup.certTemplateId ?? course?.certTemplateId ?? null, badgeTemplateId: backup.badgeTemplateId ?? course?.badgeTemplateId ?? null }); setBackup(null); } };
   const discard = () => { setBackup(null); try { localStorage.removeItem(backupKey(slug)); } catch { /* ignore */ } };
 
   // Lessons and questions: add, edit, move and remove.
@@ -326,7 +332,9 @@ function CourseEditor({ slug }: { slug: string | null }) {
   });
   const grouped = groups.some((g) => g.section);
   const sectionOptions = groups.map((g, gi) => ({ value: String(gi), label: `${g.section || 'No section'}${g.moduleId ? ' (shared)' : ''}` }));
-  const isUnfolded = (g: StepGroup) => !grouped || g.items.some(({ l }) => unfolded.has(l.id) || open === l.id);
+  // Steps with no section name and no shared module are never folded: folding them would hide steps the author just had in view.
+  const alwaysOpen = (g: StepGroup) => !g.section && !g.moduleId;
+  const isUnfolded = (g: StepGroup) => !grouped || alwaysOpen(g) || g.items.some(({ l }) => unfolded.has(l.id) || open === l.id);
   const fold = (g: StepGroup) => {
     if (isUnfolded(g)) {
       setUnfolded((x) => { const n = new Set(x); g.items.forEach(({ l }) => n.delete(l.id)); return n; });
@@ -350,10 +358,10 @@ function CourseEditor({ slug }: { slug: string | null }) {
   );
   return (
     <div className="stack bld-edit">
-      <Crumbs items={[{ label: 'Course builder', href: href('build') }, { label: course ? course.title : 'New course' }]} />
-      <PageHead kicker={course ? STATUS_LABEL[status] : 'New course'} title={d.title.trim() || 'Untitled course'} />
+      <PageHead kicker={course ? STATUS_LABEL[status] : 'New course'} title={d.title.trim() || 'Untitled course'} trail={[{ label: 'Course builder', href: href('build') }]} />
 
       <div className="bld-bar" role="toolbar" aria-label="Course actions">
+        <LinkButton size="sm" href={href('build')}><Icon name="x" size={14} />Exit</LinkButton>
         <span className="bld-state">
           {course ? <Badge tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Badge> : <Badge>Not saved yet</Badge>}
           <span className={`muted small${dirty ? ' bld-dirty' : ''}`} aria-live="polite">{dirty ? 'Unsaved changes' : course ? `Saved ${when(course.updatedAt)}` : ''}</span>
@@ -364,7 +372,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
         {course && status !== 'archived' && <Button size="sm" disabled={busy} onClick={() => void setStatus('archived')()}>Archive</Button>}
         {status === 'archived' && <Button size="sm" disabled={busy} onClick={() => void setStatus('draft')()}>Restore as draft</Button>}
         <Button size="sm" variant={status === 'published' ? 'primary' : undefined} disabled={busy || (!dirty && !!course)} onClick={() => void onSave()}>{busy ? 'Saving...' : status === 'published' ? 'Save changes' : 'Save draft'}</Button>
-        {status !== 'published' && <Button size="sm" variant="primary" disabled={busy || d.lessons.length === 0} title={d.lessons.length === 0 ? 'Add at least one lesson first' : undefined} onClick={() => void setStatus('published')()}>Publish</Button>}
+        {status === 'draft' && <Button size="sm" variant="primary" disabled={busy || d.lessons.length === 0} title={d.lessons.length === 0 ? 'Add at least one lesson first' : undefined} onClick={() => void setStatus('published')()}>Publish</Button>}
       </div>
 
       <div ref={errRef}>
@@ -393,6 +401,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
               <textarea value={d.summary} maxLength={LIMITS.summary} rows={3} onChange={(e) => set({ summary: e.target.value })} placeholder="One or two sentences shown on the course card" />
             </label>
             {course && <p className="muted small">Link: <a href={href('courses', course.slug)}>#/courses/{course.slug}</a>. It stays the same when you rename the course.</p>}
+            {course && <TemplatePicks cert={d.certTemplateId} badge={d.badgeTemplateId} onChange={(patch) => set(patch)} />}
           </div>
         </div>
       </section>
@@ -420,9 +429,9 @@ function CourseEditor({ slug }: { slug: string | null }) {
                 return (
                   <li key={g.items[0]!.l.id} className={`bld-group${on ? ' on' : ''}${g.moduleId ? ' shared' : ''}`}>
                     <div className="bld-grouphead">
-                      <button type="button" className="iconbtn plain bld-fold" onClick={() => fold(g)} aria-expanded={on} aria-label={`${on ? 'Collapse' : 'Expand'} section ${g.section || 'without a name'}`} title={on ? 'Collapse' : 'Expand'}><Icon name="chevronDown" size={18} /></button>
-                      <input type="text" value={g.section} maxLength={LIMITS.section} onChange={(e) => renameSection(ids, e.target.value)} placeholder="Steps without a section" aria-label="Section name" />
-                      <button type="button" className="bld-groupsum muted small" onClick={() => fold(g)} tabIndex={-1}>
+                      <button type="button" className="iconbtn plain bld-fold" onClick={() => fold(g)} disabled={alwaysOpen(g)} aria-expanded={on} aria-label={`${on ? 'Collapse' : 'Expand'} section ${g.section || 'without a name'}`} title={on ? 'Collapse' : 'Expand'}><Icon name="chevronDown" size={18} /></button>
+                      <input type="text" value={g.section} maxLength={LIMITS.section} onChange={(e) => { if (alwaysOpen(g)) setUnfolded((x) => new Set(x).add(ids[0]!)); renameSection(ids, e.target.value); }} placeholder="Steps without a section" aria-label="Section name" />
+                      <button type="button" className="bld-groupsum muted small" onClick={() => fold(g)} disabled={alwaysOpen(g)} tabIndex={-1}>
                         {g.items.length} step{g.items.length === 1 ? '' : 's'}
                         {quizzes > 0 && `, ${quizzes} quiz${quizzes === 1 ? '' : 'zes'}`}
                         {tasks > 0 && `, ${tasks} assignment${tasks === 1 ? '' : 's'}`}
@@ -456,6 +465,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
         ? <CourseMembers courseId={course.id} title={course.title} status={status} access={accessOf(course)} onAccess={(a) => setCourse({ ...course, access: a })} />
         : <section className="card stack bld-sec"><h2>Who can take it</h2><p className="muted small">Save the draft first. Then you can keep the course to the people you assign it to, and assign it.</p></section>}
 
+      {course && <CourseLearners courseId={course.id} />}
       {course && <ReviewerPicker course={course} onChange={(reviewerId, reviewerName) => setCourse({ ...course, reviewerId, reviewerName })} />}
       {!course && <section className="card stack bld-sec"><h2>Reviewer</h2><p className="muted small">Save the draft first. Then you can pick who reviews hand-ins and approves the final assessment.</p></section>}
 
@@ -773,9 +783,9 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
               : !l.video?.trim() && <span className="muted small">{YOUTUBE_HELP}</span>}
           </label>}
           <div className="row">
-            <div className="bld-filter sm" role="tablist" aria-label="Lesson text view">
-              <button role="tab" aria-selected={!preview} className={!preview ? 'on' : ''} onClick={() => setPreview(false)}>Write</button>
-              <button role="tab" aria-selected={preview} className={preview ? 'on' : ''} onClick={() => setPreview(true)}>Preview</button>
+            <div className="bld-filter sm" role="group" aria-label="Lesson text view">
+              <button aria-pressed={!preview} className={!preview ? 'on' : ''} onClick={() => setPreview(false)}>Write</button>
+              <button aria-pressed={preview} className={preview ? 'on' : ''} onClick={() => setPreview(true)}>Preview</button>
             </div>
             <span className="grow" />
             <input ref={pick} type="file" hidden multiple accept={MEDIA_ACCEPT} onChange={(e) => void onFiles(e.target.files)} />
@@ -785,7 +795,7 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
           {up && (
             <div className="bld-up" role="status" aria-live="polite">
               <span className="grow">Uploading {up.name}</span><b>{up.pct}%</b>
-              <button type="button" className="admlink" onClick={() => cancel.current?.abort()}>Cancel</button>
+              <Button size="sm" variant="ghost" onClick={() => cancel.current?.abort()}>Cancel</Button>
               <span className="bld-upbar" style={{ ['--p' as string]: `${up.pct}%` }} aria-hidden="true" />
             </div>
           )}
@@ -851,14 +861,14 @@ function HandIns({ courseId }: { courseId: string }) {
   return (
     <Fold id="bld-handins" title="Hand-ins and reviews" count={all.length} summary={list.state === 'ok' ? `${waiting.length} waiting for review` : undefined}
       right={
-        <div className="bld-filter sm" role="tablist" aria-label="Which hand-ins">
-          <button role="tab" aria-selected={show === 'waiting'} className={show === 'waiting' ? 'on' : ''} onClick={() => setShow('waiting')}>Waiting ({waiting.length})</button>
-          <button role="tab" aria-selected={show === 'all'} className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All</button>
+        <div className="bld-filter sm" role="group" aria-label="Which hand-ins">
+          <button aria-pressed={show === 'waiting'} className={show === 'waiting' ? 'on' : ''} onClick={() => setShow('waiting')}>Waiting ({waiting.length})</button>
+          <button aria-pressed={show === 'all'} className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All</button>
         </div>
       }>
-      {list.state === 'loading' && <p className="muted small">Loading...</p>}
+      {list.state === 'loading' && <Skeleton lines={3} />}
       {list.state === 'error' && <p className="small warnText">{list.error}</p>}
-      {list.state === 'ok' && rows.length === 0 && <p className="muted small">{show === 'waiting' ? 'Nothing waiting for review.' : 'No hand-ins yet. Learners hand in from an assignment step, or the final assessment, of the course.'}</p>}
+      {list.state === 'ok' && rows.length === 0 && <EmptyState title={show === 'waiting' ? 'Nothing waiting for review.' : 'No hand-ins yet. Learners hand in from an assignment step, or the final assessment, of the course.'} />}
       <ul className="handins">{rows.map((x) => <HandInRow key={`${x.userId}:${x.lessonId}`} x={x} courseId={courseId} onDone={list.reload} startOpen />)}</ul>
     </Fold>
   );
@@ -885,14 +895,36 @@ function ReviewerPicker({ course, onChange }: { course: Course; onChange: (revie
       <h2 id="bld-reviewer">Reviewer</h2>
       <p className="muted small">The reviewer sees every hand-in of this course under Reviews, and decides on the final assessment. Approving the final assessment is what completes the course for a learner. Admins can always review too, and nobody reviews their own work.</p>
       <div className="row">
-        <select className="input" value={course.reviewerId ?? ''} disabled={busy || people.state !== 'ok'} onChange={(e) => void pick(e.target.value)} aria-label="Reviewer of this course">
-          <option value="">No reviewer: admins review</option>
-          {list.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
-        </select>
+        <SearchSelect
+          className="ss-compact" value={course.reviewerId ?? ''} disabled={busy || people.state !== 'ok'} onChange={(v) => void pick(v)} aria-label="Reviewer of this course"
+          options={[{ value: '', label: 'No reviewer: admins review' }, ...list.map((u) => ({ value: u.id, label: u.name, hint: u.email }))]}
+        />
         {course.reviewerName && <Badge tone="ok">{course.reviewerName}</Badge>}
         {err && <span className="small warnText" role="alert">{err}</span>}
       </div>
     </section>
+  );
+}
+
+/** Which certificate and badge template this course uses. The first option of each is the default, so a course with no choice always has one. */
+function TemplatePicks({ cert, badge, onChange }: { cert: TemplateId | null; badge: TemplateId | null; onChange: (patch: Partial<Draft>) => void }) {
+  const res = useApi('/api/admin/cert-settings', (j) => j.settings as { defaultCertificate: TemplateId; defaultBadge: TemplateId });
+  const one = (shape: TemplateShape, label: string, value: TemplateId | null, key: 'certTemplateId' | 'badgeTemplateId') => {
+    const def = res.state === 'ok' ? templateById(shape === 'certificate' ? res.data.defaultCertificate : res.data.defaultBadge)?.name : null;
+    return (
+      <label className="bld-field"><span>{label}</span>
+        <select className="input" value={value ?? ''} onChange={(e) => onChange({ [key]: (e.target.value || null) as TemplateId | null })}>
+          <option value="">{def ? `Default (${def})` : 'Default'}</option>
+          {TEMPLATES.filter((t) => t.shape === shape).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      </label>
+    );
+  };
+  return (
+    <div className="stack">
+      <div className="ctt-picks">{one('certificate', 'Certificate template', cert, 'certTemplateId')}{one('badge', 'Badge template', badge, 'badgeTemplateId')}</div>
+      <p className="muted small">The look of the certificate and badge learners get. Change the default or the designs under <a href="#/certificates?tab=templates">Certificates</a>.</p>
+    </div>
   );
 }
 
@@ -953,8 +985,8 @@ function CourseFiles({ courseId, enabled, missing, tick }: { courseId: string; e
                 <span className="bld-fkind" aria-hidden="true">{m.kind === 'image' ? 'IMG' : m.kind === 'video' ? 'VID' : m.kind === 'audio' ? 'AUD' : 'DOC'}</span>
                 <span className="bld-fname"><a href={`/api/media/${m.id}`} target="_blank" rel="noreferrer">{m.name}</a><small className="muted">{sizeLabel(m.size)}</small></span>
                 {m.used ? <Badge tone="ok">In a lesson</Badge> : <Badge>Not used</Badge>}
-                <button type="button" className="admlink" onClick={() => void copy(m)}>{copied === m.id ? 'Copied' : 'Copy line'}</button>
-                {!m.used && <button type="button" className="admlink" onClick={() => void del(m)}>Delete</button>}
+                <Button size="sm" variant="ghost" onClick={() => void copy(m)}>{copied === m.id ? 'Copied' : 'Copy line'}</Button>
+                {!m.used && <IconButton icon="trash" label={`Delete ${m.name}`} tone="danger" onClick={() => void del(m)} />}
               </li>
             ))}
           </ul>
@@ -991,7 +1023,7 @@ function CoverPicker({ course, enabled, onChange }: { course: Course; enabled: b
   return (
     <div className="bld-cover-edit">
         <div className="bld-cover bld-cover-prev">
-          {course.cover ? <img src={`/api/media/${course.cover}`} alt="The current cover" /> : <span className={`bld-cover-plain tone-${toneOf(course.slug)}`} aria-hidden="true">{course.title.trim().charAt(0).toUpperCase()}</span>}
+          {course.cover ? <img src={`/api/media/${course.cover}`} alt="The current cover" /> : <span className={`bld-cover-plain t${coverTone(course.id)}`} aria-hidden="true">{course.title.trim().charAt(0).toUpperCase()}</span>}
           {pct !== null && <span className="bld-cover-up" role="status">Uploading {pct}%</span>}
         </div>
         <div className="stack bld-cover-side">

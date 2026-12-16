@@ -1,0 +1,1262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept A: Concretio Campus (structured workspace) | Mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Tokens copied from the existing Academy (src/styles.css) so Concept A reads as the same product, grown up. */
+:root {
+  --bg:#f4f6fa; --surface:#fff; --surface2:#eef1f7; --border:#dfe4ee; --text:#0f172a; --muted:#5a6578;
+  --accent:#f5ba2f; --accent-soft:#fdf3d6; --accent-ink:#8a5a00;
+  --ok:#1d7f4e; --ok-soft:#e0f3e8; --bad:#b3261e; --bad-soft:#fbe4e2; --warn:#9a6a00; --warn-soft:#fcf1d6;
+  --info:#1b6fc2; --info-soft:#e3eefa; --navy:#0f172a; --yellow:#f5ba2f; --blue:#1b8be0;
+  --side-text:#cbd5e1; --side-muted:#8b98ae; --side-line:rgba(255,255,255,.1);
+  --radius:12px; --shadow:0 1px 2px rgba(15,23,42,.05),0 4px 14px rgba(15,23,42,.06);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Poppins,Inter,"Segoe UI",system-ui,sans-serif;font-size:14px;line-height:1.55}
+h1,h2,h3,h4{margin:0 0 .4rem;line-height:1.25;letter-spacing:-.01em}
+h1{font-size:1.6rem}h2{font-size:1.15rem}h3{font-size:1rem}
+p{margin:0 0 .6rem}
+button{font:inherit;cursor:pointer}
+.mockbar{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#111827;color:#e5e7eb;font-size:.78rem}
+.mockbar b{color:var(--yellow)}
+.mockbar .sp{flex:1}
+.mockbar button{border:1px solid #374151;background:#1f2937;color:#e5e7eb;border-radius:8px;padding:4px 10px}
+.mockbar button.on{background:var(--yellow);color:#111827;border-color:var(--yellow);font-weight:600}
+.app{display:grid;grid-template-columns:248px 1fr;min-height:calc(100vh - 42px)}
+.sidebar{background:var(--navy);color:var(--side-text);padding:16px 12px;display:flex;flex-direction:column;gap:6px;position:sticky;top:42px;height:calc(100vh - 42px)}
+.wordmark{font-weight:700;font-size:1.25rem;color:#fff;padding:2px 8px;letter-spacing:-.02em}
+.wordmark span{color:var(--yellow)}
+.product{padding:0 8px 10px;font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;color:var(--yellow);font-weight:600}
+.continue{display:block;background:var(--yellow);color:var(--navy);border-radius:10px;padding:8px 12px;margin:4px 0 8px;text-decoration:none}
+.continue small{display:block;font-size:.62rem;text-transform:uppercase;letter-spacing:.09em;font-weight:600;opacity:.75}
+.continue b{font-size:.84rem}
+.navhead{padding:8px 12px 4px;font-size:.64rem;letter-spacing:.13em;text-transform:uppercase;color:var(--side-muted);font-weight:600}
+.nav a{display:flex;align-items:center;gap:10px;height:38px;padding:0 12px;border-radius:10px;color:var(--side-text);text-decoration:none;font-weight:500;font-size:.86rem;position:relative}
+.nav a:hover{background:rgba(255,255,255,.08);color:#fff}
+.nav a.active{background:rgba(245,186,47,.14);color:var(--yellow);font-weight:600}
+.nav a.active::before{content:"";position:absolute;left:-12px;top:9px;bottom:9px;width:4px;border-radius:0 4px 4px 0;background:var(--yellow)}
+.nav a .cnt{margin-left:auto;background:var(--bad);color:#fff;border-radius:99px;font-size:.66rem;padding:0 7px;font-weight:600}
+.side-foot{margin-top:auto;border-top:1px solid var(--side-line);padding-top:10px}
+.account{display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--side-line);border-radius:10px}
+.avatar{flex:none;width:30px;height:30px;border-radius:50%;background:var(--yellow);color:var(--navy);display:grid;place-items:center;font-weight:700;font-size:.78rem}
+.account b{color:#fff;font-size:.82rem;display:block}.account small{color:var(--side-muted);font-size:.7rem}
+.main{padding:24px clamp(16px,3.5vw,40px) 80px;max-width:1180px;width:100%}
+.kicker{font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;color:var(--accent-ink);font-weight:600}
+.muted{color:var(--muted)}.small{font-size:.8rem}
+.grid{display:grid;gap:16px}.c2{grid-template-columns:repeat(2,1fr)}.c3{grid-template-columns:repeat(3,1fr)}.c4{grid-template-columns:repeat(4,1fr)}
+.split{display:grid;grid-template-columns:1fr 320px;gap:16px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px}
+.row{display:flex;align-items:center;gap:10px}.spread{justify-content:space-between}.wrap{flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:1px 9px;font-size:.7rem;font-weight:600;background:var(--surface2);color:var(--muted);white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.info{background:var(--info-soft);color:var(--info)}.pill.acc{background:var(--accent-soft);color:var(--accent-ink)}
+.bar{height:7px;border-radius:99px;background:var(--surface2);overflow:hidden}.bar i{display:block;height:100%;background:var(--yellow);border-radius:99px}.bar.ok i{background:var(--ok)}
+.btn{border:1px solid var(--border);background:var(--surface);border-radius:9px;padding:7px 14px;font-weight:500;font-size:.84rem;color:var(--text)}
+.btn.primary{background:var(--yellow);border-color:var(--yellow);color:var(--navy);font-weight:600}
+.btn.dark{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.li{background:#0a66c2;border-color:#0a66c2;color:#fff;font-weight:600}
+.btn.sm{padding:4px 10px;font-size:.76rem}
+.stat{font-size:1.7rem;font-weight:700;line-height:1.1;margin:4px 0}
+.alert{display:flex;gap:12px;align-items:center;border-radius:var(--radius);padding:12px 16px;border:1px solid #f1d38a;background:var(--warn-soft)}
+.alert b{color:var(--warn)}
+.screen{display:none}.screen.on{display:block}
+/* path stepper, modelled on the Journey tree in the current repo */
+.stepper{display:grid;gap:0;margin-top:8px}
+.step{display:grid;grid-template-columns:30px 1fr auto;gap:12px;align-items:center;padding:8px 0;position:relative}
+.step:not(:last-child)::after{content:"";position:absolute;left:14px;top:36px;bottom:-8px;width:2px;background:var(--border)}
+.step.done:not(:last-child)::after{background:var(--ok)}
+.dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:.75rem;font-weight:700;border:2px solid var(--border);background:var(--surface);z-index:1}
+.step.done .dot{background:var(--ok);border-color:var(--ok);color:#fff}
+.step.here .dot{background:var(--yellow);border-color:var(--yellow);color:var(--navy)}
+.step.gate .dot{border-style:dashed}
+.step .t b{display:block;font-size:.88rem}.step .t small{color:var(--muted);font-size:.74rem}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--border)}
+td{padding:10px;border-bottom:1px solid var(--border);vertical-align:middle;font-size:.84rem}
+tr:hover td{background:#fafbfd}
+.who{display:flex;gap:10px;align-items:center}.who .avatar{background:var(--surface2);color:var(--text)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--border);background:var(--surface);border-radius:99px;padding:3px 11px;font-size:.76rem}
+.chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.outline a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:9px;color:var(--text);text-decoration:none;font-size:.84rem}
+.outline a.on{background:var(--accent-soft);font-weight:600}
+.outline .ck{width:18px;height:18px;border-radius:50%;border:2px solid var(--border);flex:none;display:grid;place-items:center;font-size:.6rem}
+.outline .ck.d{background:var(--ok);border-color:var(--ok);color:#fff}
+.lesson-body{font-size:.92rem}
+.inshort{border-left:4px solid var(--yellow);background:var(--accent-soft);padding:10px 14px;border-radius:0 10px 10px 0;margin:10px 0 14px}
+.code{background:var(--navy);color:#e8edf5;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;border-radius:10px;padding:12px 14px;white-space:pre;overflow:auto}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.bcard{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;text-align:center;cursor:pointer}
+.bcard.sel{outline:2px solid var(--yellow)}
+.bcard.locked{opacity:.5}
+.bcard b{display:block;font-size:.8rem;margin-top:6px}.bcard small{color:var(--muted);font-size:.7rem}
+.cert{border:2px solid var(--navy);border-radius:12px;padding:20px;background:linear-gradient(135deg,#fff 70%,var(--accent-soft));position:relative}
+.cert::after{content:"";position:absolute;inset:6px;border:1px solid var(--yellow);border-radius:8px;pointer-events:none}
+.field{display:grid;gap:4px;margin-bottom:12px}
+.field label{font-size:.74rem;font-weight:600;color:var(--muted)}
+.input{border:1px solid var(--border);border-radius:9px;padding:8px 10px;background:var(--surface);font-size:.84rem}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden}
+.seg span{padding:6px 12px;font-size:.8rem;border-right:1px solid var(--border)}.seg span:last-child{border-right:0}
+.seg span.on{background:var(--navy);color:#fff}
+.wizard{display:flex;gap:6px;margin-bottom:16px}
+.wizard div{flex:1;padding:8px 10px;border-radius:9px;background:var(--surface2);font-size:.76rem;color:var(--muted);font-weight:600}
+.wizard div.on{background:var(--navy);color:#fff}.wizard div.done{background:var(--ok-soft);color:var(--ok)}
+.rule{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px dashed var(--border);border-radius:9px;margin-bottom:8px;font-size:.82rem;background:#fbfcfe}
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.55);display:none;place-items:center;z-index:80}
+.modal-bg.on{display:grid}
+.modal{background:#fff;border-radius:14px;max-width:560px;width:calc(100% - 32px);padding:20px 22px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.url{font-family:ui-monospace,Menlo,monospace;font-size:.72rem;background:var(--surface2);border-radius:8px;padding:8px 10px;word-break:break-all}
+.note{font-size:.74rem;color:var(--muted);border-top:1px dashed var(--border);margin-top:14px;padding-top:10px}
+.annot{background:#eef6ff;border:1px solid #c6ddf7;color:#164a7f;border-radius:10px;padding:8px 12px;font-size:.76rem;margin-top:16px}
+.annot b{color:#0b3d6e}
+/* Added for the interactive upgrade: forms, players, builders, reports, public verify page. */
+.btn:disabled{opacity:.45;cursor:not-allowed}
+select.input,textarea.input{font:inherit;font-size:.84rem;color:var(--text)}
+textarea.input{min-height:64px;resize:vertical}
+.seg span{cursor:pointer}
+.chip{cursor:pointer}
+.wizard div{cursor:pointer}
+.toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,16px);background:var(--navy);color:#fff;padding:10px 16px;border-radius:10px;font-size:.84rem;opacity:0;pointer-events:none;transition:all .2s;z-index:120;box-shadow:0 8px 24px rgba(15,23,42,.25);max-width:90vw}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.qopt{display:block;width:100%;text-align:left;border:1px solid var(--border);background:var(--surface);border-radius:9px;padding:9px 12px;margin-bottom:6px;font-size:.84rem;color:var(--text)}
+.qopt:hover:not(:disabled){border-color:var(--navy)}
+.qopt.pick{border-color:var(--navy);background:var(--surface2);font-weight:600}
+.qopt.right{border-color:var(--ok);background:var(--ok-soft);color:var(--ok);font-weight:600}
+.qopt.wrong{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
+.qopt:disabled{cursor:default}
+.subcard{border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px;background:#fbfcfe}
+.lrow{display:flex;gap:8px;align-items:center;padding:7px 10px;border:1px solid var(--border);border-radius:9px;margin-bottom:6px;font-size:.82rem;background:var(--surface)}
+.swatch{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--border);cursor:pointer;display:inline-block}
+.swatch.on{box-shadow:0 0 0 2px var(--navy)}
+.check{display:flex;gap:8px;align-items:center;font-size:.82rem;padding:4px 0}
+.outline a{cursor:pointer}
+.result-ok{border-color:var(--ok)}
+.result-bad{border-color:var(--bad)}
+.public{display:none;min-height:calc(100vh - 42px);background:var(--bg)}
+.public.on{display:block}
+.pubtop{background:var(--navy);color:#fff;padding:14px 28px;display:flex;align-items:center;gap:14px}
+.verified{border:2px solid var(--ok);border-radius:14px;padding:18px;background:linear-gradient(135deg,#fff 70%,var(--ok-soft))}
+.cert-doc{border:3px solid var(--navy);border-radius:14px;padding:44px 40px;text-align:center;background:linear-gradient(135deg,#fff 65%,var(--accent-soft));position:relative}
+.cert-doc::after{content:"";position:absolute;inset:8px;border:1px solid var(--yellow);border-radius:9px;pointer-events:none}
+.cert-doc h1{font-size:2rem;margin:6px 0 14px}
+.kpi{font-size:1.5rem;font-weight:700;line-height:1.1;margin:4px 0}
+.row > svg{flex:none}
+@media (max-width:980px){.split,.c3,.c4,.c2{grid-template-columns:1fr}.app{grid-template-columns:1fr}.sidebar{display:none}}
+</style>
+</head>
+<body>
+
+<div class="mockbar">
+  <span><b>Concept A: Concretio Campus</b> | structured workspace on the Academy shell | sample data in memory, reload resets</span>
+  <span class="sp"></span>
+  <span>View as:</span>
+  <button data-role="employee" class="on">Employee</button>
+  <button data-role="manager">Manager</button>
+  <button data-role="admin">Admin</button>
+  <button data-role="public">Public page</button>
+</div>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="wordmark">concret<span>.</span>io</div>
+    <div class="product">Campus</div>
+    <a class="continue" href="#" data-act="next-step"><small>Next step</small><b id="next-label">Lesson 2.3: Permission modes</b></a>
+    <nav class="nav" id="nav">
+      <div class="navhead">Learn</div>
+      <a href="#" data-go="home" class="active">Home</a>
+      <a href="#" data-go="course">My courses</a>
+      <a href="#" data-go="catalog">Catalog</a>
+      <a href="#" data-go="badges">Badges and certificates</a>
+      <div class="navhead mgr-only">Manage</div>
+      <a href="#" data-go="team" class="mgr-only">My team <span class="cnt" id="team-cnt">3</span></a>
+      <a href="#" data-go="reports" class="mgr-only">Reports</a>
+      <div class="navhead adm-only">Administer</div>
+      <a href="#" data-go="assign" class="adm-only">Assignments</a>
+      <a href="#" data-go="courses" class="adm-only">Courses</a>
+      <a href="#" data-go="paths" class="adm-only">Learning paths</a>
+    </nav>
+    <div class="side-foot">
+      <div class="account"><span class="avatar" id="acc-av">AM</span><div><b id="acc-name">Aarav Mehta</b><small id="acc-role">AI Engineer, Delivery</small></div></div>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <!-- ============ EMPLOYEE HOME ============ -->
+    <section class="screen on" id="s-home">
+      <div class="row spread wrap" style="margin-bottom:14px">
+        <div><div class="kicker">Home</div><h1>Good morning, Aarav</h1><p class="muted" id="home-sub">Two paths in progress. One mandatory course is due this week.</p></div>
+        <div class="row"><span class="pill acc">4 day streak</span><span class="pill">3 h 10 m this month</span></div>
+      </div>
+
+      <div class="alert" style="margin-bottom:16px" id="home-alert"></div>
+
+      <div class="split">
+        <div class="grid">
+          <div class="card" id="home-main"></div>
+          <div class="card">
+            <div class="row spread"><h2>Other paths</h2><a class="small" href="#" data-go="catalog">Browse catalog</a></div>
+            <table>
+              <thead><tr><th>Path</th><th>Type</th><th>Progress</th><th>Due</th></tr></thead>
+              <tbody id="home-others"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="card" id="home-latest"></div>
+          <div class="card">
+            <div class="kicker">This week</div>
+            <div class="grid c2" style="gap:8px;margin-top:6px">
+              <div><div class="stat" id="wk-lessons">2</div><div class="small muted">lessons done</div></div>
+              <div><div class="stat" id="wk-quizzes">1</div><div class="small muted">quizzes passed</div></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="kicker">Recommended for your role</div>
+            <div style="margin-top:8px" class="grid">
+              <div><b class="small">Building with the Claude API</b><div class="small muted">FDE Tier 1 gap. 14 h, external course</div></div>
+              <div><a href="#" class="small" data-act="open-course" data-id="pw1"><b>Playwright for AI-assisted QA</b></a><div class="small muted">Popular with Delivery. 75 min</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="annot"><b>Design intent:</b> one clear next step (kept from the Academy sidebar), mandatory work always on top, paths as a vertical stepper like the current Journey tree. Gamification is quiet: streak and badges, no points or rankings. Everything here is computed from the sample data, so finishing a lesson or quiz moves it.</div>
+    </section>
+
+    <!-- ============ CATALOG ============ -->
+    <section class="screen" id="s-catalog">
+      <div class="row spread wrap" style="margin-bottom:12px">
+        <div><div class="kicker">Catalog</div><h1>All courses</h1><p class="muted">Published courses from every department. New courses from the course builder appear here straight away.</p></div>
+        <input class="input" id="cat-q" placeholder="Search courses" style="width:220px">
+      </div>
+      <div class="row spread wrap" style="margin-bottom:12px"><div class="chips" id="cat-chips"></div><span class="small muted" id="cat-count"></span></div>
+      <div class="grid c3" id="cat-grid"></div>
+      <div class="annot"><b>Design intent:</b> one catalog for technical and non technical courses. Mandatory items are labelled but never locked; badges are shown up front so people know what a course is worth.</div>
+    </section>
+
+    <!-- ============ COURSE VIEW, LESSON PLAYER ============ -->
+    <section class="screen" id="s-course">
+      <div class="small muted" style="margin-bottom:6px" id="course-crumb">My courses</div>
+      <div class="split" style="grid-template-columns:260px 1fr 260px">
+        <div class="card outline" style="padding:10px" id="course-outline"></div>
+        <div class="card lesson-body" id="course-lesson"></div>
+        <div class="grid" id="course-side"></div>
+      </div>
+      <div class="annot"><b>Design intent:</b> three columns: outline, lesson, and why it matters (progress, the badge at stake, who assigned it). The badge rule is shown up front so people know a mentor checks the proof, which keeps badges credible on LinkedIn.</div>
+    </section>
+
+    <!-- ============ QUIZ PLAYER ============ -->
+    <section class="screen" id="s-quiz">
+      <div class="small muted" style="margin-bottom:6px" id="quiz-crumb">My courses</div>
+      <div class="split">
+        <div class="card" id="quiz-main"></div>
+        <div class="grid" id="quiz-side"></div>
+      </div>
+      <div class="annot"><b>Design intent:</b> all questions on one page, answers shown after submit, pass mark visible before you start. Passing completes the course, updates the path and issues the badge, or sends the proof for review when the badge needs a reviewer.</div>
+    </section>
+
+    <!-- ============ BADGES ============ -->
+    <section class="screen" id="s-badges">
+      <div class="row spread wrap"><div><div class="kicker">Achievements</div><h1>Badges and certificates</h1><p class="muted">Every badge has a public verification page, so it can go on LinkedIn.</p></div>
+      <div class="chips" id="badge-chips"></div></div>
+      <div class="split">
+        <div class="grid">
+          <div class="badges" id="badge-grid"></div>
+          <div class="card">
+            <div class="kicker">Milestone certificates</div>
+            <div class="grid c2" style="margin-top:8px" id="cert-shelf"></div>
+          </div>
+        </div>
+        <div class="card" id="badge-detail"></div>
+      </div>
+      <div class="annot"><b>Design intent:</b> a trophy shelf without rankings. LinkedIn uses the official "Add to profile" link (name, issuer, issue date, credential ID and URL prefilled), which needs a public verify page outside the SSO wall.</div>
+    </section>
+
+    <!-- ============ CERTIFICATE ============ -->
+    <section class="screen" id="s-cert">
+      <div class="row spread wrap" style="margin-bottom:12px"><div><div class="kicker">Milestone certificate</div><h1 id="cert-h">Certificate</h1></div><button class="btn" data-act="cert-back">Back</button></div>
+      <div class="split">
+        <div id="cert-doc"></div>
+        <div class="grid" id="cert-side"></div>
+      </div>
+      <div class="annot"><b>Design intent:</b> a certificate only for a few milestones (3 to 5), each with an ID and a public verify URL printed on it, so a PDF on its own can still be checked.</div>
+    </section>
+
+    <!-- ============ MANAGER TEAM ============ -->
+    <section class="screen" id="s-team">
+      <div class="row spread wrap"><div><div class="kicker">My team</div><h1>Delivery: AI and QA pod</h1><p class="muted">8 people. Completion and due dates only; quiz answers stay private to the learner.</p></div>
+      <div class="row"><button class="btn" data-act="export-team">Export CSV</button><button class="btn" data-go="reports">Reports</button><button class="btn primary" data-go="assign">Assign learning</button></div></div>
+      <div class="grid c4" style="margin:12px 0 16px" id="team-kpis"></div>
+      <div class="card">
+        <div class="row spread wrap" style="margin-bottom:8px">
+          <div class="chips" id="team-chips"></div>
+          <input class="input" id="team-q" placeholder="Search people" style="width:200px">
+        </div>
+        <table>
+          <thead><tr><th>Person</th><th>Main path</th><th>Progress</th><th>Mandatory</th><th>Last active</th><th></th></tr></thead>
+          <tbody id="team-rows"></tbody>
+        </table>
+      </div>
+      <div class="annot"><b>Design intent:</b> an exception list, not a leaderboard. Filters answer "who needs me today". Nudge sends one reminder; Review opens a proof waiting for sign-off, which is what makes a badge verifiable.</div>
+    </section>
+
+    <!-- ============ REPORTS ============ -->
+    <section class="screen" id="s-reports">
+      <div class="row spread wrap"><div><div class="kicker">Reports</div><h1 id="rep-h">Learning reports</h1><p class="muted" id="rep-sub"></p></div>
+        <div class="row"><button class="btn" data-act="export">Export CSV</button></div></div>
+      <div class="chips" style="margin:6px 0 12px" id="rep-tabs"></div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="grid c4" style="gap:12px" id="rep-filters"></div>
+      </div>
+      <div id="rep-body"></div>
+      <div class="annot"><b>Design intent:</b> one report for managers (their team only) and admins (every department), with the same filters. CSV export covers appraisals and compliance audits; certificates issued sit next to progress so People Ops has one place for proof.</div>
+    </section>
+
+    <!-- ============ ADMIN ASSIGN ============ -->
+    <section class="screen" id="s-assign">
+      <div class="row spread wrap"><div><div class="kicker">Administer</div><h1>New assignment</h1><p class="muted">Assign by rule, so new joiners in a role get the right learning without anyone remembering to do it.</p></div>
+        <div class="row"><button class="btn" data-act="new-path">New learning path</button><button class="btn primary" data-act="add-course">Add course</button></div></div>
+      <div class="wizard"><div class="done">1. Content</div><div class="on">2. Audience</div><div>3. Rules and dates</div><div>4. Review</div></div>
+      <div class="split">
+        <div class="card">
+          <div class="field"><label>Content</label><div class="input"><b>Path:</b> QA Engineer: Playwright and AI testing (2 courses, 2 h)</div></div>
+          <div class="field"><label>Audience rules (all must match)</label>
+            <div class="rule"><span class="pill info">Department</span> is <b>Delivery</b> <span class="sp" style="flex:1"></span><span class="small muted">from Zoho People</span></div>
+            <div class="rule"><span class="pill info">Role</span> is any of <b>QA Engineer, Sr. QA Consultant</b></div>
+            <div class="rule"><span class="pill info">Joined</span> any time <span class="small muted">(new joiners are added automatically)</span></div>
+            <button class="btn sm" data-act="toast" data-msg="Rule picker: department, role, manager, location or join date (sample)">+ Add rule</button>
+          </div>
+          <div class="grid c2">
+            <div class="field"><label>Type</label><div class="seg"><span class="on">Mandatory</span><span>Optional</span><span>Recommended</span></div></div>
+            <div class="field"><label>Due</label><div class="seg"><span>Fixed date</span><span class="on">Days after assignment: 30</span></div></div>
+            <div class="field"><label>Recurrence</label><div class="seg"><span class="on">Once</span><span>Every 12 months</span></div></div>
+            <div class="field"><label>Reminders</label><div class="input">7 days before, on the day, then weekly to learner and manager</div></div>
+          </div>
+          <div class="field"><label>Badge rule</label><div class="input">Award "QA Automation Practitioner" when all courses pass and a reviewer approves the capstone</div></div>
+          <div class="row spread"><button class="btn" data-go="paths">Back</button><button class="btn primary" data-act="assign-review">Review assignment</button></div>
+        </div>
+        <div class="grid">
+          <div class="card">
+            <div class="kicker">Who this affects</div>
+            <div class="stat">11 people</div>
+            <div class="small muted">9 new to this path, 2 already in progress keep their progress.</div>
+            <div class="small" style="margin-top:8px">Managers notified: 3</div>
+          </div>
+          <div class="card">
+            <div class="kicker">Active rules</div>
+            <table><tbody id="active-rules">
+              <tr><td class="small"><b>InfoSec 2026</b><div class="muted">All employees, yearly</div></td><td><span class="pill ok">94%</span></td></tr>
+              <tr><td class="small"><b>Onboarding</b><div class="muted">Joined in last 30 days</div></td><td><span class="pill ok">100%</span></td></tr>
+              <tr><td class="small"><b>Salesforce FDE Associate</b><div class="muted">Program members</div></td><td><span class="pill warn">41%</span></td></tr>
+              <tr><td class="small"><b>Sales: Concretio pitch</b><div class="muted">Sales, all roles</div></td><td><span class="pill">New</span></td></tr>
+            </tbody></table>
+          </div>
+        </div>
+      </div>
+      <div class="annot"><b>Design intent:</b> rule based assignment fed by HR data (department, role, join date), mandatory versus optional as a first class choice, and a live count before anything is sent. This is the biggest gap in the current repo, which only has an ADMIN_EMAILS list and a cohort table.</div>
+    </section>
+
+    <!-- ============ ADMIN COURSES ============ -->
+    <section class="screen" id="s-courses">
+      <div class="row spread wrap"><div><div class="kicker">Administer</div><h1>Courses</h1><p class="muted">Build courses in the browser, so Sales, Marketing and People Ops can author without a developer.</p></div>
+        <div class="row"><button class="btn" data-act="new-path">New learning path</button><button class="btn primary" data-act="add-course">Add course</button></div></div>
+      <div class="card" style="margin-top:12px">
+        <table>
+          <thead><tr><th>Course</th><th>Category</th><th>Content</th><th>Badge</th><th>Status</th><th>In paths</th><th></th></tr></thead>
+          <tbody id="courses-rows"></tbody>
+        </table>
+      </div>
+      <div class="annot"><b>Design intent:</b> a plain list with one primary action. Drafts stay out of the catalog until published; editing a published course updates it in place.</div>
+    </section>
+
+    <!-- ============ COURSE BUILDER ============ -->
+    <section class="screen" id="s-builder">
+      <div class="row spread wrap"><div><div class="kicker">Course builder</div><h1 id="b-title">New course</h1><p class="muted">Details, lessons, quiz, badge, then publish. Nothing is saved outside this page.</p></div>
+        <div class="row"><button class="btn" data-go="courses">Cancel</button><button class="btn" data-act="save-draft">Save draft</button></div></div>
+      <div class="wizard" id="b-wiz"></div>
+      <div class="split">
+        <div class="card" id="b-form"></div>
+        <div class="grid" id="b-rail"></div>
+      </div>
+      <div class="annot"><b>Design intent:</b> a five step builder that mirrors the existing lesson schema (modules, lessons, quiz) and ends with a badge rule, so every new course can issue a verifiable badge from day one.</div>
+    </section>
+
+    <!-- ============ ADMIN PATHS ============ -->
+    <section class="screen" id="s-paths">
+      <div class="row spread wrap"><div><div class="kicker">Administer</div><h1>Learning paths</h1><p class="muted">A path is an ordered set of courses with an audience, a due date and an optional milestone certificate.</p></div>
+        <div class="row"><button class="btn" data-act="add-course">Add course</button><button class="btn primary" data-act="new-path">New learning path</button></div></div>
+      <div class="card" style="margin-top:12px">
+        <table>
+          <thead><tr><th>Path</th><th>Courses</th><th>Assigned to</th><th>Type</th><th>Due</th><th>People</th><th>Completion</th><th></th></tr></thead>
+          <tbody id="paths-rows"></tbody>
+        </table>
+      </div>
+      <div class="annot"><b>Design intent:</b> paths are where assignment happens: by role or department, with a due date. People who match later are added automatically.</div>
+    </section>
+
+    <!-- ============ PATH BUILDER ============ -->
+    <section class="screen" id="s-pathb">
+      <div class="row spread wrap"><div><div class="kicker">Learning path builder</div><h1>New learning path</h1><p class="muted">Group courses, pick who gets them and when they are due.</p></div></div>
+      <div class="split">
+        <div class="card" id="pb-form"></div>
+        <div class="grid" id="pb-rail"></div>
+      </div>
+      <div class="annot"><b>Design intent:</b> the live count of affected people sits next to the form, so nobody assigns a mandatory path to the whole company by accident.</div>
+    </section>
+  </main>
+</div>
+
+<!-- ============ PUBLIC VERIFY PAGE (outside the SSO wall) ============ -->
+<div class="public" id="public">
+  <div class="pubtop"><div class="wordmark" style="padding:0">concret<span>.</span>io</div><span class="small" style="color:var(--side-text)">Credential verification</span><span style="flex:1"></span><span class="pill">Public page, no login needed</span><button class="btn sm" data-act="verify-back">Back to Campus</button></div>
+  <div style="max-width:780px;margin:28px auto;padding:0 16px 60px" id="pub-body"></div>
+</div>
+
+<div class="modal-bg" id="share">
+  <div class="modal">
+    <div class="row spread"><h2 id="sh-title">Add to LinkedIn profile</h2><button class="btn sm" data-close>Close</button></div>
+    <p class="small muted">LinkedIn opens with these fields filled in. You confirm on LinkedIn; nothing posts without you.</p>
+    <table>
+      <tr><td class="small muted">Name</td><td class="small" id="sh-name">Concretio Claude Code Explorer</td></tr>
+      <tr><td class="small muted">Issuing organisation</td><td class="small">Concretio (linked company page)</td></tr>
+      <tr><td class="small muted">Issue date</td><td class="small" id="sh-date">November 2026</td></tr>
+      <tr><td class="small muted">Credential ID</td><td class="small" id="sh-id">CIO-B-2026-08812</td></tr>
+      <tr><td class="small muted">Credential URL</td><td class="small" id="sh-url">https://learn.concret.io/verify/CIO-B-2026-08812</td></tr>
+    </table>
+    <div class="kicker" style="margin-top:12px">Generated link (sample)</div>
+    <div class="url" id="sh-link"></div>
+    <div class="row" style="margin-top:12px"><button class="btn li" data-act="toast" data-msg="Opens LinkedIn in a new tab (not in this mockup)">Open LinkedIn</button><button class="btn" data-act="toast" data-msg="Post text copied (sample)">Copy post text</button><button class="btn" data-act="toast" data-msg="Verify link copied (sample)">Copy verify link</button></div>
+    <div class="note">Mockup only. The domain learn.concret.io is a placeholder; the organisation ID comes from the Concretio LinkedIn page.</div>
+  </div>
+</div>
+
+<div class="modal-bg" id="dlg"><div class="modal" id="dlg-body"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* ===== Shared in-memory model. Nothing is saved: a reload resets everything. ===== */
+const TODAY = new Date(2026,10,27);
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MONTHS_LONG = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const fmt = d => d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear();
+const TODAY_STR = fmt(TODAY);
+const parseISO = s => { if(!s) return null; const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); };
+const parseStr = s => { const [d,mo,y]=s.split(' '); return new Date(+y, MONTHS.indexOf(mo), +d); };
+const fmtDue = s => s ? fmt(parseISO(s)) : 'None';
+const daysBetween = (a,b) => Math.round((b-a)/86400000);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let UID = 100; const nid = p => p + (++UID);
+let CIDN = 8900;
+const $ = id => document.getElementById(id);
+
+function toast(msg){
+  const t=$('toast'); t.textContent=msg; t.classList.add('on');
+  clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove('on'),2800);
+}
+function openDlg(html){ $('dlg-body').innerHTML=html; $('dlg').classList.add('on'); }
+function closeDlg(){ document.querySelectorAll('.modal-bg').forEach(m=>m.classList.remove('on')); }
+
+/* ---------- people (org data would come from Zoho People or a CSV import) ---------- */
+const ME_ID = 'am';
+const PEOPLE = [
+  {id:'rv',av:'RV',name:'Rohan Verma',role:'QA Engineer',dept:'Delivery',team:'pod',last:'Today'},
+  {id:'pn',av:'PN',name:'Priya Nair',role:'Salesforce Admin',dept:'Delivery',team:'pod',last:'Yesterday'},
+  {id:'am',av:'AM',name:'Aarav Mehta',role:'AI Engineer',dept:'Delivery',team:'pod',last:'Today'},
+  {id:'dk',av:'DK',name:'Dev Kulkarni',role:'AI Engineer',dept:'Delivery',team:'pod',last:'19 days ago'},
+  {id:'ts',av:'TS',name:'Tara Sen',role:'QA Engineer',dept:'Delivery',team:'pod',last:'2 days ago'},
+  {id:'vm',av:'VM',name:'Vikram Menon',role:'Salesforce Developer',dept:'Delivery',team:'pod',last:'Today'},
+  {id:'ir',av:'IR',name:'Isha Rao',role:'QA Engineer',dept:'Delivery',team:'pod',last:'Today',newJoiner:true},
+  {id:'ag',av:'AG',name:'Arjun Ghosh',role:'AI Engineer',dept:'Delivery',team:'pod',last:'3 days ago'},
+  {id:'km',av:'KM',name:'Kabir Malhotra',role:'Marketing Specialist',dept:'Marketing',team:'mkt',last:'Today'},
+  {id:'zk',av:'ZK',name:'Zoya Khan',role:'Marketing Specialist',dept:'Marketing',team:'mkt',last:'4 days ago'},
+  {id:'ab',av:'AB',name:'Ananya Bose',role:'Sales Executive',dept:'Sales',team:'sales',last:'Yesterday'},
+  {id:'rp',av:'RP',name:'Rahul Pillai',role:'Sales Executive',dept:'Sales',team:'sales',last:'12 days ago'},
+];
+const person = id => PEOPLE.find(p=>p.id===id);
+const me = () => person(ME_ID);
+const ROLE_LIST = ['AI Engineer','QA Engineer','Sr. QA Consultant','Salesforce Admin','Salesforce Developer','Sales Executive','Marketing Specialist'];
+const DEPT_LIST = ['Delivery','Sales','Marketing'];
+const CATS = ['AI','QA','Salesforce','Compliance','Onboarding','Sales','Marketing'];
+
+/* ---------- courses ---------- */
+const L = (id,title,mins,inshort,body,extra) => Object.assign({id,title,mins,inshort,body},extra||{});
+const Q = (q,o,a) => ({q,o,a});
+const COURSES = [
+  {id:'cc1',num:1,title:'Understanding AI-Assisted Development',cat:'AI',dept:'Delivery',type:'Recommended',status:'published',author:'FDE Academy',pass:70,badge:'explorer',review:false,
+   desc:'What AI coding agents are good at, where they fail, and how Concretio uses them on client work.',
+   modules:[{title:'Module 1: Understanding AI-Assisted Development',lessons:[
+     L('l11','What an AI coding agent does',12,'An agent reads your repo, plans, edits files and runs commands. You stay the reviewer.','An agent is a loop: read, plan, act, check. It is fast at the first three and only as good at the fourth as the tests you give it.'),
+     L('l12','Where agents go wrong',15,'Agents fail quietly: confident edits, skipped tests, invented APIs.','Most failures come from missing context. If the agent cannot see a rule, it will not follow it.'),
+     L('l13','How we use agents on client work',18,'Client code means client rules: least privilege, small diffs, human review.','Every agent change on a client repo goes through the same review as a human change.')]}],
+   quiz:[Q('Who is accountable for code an agent writes on a client project?',['The agent','The engineer who ships it','The client'],1),
+         Q('What should you do before an agent changes a repo you do not know?',['Read its plan first','Turn on auto accept','Delete the tests'],0)]},
+  {id:'cc2',num:2,title:'Claude Code Fundamentals',cat:'AI',dept:'Delivery',type:'Recommended',status:'published',author:'FDE Academy',pass:70,badge:'prac',review:true,proof:'Day 1 proof',
+   desc:'Install Claude Code, talk to it well, pick the right permission mode and undo safely.',
+   modules:[{title:'Module 2: Claude Code Fundamentals',lessons:[
+     L('l21','Install and first run',10,'Install, sign in, and run your first task in a sample repo.','Use the sample repo from the Academy, not a client repo, for your first run.'),
+     L('l22','Talking to Claude Code',14,'Say what done looks like, not only what to do.','A good request names the goal, the files in scope and how to check the result.'),
+     L('l23','Permission modes',12,'Permission modes decide what Claude Code may do without asking, so pick the strictest mode that still lets you work.','Content blocks from the existing lesson schema render here unchanged: text, callouts, diagrams, exercises and the quiz.',
+       {code:'# sample block\nclaude --permission-mode plan',check:Q('You are reviewing a client repo you have never seen. Which mode do you start in?',['Auto accept edits, to move fast','Plan mode, so Claude reads and proposes before it changes anything','Bypass permissions, because the repo is a copy'],1)}),
+     L('l24','Undo, rewind and safety',11,'Checkpoints let you rewind an edit; git is still your real safety net.','Commit before a large task so you can always get back to a known state.')]}],
+   quiz:[Q('Which mode lets Claude read and propose without editing files?',['Plan mode','Auto accept edits','Bypass permissions'],0),
+         Q('Claude made an edit you do not want. What is the safest first step?',['Rewind to the checkpoint before the edit','Force push the branch','Start a new repo'],0),
+         Q('When is bypassing permissions acceptable?',['On any client repo','In a throwaway sandbox with no secrets','When the deadline is close'],1)]},
+  {id:'cc3',num:3,title:'Mastering the Claude Code Workflow',cat:'AI',dept:'Delivery',type:'Recommended',status:'published',author:'FDE Academy',pass:70,badge:null,review:false,
+   desc:'Plan, build and verify in small steps you can review.',
+   modules:[{title:'Module 3: Mastering the Claude Code Workflow',lessons:[L('l31','Plan, build, verify',14,'Ask for a plan, approve it, then let it build.',''),L('l32','Working in small commits',12,'Small diffs are easy to review and easy to undo.',''),L('l33','Reviewing agent diffs',16,'Read every diff as if a new joiner wrote it.','')]}],
+   quiz:[Q('Why ask for a plan first?',['To catch a wrong approach before code is written','To save tokens only','It is required by git'],0),Q('A good agent diff is...',['Large and complete','Small and reviewable','Unreviewed'],1)]},
+  {id:'cc4',num:4,title:'Context Engineering and Prompting',cat:'AI',dept:'Delivery',type:'Recommended',status:'published',author:'FDE Academy',pass:70,badge:null,review:false,
+   desc:'Give the agent the right context and nothing else.',
+   modules:[{title:'Module 4: Context Engineering and Prompting',lessons:[L('l41','What goes in CLAUDE.md',12,'Project rules the agent must always follow.',''),L('l42','Writing a good task brief',14,'Goal, scope, checks, constraints.',''),L('l43','Keeping context small',10,'More context is not better context.','')]}],
+   quiz:[Q('What belongs in CLAUDE.md?',['Rules that apply to every task','Your shopping list','Secrets'],0),Q('A task brief should include...',['Only the goal','Goal, scope and how to check','Nothing'],1)]},
+  {id:'onb',title:'Company onboarding',cat:'Onboarding',dept:'All',type:'Mandatory',status:'published',author:'People Ops',pass:70,badge:'onb',review:false,
+   desc:'Policies, tools, and how we deliver.',
+   modules:[{title:'Welcome to Concretio',lessons:[L('o1','How we deliver',15,'Small teams, clear owners, client first.',''),L('o2','Tools and access',10,'Google Workspace, Zoho, Slack and the VPN.',''),L('o3','Policies you sign',12,'Code of conduct, leave and data handling.','')]}],
+   quiz:[Q('Where do you request tool access?',['People Ops helpdesk','A client','Nowhere'],0)]},
+  {id:'sec26',title:'Information Security Awareness 2026',cat:'Compliance',dept:'All',type:'Mandatory',status:'published',author:'People Ops',pass:80,badge:null,review:false,
+   desc:'Annual security training, renews every 12 months.',
+   modules:[{title:'Security basics',lessons:[L('s1','Phishing in 2026',8,'AI written phishing reads well. Check the sender and the link.',''),L('s2','Client data handling',8,'Client data stays in client approved systems.',''),L('s3','Passwords and 2FA',5,'Use the password manager and 2FA everywhere.',''),L('s4','Reporting an incident',4,'Report fast; blame never.','')]}],
+   quiz:[Q('You get a payment change request by email from a client. What do you do?',['Pay it','Verify by phone using a known number','Forward to the team'],1),Q('Where may client data be stored?',['Personal Drive','Client approved systems','USB stick'],1)]},
+  {id:'sf1',title:'Agentforce basics (Trailhead)',cat:'Salesforce',dept:'Delivery',type:'Optional',status:'published',author:'Salesforce program owner',pass:70,badge:null,review:false,
+   desc:'Trailhead modules plus a short Concretio check.',
+   modules:[{title:'Agentforce',lessons:[L('f1','Agentforce in one page',10,'Agents, topics, actions and guardrails.',''),L('f2','Topics and actions',15,'Topics route, actions do.',''),L('f3','Prompt templates',15,'Templates ground the model in CRM data.',''),L('f4','Testing an agent',20,'Use the testing center before go live.','')]}],
+   quiz:[Q('What routes a user request to the right behaviour?',['A topic','A dashboard','A report'],0),Q('Where do you test an agent before go live?',['In production','The testing center','Nowhere'],1)]},
+  {id:'pw1',title:'Playwright for AI-assisted QA',cat:'QA',dept:'Delivery',type:'Mandatory',status:'published',author:'QA guild',pass:70,badge:null,review:false,
+   desc:'Playwright with TypeScript, written with help from Claude Code.',
+   modules:[{title:'Basics',lessons:[L('w1','Setup and first test',20,'Install, run, read the report.',''),L('w2','Locators that last',25,'Prefer roles and labels over CSS.',''),L('w3','Page objects in TypeScript',30,'Keep selectors in one place.','')]}],
+   quiz:[Q('Which locator is most stable?',['getByRole','nth-child CSS','XPath by index'],0),Q('Page objects help because...',['Selectors live in one place','Tests run faster always','They remove assertions'],0)]},
+  {id:'pw2',title:'Testing LLM features',cat:'QA',dept:'Delivery',type:'Mandatory',status:'published',author:'QA guild',pass:70,badge:'qa',review:true,proof:'QA capstone',
+   desc:'How to test features whose output changes every run.',
+   modules:[{title:'AI testing',lessons:[L('w4','Why LLM output is hard to assert',20,'Assert properties, not exact strings.',''),L('w5','Rubrics and judges',25,'A rubric turns quality into checks.','')]}],
+   quiz:[Q('For LLM output you usually assert...',['The exact string','Properties and rubric scores','Nothing'],1),Q('A model judge needs...',['A clear rubric','No instructions','A bigger font'],0)]},
+  {id:'pitch',title:'Sales: Concretio pitch',cat:'Sales',dept:'Sales',type:'Optional',status:'draft',author:'Sales lead',pass:70,badge:null,review:false,
+   desc:'Our offers and discovery questions, for Sales and Marketing.',
+   modules:[{title:'The pitch',lessons:[L('p1','Our three offers',10,'Salesforce, AI and QA services.',''),L('p2','Discovery questions',12,'Ask about pain before price.','')]}],
+   quiz:[Q('What comes first in discovery?',['Price','The client pain','Contract terms'],1)]},
+];
+const course = id => COURSES.find(c=>c.id===id);
+const lessonsOf = c => c.modules.reduce((a,m)=>a.concat(m.lessons),[]);
+const courseMins = c => lessonsOf(c).reduce((a,l)=>a+(+l.mins||0),0);
+const lessonNum = (c,lid) => { let out=''; c.modules.forEach((m,mi)=>m.lessons.forEach((l,li)=>{ if(l.id===lid) out=(c.num||mi+1)+'.'+(li+1); })); return out; };
+const badgeById = id => BADGES.find(b=>b.id===id);
+
+/* ---------- learner progress, for the signed in employee (Aarav) ---------- */
+const PROG = {
+  cc1:{done:['l11','l12','l13'],best:100,passed:true,pending:false},
+  cc2:{done:['l21','l22'],best:null,passed:false,pending:false},
+  onb:{done:['o1','o2','o3'],best:100,passed:true,pending:false},
+  sec26:{done:['s1','s2'],best:null,passed:false,pending:false},
+  sf1:{done:['f1'],best:null,passed:false,pending:false},
+};
+const prog = id => PROG[id] || (PROG[id]={done:[],best:null,passed:false,pending:false});
+const itemsOf = c => lessonsOf(c).length + (c.quiz.length?1:0);
+const doneOf = c => { const p=prog(c.id); return lessonsOf(c).filter(l=>p.done.includes(l.id)).length + (c.quiz.length&&p.passed?1:0); };
+const coursePct = c => itemsOf(c) ? Math.round(doneOf(c)/itemsOf(c)*100) : 0;
+const courseDone = c => itemsOf(c)>0 && doneOf(c)===itemsOf(c);
+const WEEK = {lessons:2, quizzes:1, badges:0};
+
+/* ---------- learning paths ---------- */
+const PATHS = [
+  {id:'p-cc',name:'AI Engineer: Claude Code Foundations',courses:['cc1','cc2','cc3','cc4'],aud:{kind:'role',values:['AI Engineer']},type:'Recommended',due:'',by:'Meera Iyer',cert:'Claude Code Foundations',certRule:'Pass the module 1 to 4 checks and a mentor reviews the Day 1 proof',desc:'From first run to a reviewed Day 1 proof.'},
+  {id:'p-qa',name:'QA Engineer: Playwright and AI testing',courses:['pw1','pw2'],aud:{kind:'role',values:['QA Engineer','Sr. QA Consultant']},type:'Mandatory',due:'2026-12-27',by:'Neha Joshi',cert:null,desc:'Playwright, AI testing and a reviewed capstone.'},
+  {id:'p-sf',name:'Salesforce FDE Associate',courses:['sf1'],aud:{kind:'role',values:['Salesforce Admin','Salesforce Developer','AI Engineer']},type:'Optional',due:'',by:'Program owner',cert:null,desc:'Trailhead, Partner Learning Camp, Anthropic Academy.'},
+  {id:'p-onb',name:'Company onboarding',courses:['onb'],aud:{kind:'all',values:[]},type:'Mandatory',due:'',by:'People Ops',cert:'Concretio Company Onboarding',desc:'Policies, tools, how we deliver.'},
+  {id:'p-sec',name:'Information Security Awareness 2026',courses:['sec26'],aud:{kind:'all',values:[]},type:'Mandatory',due:'2026-12-03',by:'People Ops',cert:null,desc:'Annual, renews every 12 months.'},
+];
+const pathById = id => PATHS.find(p=>p.id===id);
+const inAudience = (p,pe) => p.aud.kind==='all' || (p.aud.kind==='role' ? p.aud.values.includes(pe.role) : p.aud.values.includes(pe.dept));
+const pathsFor = pe => PATHS.filter(p=>inAudience(p,pe));
+const myPaths = () => pathsFor(me());
+const audText = a => a.kind==='all' ? 'All employees' : (a.kind==='role'?'Roles: ':'Departments: ')+a.values.join(', ');
+
+/* sample progress for everyone else: pct, or [pct, personal due date] */
+const SAMPLE = {
+  rv:{'p-qa':72,'p-onb':100,'p-sec':100}, pn:{'p-sf':41,'p-onb':100,'p-sec':60},
+  dk:{'p-cc':12,'p-sf':0,'p-onb':100,'p-sec':[10,'2026-11-23']}, ts:{'p-qa':90,'p-onb':100,'p-sec':100},
+  vm:{'p-sf':66,'p-onb':100,'p-sec':100}, ir:{'p-qa':0,'p-onb':[30,'2026-12-10'],'p-sec':0},
+  ag:{'p-cc':100,'p-sf':84,'p-onb':100,'p-sec':100}, km:{'p-onb':100,'p-sec':100}, zk:{'p-onb':100,'p-sec':20},
+  ab:{'p-onb':100,'p-sec':100}, rp:{'p-onb':100,'p-sec':[0,'2026-11-20']},
+};
+function pathPct(p,pid){
+  if(pid===ME_ID){
+    const cs=p.courses.map(course).filter(Boolean); const tot=cs.reduce((a,c)=>a+itemsOf(c),0);
+    return tot ? Math.round(cs.reduce((a,c)=>a+doneOf(c),0)/tot*100) : 0;
+  }
+  const v=(SAMPLE[pid]||{})[p.id]; return Array.isArray(v)?v[0]:(v||0);
+}
+function dueFor(p,pid){ const v=(SAMPLE[pid]||{})[p.id]; return Array.isArray(v)?v[1]:p.due; }
+function statusOf(p,pid){
+  const pct=pathPct(p,pid), due=dueFor(p,pid);
+  if(pct>=100) return 'Completed';
+  if(due && parseISO(due)<TODAY) return 'Overdue';
+  return pct>0?'In progress':'Not started';
+}
+function pathSteps(p){ const cs=p.courses.map(course).filter(Boolean); return {done:cs.reduce((a,c)=>a+doneOf(c),0), total:cs.reduce((a,c)=>a+itemsOf(c),0), mins:cs.reduce((a,c)=>a+Math.round(courseMins(c)*(1-coursePct(c)/100)),0)}; }
+function nextCourse(p){ return p.courses.map(course).filter(Boolean).find(c=>!courseDone(c)) || course(p.courses[0]); }
+function nextLesson(c){ const p=prog(c.id); return lessonsOf(c).find(l=>!p.done.includes(l.id)); }
+
+/* ---------- reports and certificates ---------- */
+const CERT_DATES = {'p-onb':'12 Oct 2026'};
+const LIVE_CERT_IDS = {};
+function certId(pid,pathId){
+  if(pid===ME_ID && LIVE_CERT_IDS[pathId]) return LIVE_CERT_IDS[pathId];
+  if(pid===ME_ID && pathId==='p-onb') return 'CIO-ONB-2026-0412';
+  return 'CIO-C-2026-'+(1100+PEOPLE.findIndex(x=>x.id===pid)*25+PATHS.findIndex(x=>x.id===pathId));
+}
+function reportRows(scope){
+  const rows=[];
+  scope.forEach(pe=>pathsFor(pe).forEach(p=>rows.push({pe,p,pct:pathPct(p,pe.id),status:statusOf(p,pe.id),due:dueFor(p,pe.id)})));
+  return rows;
+}
+function allCerts(){
+  return reportRows(PEOPLE).filter(r=>r.pct>=100 && r.p.cert).map(r=>({
+    id:certId(r.pe.id,r.p.id), holder:r.pe.name, holderId:r.pe.id, name:r.p.cert, pathId:r.p.id,
+    date: r.pe.id===ME_ID ? (CERT_DATES[r.p.id]||TODAY_STR) : (r.p.id==='p-onb'?'15 Oct 2026':'20 Nov 2026'),
+    rule: r.p.certRule || ('Completed every course in the '+r.p.name+' path')}));
+}
+const myCerts = () => allCerts().filter(c=>c.holderId===ME_ID);
+function checkCerts(){
+  const out=[];
+  myPaths().forEach(p=>{ if(p.cert && pathPct(p,ME_ID)>=100 && !CERT_DATES[p.id]){ CERT_DATES[p.id]=TODAY_STR; if(p.id!=='p-onb') LIVE_CERT_IDS[p.id]='CIO-C-2026-'+(++CIDN); out.push(p); } });
+  return out;
+}
+function lookupCredential(raw){
+  const id=String(raw||'').trim().toUpperCase(); if(!id) return null;
+  const b=BADGES.find(x=>x.got && x.cid && x.cid.toUpperCase()===id);
+  if(b) return {kind:'Badge',id:b.cid,name:b.name,holder:me().name,date:b.got,rule:b.rule,badge:b};
+  const c=allCerts().find(x=>x.id.toUpperCase()===id);
+  if(c) return {kind:'Milestone certificate',id:c.id,name:c.name,holder:c.holder,date:c.date,rule:c.rule};
+  return null;
+}
+function exportCSV(rows,file){
+  const head=['Person','Department','Role','Path','Type','Progress %','Status','Due'];
+  const lines=[head].concat(rows.map(r=>[r.pe.name,r.pe.dept,r.pe.role,r.p.name,r.p.type,r.pct,r.status,r.due?fmtDue(r.due):''])).map(a=>a.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(','));
+  const url=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));
+  const a=document.createElement('a'); a.href=url; a.download=file||'learning-report.csv'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  toast('CSV exported: '+rows.length+' rows');
+}
+
+/* ---------- quiz, badges and proof review ---------- */
+function awardBadge(b){ if(!b.got){ b.got=TODAY_STR; b.cid=b.cid||('CIO-B-2026-'+(++CIDN)); WEEK.badges++; } }
+function submitQuiz(c,answers){
+  const right=c.quiz.filter((q,i)=>answers[i]===q.a).length;
+  const score=Math.round(right/c.quiz.length*100);
+  const p=prog(c.id); const out={right,total:c.quiz.length,score,passed:score>=c.pass,badge:null,newBadge:false,pending:false,certs:[]};
+  p.best=Math.max(p.best||0,score);
+  if(out.passed){
+    lessonsOf(c).forEach(l=>{ if(!p.done.includes(l.id)) p.done.push(l.id); });
+    if(!p.passed){ p.passed=true; WEEK.quizzes++; }
+    if(c.badge){
+      const b=badgeById(c.badge); out.badge=b;
+      if(!b.got){ if(c.review){ p.pending=true; out.pending=true; } else { awardBadge(b); out.newBadge=true; } }
+    }
+    out.certs=checkCerts();
+  }
+  return out;
+}
+function markLesson(c,lid){ const p=prog(c.id); if(!p.done.includes(lid)){ p.done.push(lid); WEEK.lessons++; return true; } return false; }
+const REVIEWS = [
+  {pid:'rv',what:'QA capstone: automate the checkout flow',link:'github.com/concretio/qa-capstone/pull/14'},
+  {pid:'ts',what:'QA capstone: test the chat summary feature',link:'github.com/concretio/qa-capstone/pull/17'},
+];
+function pendingReviews(){
+  const live=COURSES.filter(c=>prog(c.id).pending).map(c=>({pid:ME_ID,what:(c.proof||'Proof')+' for '+c.title,link:'github.com/aarav-m/day1-proof',cid:c.id}));
+  return live.concat(REVIEWS);
+}
+function approveReview(pid,cid){
+  if(pid===ME_ID){
+    const c=course(cid); const p=prog(cid); p.pending=false;
+    const b=badgeById(c.badge); awardBadge(b); checkCerts();
+    toast('Approved. '+me().name+' earned '+b.name);
+  } else {
+    const i=REVIEWS.findIndex(r=>r.pid===pid); if(i>=0) REVIEWS.splice(i,1);
+    toast('Approved. '+person(pid).name+' earned the badge');
+  }
+}
+
+/* ---------- course builder draft ---------- */
+let DRAFT=null, BSTEP=0;
+const BSTEPS=['Details','Modules and lessons','Quiz','Badge','Publish'];
+function newDraft(){
+  DRAFT={id:nid('c'),title:'',cat:'AI',dept:'Delivery',type:'Optional',desc:'',modules:[{title:'Module 1',lessons:[]}],quiz:[],pass:70,
+    badgeOn:true,badge:{name:'',glyph:'',color:DEFAULT_BADGE_COLOR,color2:'#8b5cf6',r:'rare',review:false},editing:null,addPath:''};
+  BSTEP=0;
+}
+function draftFromCourse(c){
+  const d=JSON.parse(JSON.stringify(c)); const b=c.badge?badgeById(c.badge):null;
+  d.badgeOn=!!b; d.badge=b?{name:b.name,glyph:b.glyph,color:b.color,color2:b.color2||'#8b5cf6',r:b.r||'rare',review:!!c.review}:{name:'',glyph:'',color:DEFAULT_BADGE_COLOR,color2:'#8b5cf6',r:'rare',review:false};
+  d.editing=c.id; d.addPath=''; DRAFT=d; BSTEP=0;
+}
+function sampleDraft(){
+  Object.assign(DRAFT,{title:'Prompting for Sales Emails',cat:'Sales',dept:'Sales',type:'Optional',desc:'Write first drafts of client emails with Claude, then edit them in your own voice.',pass:70,
+    modules:[{title:'Module 1: Drafting with Claude',lessons:[
+      {id:nid('l'),title:'Give Claude the deal context',mins:8,inshort:'Paste the account notes and the goal of the email before you ask for a draft.',body:'A draft is only as good as the context. Include the client name, the last meeting and what you want them to do next.'},
+      {id:nid('l'),title:'Edit for your own voice',mins:7,inshort:'Cut the filler and keep one clear ask.',body:'Read the draft aloud. If you would not say it, change it.'}]}],
+    quiz:[{q:'What should you give Claude before asking for a sales email?',o:['Only the client name','The deal context and the goal of the email','Nothing, it knows'],a:1},
+          {q:'A good sales email ends with...',o:['Three asks','One clear ask','No ask'],a:1}],
+    badgeOn:true});
+  Object.assign(DRAFT.badge,{name:'Prompt Pro: Sales',glyph:'PP',review:false});
+}
+function draftChecks(d){
+  return [
+    ['Course title', !!d.title.trim()],
+    ['At least one lesson', d.modules.some(m=>m.lessons.length)],
+    ['At least one quiz question', d.quiz.length>0],
+    ['Badge has a name and initials', !d.badgeOn || (!!d.badge.name.trim() && !!d.badge.glyph.trim())],
+  ];
+}
+function commitDraft(status){
+  const d=DRAFT;
+  if(status==='published' && draftChecks(d).some(x=>!x[1])) { toast('Finish the checklist before publishing'); return null; }
+  if(!d.title.trim()) d.title='Untitled course';
+  let badgeId=null;
+  const rule=d.badge.review?'Pass the '+d.title+' quiz and a reviewer approves the proof':'Pass the '+d.title+' quiz ('+d.pass+'% or more)';
+  if(d.badgeOn){
+    const old=d.editing && course(d.editing) && course(d.editing).badge;
+    const fields={name:d.badge.name.trim()||d.title,glyph:(d.badge.glyph||'NB').slice(0,3),color:d.badge.color,color2:d.badge.color2,r:d.badge.r,rule};
+    if(old){ Object.assign(badgeById(old),fields); badgeId=old; }
+    else { badgeId=nid('b'); BADGES.push(Object.assign({id:badgeId,got:null,cid:''},fields)); }
+  }
+  const c={id:d.editing||d.id,num:d.num,title:d.title.trim(),cat:d.cat,dept:d.dept,type:d.type,desc:d.desc,modules:d.modules,quiz:d.quiz,pass:+d.pass||70,
+    badge:badgeId,review:d.badgeOn&&d.badge.review,proof:d.badge.review?'Proof':undefined,status,author:'Neha Joshi',isNew:!d.editing||(course(d.editing)||{}).isNew};
+  const i=COURSES.findIndex(x=>x.id===c.id); if(i>=0) COURSES[i]=c; else COURSES.push(c);
+  if(status==='published' && d.addPath){ const p=pathById(d.addPath); if(p && !p.courses.includes(c.id)) p.courses.push(c.id); }
+  return c;
+}
+
+/* ---------- path builder draft ---------- */
+let PDRAFT=null;
+function newPathDraft(){ PDRAFT={id:nid('p-'),name:'',desc:'',courses:[],cert:true,certName:'',aud:{kind:'role',values:[]},type:'Mandatory',due:'2026-12-31',reminders:'7 days before, on the day, then weekly'}; }
+function pathChecks(d){ return [['Path name',!!d.name.trim()],['At least one course',d.courses.length>0],['Audience picked',d.aud.kind==='all'||d.aud.values.length>0]]; }
+function commitPath(){
+  const d=PDRAFT; if(pathChecks(d).some(x=>!x[1])){ toast('Finish the checklist before saving'); return null; }
+  const p={id:d.id,name:d.name.trim(),desc:d.desc,courses:d.courses.slice(),aud:{kind:d.aud.kind,values:d.aud.values.slice()},type:d.type,due:d.due,by:'Neha Joshi',cert:d.cert?(d.certName.trim()||d.name.trim()):null,isNew:true};
+  PATHS.push(p); checkCerts(); return p;
+}
+
+
+/* ===== Concept A: Campus rendering ===== */
+const DEFAULT_BADGE_COLOR = '#f5ba2f';
+const COLORS = ['#f5ba2f','#1b8be0','#55c58a','#a78bfa','#f59e0b','#22d3ee','#ff6b5b'];
+const badge = (color, glyph, size=64) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
+  <path d="M20 44 L14 62 L24 57 L30 63 L32 46Z" fill="${color}" opacity=".7"/><path d="M44 44 L50 62 L40 57 L34 63 L32 46Z" fill="${color}" opacity=".7"/>
+  <circle cx="32" cy="28" r="22" fill="#0f172a"/><circle cx="32" cy="28" r="18" fill="none" stroke="${color}" stroke-width="3"/>
+  <text x="32" y="34" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="16" fill="${color}">${glyph}</text></svg>`;
+
+const BADGES = [
+  {id:'explorer', name:'Claude Code Explorer', glyph:'CC', color:'#f5ba2f', got:'21 Nov 2026', rule:'Finish Module 1 and pass its knowledge check', cid:'CIO-B-2026-08812'},
+  {id:'onb', name:'Concretio Onboarding', glyph:'ON', color:'#1b8be0', got:'12 Oct 2026', rule:'Complete company onboarding', cid:'CIO-ONB-2026-0412'},
+  {id:'sec', name:'Security Sleuth', glyph:'SS', color:'#55c58a', got:'18 Nov 2026', rule:'Solve 2 security review exercises', cid:'CIO-B-2026-08790'},
+  {id:'champ', name:'Agentblazer Champion', glyph:'AB', color:'#a78bfa', got:'2 Nov 2026', rule:'Trailhead trail, evidence: Trailhead profile link', cid:'CIO-B-2026-08611'},
+  {id:'first', name:'First Steps', glyph:'1', color:'#f59e0b', got:'10 Oct 2026', rule:'Complete your first lesson', cid:'CIO-B-2026-08001'},
+  {id:'prac', name:'Claude Code Practitioner', glyph:'CP', color:'#f5ba2f', got:null, rule:'Pass Module 2 and a mentor approves the Day 1 proof', cid:''},
+  {id:'qa', name:'QA Automation Practitioner', glyph:'QA', color:'#22d3ee', got:null, rule:'Finish the QA path and its reviewed capstone', cid:''},
+  {id:'sfa', name:'Salesforce FDE Associate', glyph:'SF', color:'#1b8be0', got:null, rule:'All required items plus the Agentforce Specialist exam', cid:''},
+];
+const typeCls = t => t==='Mandatory'?'bad':t==='Recommended'?'info':'';
+const short = iso => { if(!iso) return 'None'; const d=parseISO(iso); return d.getDate()+' '+MONTHS[d.getMonth()]; };
+let ROLE='employee', PREV='employee', SCREEN='home', PREV_SCREEN='home';
+
+/* ---------- home ---------- */
+function renderHome(){
+  const mp=myPaths();
+  const mand=mp.filter(p=>p.type==='Mandatory'&&pathPct(p,ME_ID)<100).sort((a,b)=>(a.due||'9999')<(b.due||'9999')?-1:1);
+  const main=mp.find(p=>p.id==='p-cc')||mp.find(p=>p.type!=='Mandatory')||mp[0];
+  const active=mp.filter(p=>{const x=pathPct(p,ME_ID);return x>0&&x<100;}).length;
+  $('home-sub').textContent=`${active} path${active===1?'':'s'} in progress. `+(mand.length?`${mand.length} mandatory path${mand.length>1?'s':''} open, next due ${fmtDue(mand[0].due)}.`:'All mandatory learning is done.');
+  const al=$('home-alert');
+  if(mand[0]){ const p=mand[0], st=pathSteps(p); al.style.display='';
+    al.innerHTML=`<span style="font-size:1.3rem">!</span><div style="flex:1"><b>Mandatory: ${esc(p.name)}</b><div class="small">Assigned by ${esc(p.by)} to ${p.aud.kind==='all'?'all employees':esc(audText(p.aud))}. Due ${fmtDue(p.due)}, ${st.mins} min left.</div></div><button class="btn primary" data-act="open-path" data-id="${p.id}">Resume</button>`;
+  } else al.style.display='none';
+  const st=pathSteps(main), pct=pathPct(main,ME_ID), hrs=st.mins/60;
+  const fin=new Date(TODAY.getTime()+Math.ceil(hrs/3*7)*86400000);
+  let here=false;
+  const steps=main.courses.map(course).filter(Boolean).map((c,i)=>{
+    const done=courseDone(c), p=prog(c.id); let cls='', right='';
+    if(done){ cls='done'; right=p.pending?'<span class="pill warn">Proof in review</span>':'<span class="pill ok">Done</span>'; }
+    else if(!here){ here=true; cls='here'; right=`<button class="btn primary sm" data-act="open-course" data-id="${c.id}">${coursePct(c)>0?'Continue':'Start'}</button>`; }
+    else right=`<button class="btn sm" data-act="open-course" data-id="${c.id}">Open</button>`;
+    const nl=nextLesson(c);
+    const sub=done?`${lessonsOf(c).length} lessons, quiz best ${p.best}%`:(cls==='here'&&nl)?`Next: lesson ${lessonNum(c,nl.id)} ${esc(nl.title)}, then the quiz`:(cls==='here')?'Lessons done, the quiz is next':`${lessonsOf(c).length} lessons, ${c.quiz.length} quiz questions, about ${courseMins(c)} min`;
+    return `<div class="step ${cls}"><span class="dot">${done?'&#10003;':i+1}</span><div class="t"><b>${main.id==='p-cc'?'Module '+(i+1)+': ':''}${esc(c.title)}</b><small>${sub}</small></div>${right}</div>`;
+  }).join('');
+  const myC=myCerts().find(c=>c.pathId===main.id);
+  const cert=main.cert?`<div class="step gate ${myC?'done':''}"><span class="dot">&#9733;</span><div class="t"><b>Milestone: ${esc(main.cert)} certificate</b><small>${esc(main.certRule||'Complete every course in this path')}</small></div>${myC?`<button class="btn sm" data-act="open-cert" data-id="${myC.id}">View certificate</button>`:'<span class="pill acc">Certificate</span>'}</div>`:'';
+  $('home-main').innerHTML=`<div class="row spread"><div><div class="kicker">Learning path, assigned by ${esc(main.by)}</div><h2>${esc(main.name)}</h2></div><span class="pill ${typeCls(main.type)}">${main.type}</span></div>
+    <div class="row" style="gap:14px;margin:6px 0 4px"><div class="bar ${pct>=100?'ok':''}" style="flex:1"><i style="width:${pct}%"></i></div><b>${pct}%</b></div>
+    <div class="small muted">${st.done} of ${st.total} steps done. ${pct<100?`About ${hrs<1?Math.round(st.mins)+' min':hrs.toFixed(1)+' hours'} left at your pace of 3 hours a week: finish around ${fmt(fin)}.`:'Path complete.'}</div>
+    <div class="stepper">${steps}${cert}</div>`;
+  $('home-others').innerHTML=mp.filter(p=>p!==main).map(p=>{const x=pathPct(p,ME_ID); const d=dueFor(p,ME_ID); const done=x>=100;
+    return `<tr><td><a href="#" data-act="open-path" data-id="${p.id}"><b>${esc(p.name)}</b></a> ${p.isNew?'<span class="pill acc">New</span>':''}<div class="small muted">${esc(p.desc||'')}</div></td><td><span class="pill ${typeCls(p.type)}">${p.type}</span></td>
+    <td style="width:160px"><div class="bar ${done?'ok':''}"><i style="width:${x}%"></i></div><span class="small">${done?'Done':x+'%'}</span></td>
+    <td>${done?`<span class="small muted">Done${CERT_DATES[p.id]?' '+CERT_DATES[p.id].split(' ').slice(0,2).join(' '):''}</span>`:d?`<span class="pill ${statusOf(p,ME_ID)==='Overdue'?'bad':'warn'}">${short(d)}</span>`:'<span class="small muted">None</span>'}</td></tr>`;}).join('');
+  const lb=BADGES.filter(b=>b.got).sort((a,b)=>parseStr(b.got)-parseStr(a.got))[0];
+  $('home-latest').innerHTML=`<div class="kicker">Latest badge</div><div class="row" style="margin-top:8px">${badge(lb.color,lb.glyph,52)}<div><b>${esc(lb.name)}</b><div class="small muted">Earned ${lb.got}</div></div></div><button class="btn li sm" style="margin-top:10px" data-share="${lb.id}">Add to LinkedIn profile</button>`;
+  $('wk-lessons').textContent=WEEK.lessons; $('wk-quizzes').textContent=WEEK.quizzes;
+}
+
+/* ---------- catalog ---------- */
+let CATF='All', CATQ='';
+function renderCatalog(){
+  const pub=COURSES.filter(c=>c.status==='published');
+  const cats=['All'].concat(CATS.filter(x=>pub.some(c=>c.cat===x)));
+  if(!cats.includes(CATF)) CATF='All';
+  $('cat-chips').innerHTML=cats.map(x=>`<span class="chip ${x===CATF?'on':''}" data-act="cat-filter" data-v="${esc(x)}">${esc(x)}</span>`).join('');
+  renderCatalogGrid();
+}
+function renderCatalogGrid(){
+  const q=CATQ.toLowerCase();
+  const list=COURSES.filter(c=>c.status==='published'&&(CATF==='All'||c.cat===CATF)&&(c.title+' '+c.desc).toLowerCase().includes(q));
+  $('cat-count').textContent=list.length+' course'+(list.length===1?'':'s');
+  $('cat-grid').innerHTML=list.map(c=>{const pct=coursePct(c), b=c.badge&&badgeById(c.badge);
+    return `<div class="card"><div class="row spread"><div class="row" style="gap:6px"><span class="pill">${esc(c.cat)}</span><span class="pill ${typeCls(c.type)}">${c.type}</span></div>${c.isNew?'<span class="pill acc">New</span>':''}</div>
+    <h3 style="margin-top:10px">${esc(c.title)}</h3><p class="small muted">${esc(c.desc)}</p>
+    <div class="small muted">${lessonsOf(c).length} lessons, ${courseMins(c)} min, quiz of ${c.quiz.length}</div>
+    ${b?`<div class="row small" style="margin-top:8px">${badge(b.color,b.glyph,30)}<span>Earns <b>${esc(b.name)}</b>${b.got?' (earned)':''}</span></div>`:'<div class="small muted" style="margin-top:8px">No badge, counts towards paths</div>'}
+    <div class="row" style="margin-top:10px"><div class="bar ${pct>=100?'ok':''}" style="flex:1"><i style="width:${pct}%"></i></div><span class="small">${pct}%</span></div>
+    <button class="btn ${pct>=100?'':'primary'} sm" style="margin-top:10px" data-act="open-course" data-id="${c.id}">${pct>=100?'Review':pct>0?'Continue':'Start'}</button></div>`;}).join('')||'<div class="card muted">No courses match.</div>';
+}
+
+/* ---------- lesson player ---------- */
+let CUR={cid:'cc2',lid:'l23'}; const CHECK={};
+function openCourse(cid,lid){ const c=course(cid); const ls=lessonsOf(c); CUR={cid,lid:lid||(nextLesson(c)||ls[ls.length-1]||{}).id}; go('course'); }
+function renderCourse(){
+  const c=course(CUR.cid), ls=lessonsOf(c), p=prog(c.id);
+  let idx=ls.findIndex(l=>l.id===CUR.lid); if(idx<0){ idx=0; CUR.lid=ls[0]&&ls[0].id; }
+  const l=ls[idx]; const pathOf=myPaths().find(x=>x.courses.includes(c.id)); const b=c.badge&&badgeById(c.badge);
+  $('course-crumb').textContent=`My courses / ${pathOf?pathOf.name:'Catalog'} / ${c.title}`;
+  $('course-outline').innerHTML=c.modules.map(m=>`<div class="kicker" style="padding:4px 10px">${esc(m.title)}</div>`+m.lessons.map(x=>{const d=p.done.includes(x.id);
+      return `<a href="#" class="${l&&x.id===l.id?'on':''}" data-act="open-lesson" data-id="${x.id}"><span class="ck ${d?'d':''}">${d?'&#10003;':''}</span>${lessonNum(c,x.id)} ${esc(x.title)}</a>`;}).join('')).join('')
+    +`<a href="#" data-act="open-quiz" data-id="${c.id}"><span class="ck ${p.passed?'d':''}">${p.passed?'&#10003;':''}</span>Quiz: ${c.quiz.length} questions${p.best!=null?' (best '+p.best+'%)':''}</a>`
+    +(c.review?`<a href="#" data-act="toast" data-msg="The proof is a link to your work, for example a pull request. A mentor reviews it before the badge is issued."><span class="ck ${p.pending||(b&&b.got)?'d':''}">${p.pending||(b&&b.got)?'&#10003;':''}</span>Assignment: ${esc(c.proof||'Proof')}${p.pending?' (in review)':''}</a>`:'');
+  if(!l){ $('course-lesson').innerHTML='<p class="muted">This course has no lessons yet.</p>'; }
+  else {
+    const done=p.done.includes(l.id), ch=CHECK[l.id];
+    $('course-lesson').innerHTML=`<div class="row spread"><div class="kicker">Lesson ${lessonNum(c,l.id)}, ${l.mins} min</div><span class="pill ${done?'ok':''}">${done?'Done':(idx+1)+' of '+ls.length}</span></div>
+      <h1 style="font-size:1.4rem">${esc(l.title)}</h1>
+      ${l.inshort?`<div class="inshort"><b>In short:</b> ${esc(l.inshort)}</div>`:''}
+      ${(l.body||'Sample lesson text. Real lessons come from the course author or from src/content/modules.').split('\n\n').map(x=>`<p>${esc(x)}</p>`).join('')}
+      ${l.code?`<div class="code">${esc(l.code)}</div>`:''}
+      ${l.check?`<div class="subcard" style="margin-top:12px"><div class="kicker">Exercise</div><b>${esc(l.check.q)}</b><div style="margin-top:8px">${l.check.o.map((o,i)=>`<button class="qopt ${ch==null?'':(i===l.check.a?'right':(i===ch?'wrong':''))}" data-act="check" data-i="${i}">${esc(o)}</button>`).join('')}</div>${ch==null?'':ch===l.check.a?'<span class="pill ok">Correct</span>':'<span class="pill bad">Not quite, see the highlighted answer</span>'}</div>`:''}
+      <p style="margin-top:12px" class="muted small">Sample content only.</p>
+      <div class="row spread" style="margin-top:14px">
+        <button class="btn" data-act="prev-lesson" ${idx===0?'disabled':''}>Previous</button>
+        <div class="row"><button class="btn" data-act="mark-done">${done?'Mark as not done':'Mark as done'}</button><button class="btn primary" data-act="next-lesson">${idx===ls.length-1?(p.passed?'Done, review the quiz':'Done, take the quiz'):'Next lesson'}</button></div>
+      </div>`;
+  }
+  const pct=coursePct(c);
+  $('course-side').innerHTML=`<div class="card"><div class="kicker">Course progress</div><div class="row" style="margin:6px 0"><div class="bar ${pct>=100?'ok':''}" style="flex:1"><i style="width:${pct}%"></i></div><b>${pct}%</b></div><div class="small muted">Finish the lessons and pass the quiz (${c.pass}% to pass) to complete the course.</div></div>
+    <div class="card"><div class="kicker">You will earn</div>${b?`<div class="row" style="margin-top:8px">${badge(b.color,b.glyph,48)}<div><b class="small">${esc(b.name)}</b><div class="small muted">${b.got?'Earned '+b.got:p.pending?'Proof sent, waiting for mentor review':esc(b.rule)}</div></div></div>`:'<div class="small muted" style="margin-top:6px">No badge on this course. It counts towards your path.</div>'}</div>
+    <div class="card"><div class="kicker">Assigned by</div><div class="small" style="margin-top:4px">${pathOf?`<b>${esc(pathOf.by)}</b> through the path ${esc(pathOf.name)}. ${pathOf.type}${pathOf.due?', due '+fmtDue(pathOf.due):''}.`:'Self enrolled from the catalog.'}</div></div>`;
+}
+
+/* ---------- quiz player ---------- */
+let QZ={cid:'cc2',ans:{},res:null};
+function openQuiz(cid){ QZ={cid,ans:{},res:null}; go('quiz'); }
+function renderQuiz(){
+  const c=course(QZ.cid), r=QZ.res, p=prog(c.id), b=c.badge&&badgeById(c.badge);
+  const pathOf=myPaths().find(x=>x.courses.includes(c.id));
+  $('quiz-crumb').textContent=`My courses / ${c.title} / Quiz`;
+  const qs=c.quiz.map((q,i)=>`<div class="subcard"><b>${i+1}. ${esc(q.q)}</b><div style="margin-top:8px">${q.o.map((o,j)=>{let cls=''; if(r){ if(j===q.a) cls='right'; else if(QZ.ans[i]===j) cls='wrong'; } else if(QZ.ans[i]===j) cls='pick';
+      return `<button class="qopt ${cls}" data-act="pick" data-q="${i}" data-o="${j}" ${r?'disabled':''}>${'ABC'[j]||''}. ${esc(o)}</button>`;}).join('')}</div></div>`).join('');
+  const answered=Object.keys(QZ.ans).length;
+  $('quiz-main').innerHTML=`<div class="row spread"><div class="kicker">Quiz, ${c.quiz.length} questions, pass mark ${c.pass}%</div><span class="pill">${r?'Submitted':answered+' of '+c.quiz.length+' answered'}</span></div>
+    <h1 style="font-size:1.4rem">${esc(c.title)}</h1>${qs}
+    ${r?`<div class="row spread"><button class="btn" data-act="open-course" data-id="${c.id}">Back to lessons</button><button class="btn" data-act="retry-quiz">Take it again</button></div>`
+      :`<div class="row spread"><button class="btn" data-act="open-course" data-id="${c.id}">Back to lessons</button><button class="btn primary" data-act="submit-quiz" ${answered<c.quiz.length?'disabled':''}>Submit answers</button></div>`}`;
+  let side='';
+  if(!r){
+    side=`<div class="card"><div class="kicker">How it works</div><div class="small" style="margin-top:6px">Answer every question, then submit. You need ${c.pass}% to pass. Passing completes the course${pathOf?' and moves your path':''}.</div>${p.best!=null?`<div class="small muted" style="margin-top:6px">Your best so far: ${p.best}%</div>`:''}</div>
+      <div class="card"><div class="kicker">You will earn</div>${b?`<div class="row" style="margin-top:8px">${badge(b.color,b.glyph,48)}<div><b class="small">${esc(b.name)}</b><div class="small muted">${b.got?'Already earned '+b.got:esc(b.rule)}</div></div></div>`:'<div class="small muted" style="margin-top:6px">No badge on this course.</div>'}</div>`;
+  } else if(r.passed){
+    const pp=pathOf?pathPct(pathOf,ME_ID):null;
+    side=`<div class="card result-ok"><div class="kicker">Result</div><div class="stat">${r.score}%</div><span class="pill ok">Passed, ${r.right} of ${r.total} correct</span>
+        <div class="small" style="margin-top:10px">Course progress</div><div class="bar ok"><i style="width:${coursePct(c)}%"></i></div>
+        ${pathOf?`<div class="small" style="margin-top:8px">${esc(pathOf.name)}: ${pp}%</div><div class="bar ${pp>=100?'ok':''}"><i style="width:${pp}%"></i></div>`:''}
+        <div class="row" style="margin-top:12px"><button class="btn primary sm" data-go="home">Back to home</button>${pathOf&&pp<100?`<button class="btn sm" data-act="open-path" data-id="${pathOf.id}">Next in path</button>`:''}</div></div>
+      ${r.badge?`<div class="card" style="text-align:center"><div class="kicker">${r.newBadge?'Badge earned':r.pending?'Badge waiting for review':'Badge'}</div><div style="margin-top:8px">${badge(r.badge.color,r.badge.glyph,96)}</div><h3>${esc(r.badge.name)}</h3>
+        ${r.newBadge?`<div class="small muted">Credential ID ${r.badge.cid}</div><div class="grid" style="gap:8px;margin-top:10px"><button class="btn li sm" data-share="${r.badge.id}">Add to LinkedIn profile</button><button class="btn sm" data-go="badges">See it in Badges</button></div>`
+          :r.pending?`<div class="small">Your ${esc(c.proof||'proof')} went to Meera Iyer for review. The badge is issued when she approves it.</div><div class="small muted" style="margin-top:6px">To try it: View as Manager, My team, Review proof.</div>`
+          :`<div class="small muted">Already earned ${r.badge.got}.</div>`}</div>`:''}
+      ${r.certs.map(pt=>{const ce=myCerts().find(x=>x.pathId===pt.id);return `<div class="card"><div class="kicker">Milestone certificate issued</div><b>${esc(pt.cert)}</b><div class="small muted">ID ${ce?ce.id:''}</div><button class="btn primary sm" style="margin-top:8px" data-act="open-cert" data-id="${ce?ce.id:''}">View certificate</button></div>`;}).join('')}`;
+  } else {
+    side=`<div class="card result-bad"><div class="kicker">Result</div><div class="stat">${r.score}%</div><span class="pill bad">Not passed, ${c.pass}% needed</span><div class="small" style="margin-top:8px">${r.right} of ${r.total} correct. Review the lessons and try again; only your best score counts.</div>
+      <div class="row" style="margin-top:12px"><button class="btn primary sm" data-act="retry-quiz">Try again</button><button class="btn sm" data-act="open-course" data-id="${c.id}">Review lessons</button></div></div>`;
+  }
+  $('quiz-side').innerHTML=side;
+}
+
+/* ---------- badges and certificates ---------- */
+let BSEL='explorer', BF='all';
+function renderBadges(sel){
+  if(sel) BSEL=sel;
+  const earned=BADGES.filter(b=>b.got).length;
+  $('badge-chips').innerHTML=[['all','All'],['earned','Earned ('+earned+')'],['progress','In progress'],['cert','Certificates']].map(([k,n])=>`<span class="chip ${BF===k?'on':''}" data-act="bfilter" data-v="${k}">${n}</span>`).join('');
+  const list=BADGES.filter(b=>BF==='all'||BF==='cert'||(BF==='earned'?b.got:!b.got));
+  $('badge-grid').style.display=BF==='cert'?'none':'';
+  $('badge-grid').innerHTML=list.map(b=>`<div class="bcard ${b.got?'':'locked'} ${b.id===BSEL?'sel':''}" data-b="${b.id}">${badge(b.color,b.glyph)}<b>${esc(b.name)}</b><small>${b.got?'Earned '+b.got:'Not yet earned'}</small></div>`).join('');
+  const b=badgeById(BSEL)||BADGES[0];
+  const src=COURSES.find(c=>c.badge===b.id); const pend=src&&prog(src.id).pending; const pct=src?coursePct(src):35;
+  $('badge-detail').innerHTML=`<div style="text-align:center">${badge(b.color,b.glyph,110)}</div>
+    <h2 style="text-align:center;margin-top:8px">${esc(b.name)}</h2>
+    <div style="text-align:center;margin-bottom:10px">${b.got?'<span class="pill ok">Earned '+b.got+'</span>':pend?'<span class="pill warn">Proof in review</span>':'<span class="pill">Not yet earned</span>'}</div>
+    <div class="small"><b>How it is earned:</b> ${esc(b.rule)}</div>
+    ${b.got?`<div class="small" style="margin-top:6px"><b>Credential ID:</b> ${b.cid}</div>
+    <div class="grid" style="margin-top:14px;gap:8px"><button class="btn li" data-share="${b.id}">Add to LinkedIn profile</button><button class="btn" data-act="verify-open" data-id="${b.cid}">Open public verify page</button><button class="btn" data-act="toast" data-msg="Verify link copied: learn.concret.io/verify/${b.cid}">Copy public verify link</button><button class="btn" data-act="toast" data-msg="Badge image downloaded (sample)">Download image</button></div>`:
+    `<div class="bar" style="margin-top:12px"><i style="width:${pct}%"></i></div><div class="small muted" style="margin-top:4px">${src?esc(src.title)+': '+pct+'%':'External evidence needed'}</div><button class="btn primary" style="margin-top:12px;width:100%" ${src?`data-act="open-course" data-id="${src.id}"`:'data-go="catalog"'}>Work towards it</button>`}`;
+  const mine=myCerts(), open=myPaths().filter(p=>p.cert&&pathPct(p,ME_ID)<100);
+  $('cert-shelf').innerHTML=mine.map(c=>`<div class="cert"><div class="kicker">Certificate of completion</div><h3>${esc(c.name)}</h3><div class="small muted">Awarded to ${esc(c.holder)}, ${c.date}</div><div class="small" style="margin-top:8px">ID ${c.id}</div>
+      <div class="row" style="margin-top:10px"><button class="btn sm" data-act="open-cert" data-id="${c.id}">View certificate</button><button class="btn li sm" data-act="share-cert" data-id="${c.id}">Add to profile</button></div></div>`).join('')
+    +open.map(p=>{const x=pathPct(p,ME_ID);return `<div class="cert" style="opacity:.65"><div class="kicker">Milestone, ${x}% there</div><h3>${esc(p.cert)}</h3><div class="small muted">${esc(p.certRule||'Complete every course in '+p.name)}</div><div class="bar" style="margin-top:12px"><i style="width:${x}%"></i></div></div>`;}).join('');
+}
+let CERT_SEL=null;
+function renderCert(){
+  const c=allCerts().find(x=>x.id===CERT_SEL)||myCerts()[0]; CERT_SEL=c.id;
+  $('cert-h').textContent=c.name;
+  $('cert-doc').innerHTML=`<div class="cert-doc"><div class="wordmark" style="color:var(--navy)">concret<span>.</span>io</div><div class="kicker" style="margin-top:14px">Certificate of completion</div><h1>${esc(c.name)}</h1>
+    <div class="muted">This certifies that</div><h2 style="font-size:1.5rem;margin:6px 0">${esc(c.holder)}</h2><div class="muted">completed the milestone on ${c.date}</div>
+    <div class="small" style="margin-top:14px">${esc(c.rule)}</div>
+    <div class="row spread wrap" style="margin-top:28px;text-align:left"><div class="small"><b>Neha Joshi</b><div class="muted">People Ops, L&amp;D</div></div><div class="small" style="text-align:right"><b>ID ${c.id}</b><div class="muted">learn.concret.io/verify/${c.id}</div></div></div></div>`;
+  $('cert-side').innerHTML=`<div class="card"><div class="kicker">Details</div><table><tr><td class="small muted">Holder</td><td class="small">${esc(c.holder)}</td></tr><tr><td class="small muted">Issued</td><td class="small">${c.date}</td></tr><tr><td class="small muted">Credential ID</td><td class="small">${c.id}</td></tr></table>
+    <div class="grid" style="gap:8px;margin-top:12px"><button class="btn primary" data-act="toast" data-msg="${c.id}.pdf generated (sample, not saved)">Download PDF</button>${c.holderId===ME_ID?`<button class="btn li" data-act="share-cert" data-id="${c.id}">Add to LinkedIn profile</button>`:''}<button class="btn" data-act="verify-open" data-id="${c.id}">Open public verify page</button></div></div>
+    <div class="card small muted">Milestones are kept to 3 to 5 per company so a certificate still means something.</div>`;
+}
+function shareCred(name,got,cid){
+  const full='Concretio '+name, url='https://learn.concret.io/verify/'+cid; const parts=got.split(' '); const mi=MONTHS.indexOf(parts[1]);
+  $('sh-name').textContent=full; $('sh-id').textContent=cid; $('sh-url').textContent=url; $('sh-date').textContent=MONTHS_LONG[mi]+' '+parts[2];
+  $('sh-link').textContent='https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name='+encodeURIComponent(full)+'&organizationId=<CONCRETIO_LINKEDIN_ORG_ID>&issueYear='+parts[2]+'&issueMonth='+(mi+1)+'&certUrl='+encodeURIComponent(url)+'&certId='+cid;
+  $('share').classList.add('on');
+}
+function share(id){ const b=badgeById(id)||BADGES[0]; if(!b.got){ toast('Earn the badge first'); return; } shareCred(b.name,b.got,b.cid); }
+
+/* ---------- public verify page ---------- */
+let VID='';
+function renderVerify(){
+  const r=VID?lookupCredential(VID):null;
+  const samples=BADGES.filter(b=>b.got).slice(0,3).map(b=>b.cid).concat(allCerts().slice(0,2).map(c=>c.id));
+  $('pub-body').innerHTML=`<div class="kicker">learn.concret.io/verify</div><h1>Verify a Concretio credential</h1><p class="muted">Anyone can check a badge or certificate here: recruiters, clients, LinkedIn visitors. Enter the credential ID printed on it.</p>
+    <div class="card"><div class="row"><input class="input" id="verify-q" style="flex:1" placeholder="For example CIO-B-2026-08812" value="${esc(VID)}"><button class="btn primary" data-act="verify-go">Verify</button></div>
+    <div class="small muted" style="margin-top:8px">Sample IDs: ${samples.map(s=>`<a href="#" data-act="verify-id" data-id="${s}">${s}</a>`).join(', ')}</div></div>
+    <div style="margin-top:16px">${!VID?'':r?`<div class="verified"><div class="row spread"><span class="pill ok">&#10003; Verified credential</span><span class="small muted">${r.kind}</span></div>
+      <div class="row" style="margin-top:12px;gap:16px">${r.badge?badge(r.badge.color,r.badge.glyph,84):'<div class="avatar" style="width:72px;height:72px;font-size:1.6rem">&#9733;</div>'}<div><h2>${esc(r.name)}</h2><div class="muted">Issued to <b>${esc(r.holder)}</b> by Concretio on ${r.date}</div></div></div>
+      <table style="margin-top:12px"><tr><td class="small muted">Credential ID</td><td class="small">${r.id}</td></tr><tr><td class="small muted">How it is earned</td><td class="small">${esc(r.rule)}</td></tr><tr><td class="small muted">Status</td><td class="small">Valid, not revoked</td></tr></table>
+      <div class="small muted" style="margin-top:10px">Concretio issues badges only on verified completion: a passed quiz, a reviewed proof or checked evidence.</div></div>`
+      :`<div class="card result-bad"><span class="pill bad">Not found</span><p style="margin-top:8px">No credential has the ID <b>${esc(VID)}</b>. Check the ID on the certificate or badge, or contact people-ops@concret.io.</p></div>`}</div>
+    <div class="note">Mockup only. The real page is one read only public route per credential ID, outside the Google SSO wall.</div>`;
+}
+
+/* ---------- manager team ---------- */
+let TF='all', TQ=''; const NUDGED=new Set();
+function teamData(){
+  return PEOPLE.filter(p=>p.team==='pod').map(pe=>{
+    const ps=pathsFor(pe); const main=pe.newJoiner?pathById('p-onb'):(ps.find(p=>p.aud.kind!=='all')||ps[0]);
+    const mand=ps.filter(p=>p.type==='Mandatory'); const over=mand.filter(p=>statusOf(p,pe.id)==='Overdue');
+    const open=mand.filter(p=>pathPct(p,pe.id)<100&&dueFor(p,pe.id)).sort((a,b)=>dueFor(a,pe.id)<dueFor(b,pe.id)?-1:1);
+    let mst,mcls;
+    if(over.length){ mst='Overdue '+daysBetween(parseISO(dueFor(over[0],pe.id)),TODAY)+' days'; mcls='bad'; }
+    else if(open.length){ mst='Due '+short(dueFor(open[0],pe.id)); mcls='warn'; }
+    else { mst='Done'; mcls='ok'; }
+    const soon=open.some(p=>daysBetween(TODAY,parseISO(dueFor(p,pe.id)))<=7);
+    const rev=pendingReviews().find(r=>r.pid===pe.id);
+    return {pe,main,pct:pathPct(main,pe.id),mst,mcls,over:over.length>0,attention:over.length>0||soon,open:open.length>0,rev};
+  });
+}
+function renderTeam(){
+  const d=teamData();
+  const att=d.filter(x=>x.attention).length, revs=d.filter(x=>x.rev).length, over=d.filter(x=>x.over).length;
+  $('team-kpis').innerHTML=`<div class="card"><div class="small muted">Mandatory on track</div><div class="stat">${d.length-over}/${d.length}</div><div class="bar ok"><i style="width:${Math.round((d.length-over)/d.length*100)}%"></i></div></div>
+    <div class="card"><div class="small muted">Overdue</div><div class="stat" style="color:var(--bad)">${over}</div><div class="small muted">mandatory paths</div></div>
+    <div class="card"><div class="small muted">Proofs to review</div><div class="stat">${revs}</div><div class="small muted">badges waiting on you</div></div>
+    <div class="card"><div class="small muted">Badges this quarter</div><div class="stat">${14+WEEK.badges}</div><div class="small muted">${2+Object.keys(LIVE_CERT_IDS).length} certificates</div></div>`;
+  $('team-chips').innerHTML=[['all','Everyone'],['attention','Needs attention ('+att+')'],['mand','Mandatory'],['proofs','Proofs to review ('+revs+')']].map(([k,n])=>`<span class="chip ${TF===k?'on':''}" data-act="team-filter" data-v="${k}">${n}</span>`).join('');
+  renderTeamRows();
+}
+function renderTeamRows(){
+  const q=TQ.toLowerCase();
+  const rows=teamData().filter(x=>(TF==='all'||(TF==='attention'&&x.attention)||(TF==='mand'&&x.open)||(TF==='proofs'&&x.rev))&&x.pe.name.toLowerCase().includes(q));
+  $('team-rows').innerHTML=rows.map(x=>{const late=x.pe.last.includes('19')||x.pe.last.includes('12 days');
+    const act=x.rev?`<button class="btn sm" data-act="review" data-id="${x.pe.id}">Review proof</button>`:x.over?(NUDGED.has(x.pe.id)?'<button class="btn sm" disabled>Nudged</button>':`<button class="btn sm primary" data-act="nudge" data-id="${x.pe.id}">Nudge</button>`):`<button class="btn sm" data-act="view-person" data-id="${x.pe.id}">View</button>`;
+    return `<tr><td><div class="who"><span class="avatar">${x.pe.av}</span><div><b>${esc(x.pe.name)}</b><div class="small muted">${esc(x.pe.role)}${x.pe.newJoiner?' (new joiner)':''}</div></div></div></td>
+    <td class="small">${esc(x.main.name)}</td>
+    <td style="width:150px"><div class="bar ${x.pct>=90?'ok':''}"><i style="width:${x.pct}%"></i></div><span class="small">${x.pct}%</span></td>
+    <td><span class="pill ${x.mcls}">${x.mst}</span></td>
+    <td class="small ${late?'':'muted'}" style="${late?'color:var(--bad)':''}">${x.pe.last}</td><td>${act}</td></tr>`;}).join('')||'<tr><td colspan="6" class="muted small">Nobody matches this filter.</td></tr>';
+  const att=teamData().filter(x=>x.attention).length; $('team-cnt').textContent=att; $('team-cnt').style.display=att?'':'none';
+}
+function openReview(pid){
+  const r=pendingReviews().find(x=>x.pid===pid); const pe=person(pid);
+  openDlg(`<div class="row spread"><h2>Review proof</h2><button class="btn sm" data-close>Close</button></div>
+    <div class="who" style="margin:8px 0"><span class="avatar">${pe.av}</span><div><b>${esc(pe.name)}</b><div class="small muted">${esc(pe.role)}</div></div></div>
+    <div class="field"><label>Submitted</label><div class="input">${esc(r.what)}</div></div>
+    <div class="field"><label>Evidence link</label><div class="url">${esc(r.link)}</div></div>
+    <div class="field"><label>Comment (optional)</label><textarea class="input" placeholder="What was good, what to fix"></textarea></div>
+    <div class="row spread"><button class="btn" data-act="sendback">Send back</button><button class="btn primary" data-act="approve" data-id="${pid}" data-c="${r.cid||''}">Approve and issue badge</button></div>`);
+}
+
+/* ---------- reports ---------- */
+let RF={dept:'All',path:'All',status:'All',q:''}, RTAB='progress';
+const scopePeople=()=>ROLE==='admin'?PEOPLE:PEOPLE.filter(p=>p.team==='pod');
+function filteredRows(){ const q=RF.q.toLowerCase(); return reportRows(scopePeople()).filter(r=>(RF.dept==='All'||r.pe.dept===RF.dept)&&(RF.path==='All'||r.p.id===RF.path)&&(RF.status==='All'||r.status===RF.status)&&r.pe.name.toLowerCase().includes(q)); }
+function renderReports(){
+  const adm=ROLE==='admin';
+  $('rep-h').textContent=adm?'Learning reports: all departments':'Team report: Delivery AI and QA pod';
+  $('rep-sub').textContent=(adm?PEOPLE.length+' people in '+DEPT_LIST.length+' departments.':'Your 8 direct reports.')+' Completion and due dates only; quiz answers stay private.';
+  $('rep-tabs').innerHTML=[['progress','Progress'],['certs','Certificates issued']].map(([k,n])=>`<span class="chip ${RTAB===k?'on':''}" data-act="rtab" data-v="${k}">${n}</span>`).join('');
+  const sel=(k,label,opts,dis)=>`<div class="field" style="margin:0"><label>${label}</label><select class="input" data-rf="${k}" ${dis?'disabled':''}>${opts.map(o=>`<option value="${esc(o[0])}" ${RF[k]===o[0]?'selected':''}>${esc(o[1])}</option>`).join('')}</select></div>`;
+  $('rep-filters').innerHTML=sel('dept','Department',adm?[['All','All departments']].concat(DEPT_LIST.map(d=>[d,d])):[['All','Delivery (your team)']],!adm)
+    +sel('path','Learning path',[['All','All paths']].concat(PATHS.map(p=>[p.id,p.name])))
+    +sel('status','Status',[['All','Any status'],['Completed','Completed'],['In progress','In progress'],['Not started','Not started'],['Overdue','Overdue']])
+    +`<div class="field" style="margin:0"><label>Person</label><input class="input" data-rf="q" placeholder="Search by name" value="${esc(RF.q)}"></div>`;
+  renderReportBody();
+}
+function renderReportBody(){
+  if(RTAB==='certs'){
+    const ids=new Set(scopePeople().map(p=>p.id)); const q=RF.q.toLowerCase();
+    const cs=allCerts().filter(c=>ids.has(c.holderId)&&(RF.dept==='All'||person(c.holderId).dept===RF.dept)&&(RF.path==='All'||c.pathId===RF.path)&&c.holder.toLowerCase().includes(q));
+    $('rep-body').innerHTML=`<div class="card"><div class="row spread"><h2>Certificates issued</h2><span class="small muted">${cs.length} certificates</span></div><table><thead><tr><th>Credential ID</th><th>Holder</th><th>Certificate</th><th>Issued</th><th></th></tr></thead><tbody>
+      ${cs.map(c=>`<tr><td class="small">${c.id}</td><td>${esc(c.holder)}</td><td class="small">${esc(c.name)}</td><td class="small muted">${c.date}</td><td><div class="row"><button class="btn sm" data-act="open-cert" data-id="${c.id}">View</button><button class="btn sm" data-act="verify-open" data-id="${c.id}">Verify</button></div></td></tr>`).join('')||'<tr><td colspan="5" class="small muted">No certificates match.</td></tr>'}</tbody></table></div>`;
+    return;
+  }
+  const rows=filteredRows(); const n=rows.length, c=rows.filter(r=>r.status==='Completed').length, ip=rows.filter(r=>r.status==='In progress').length, ov=rows.filter(r=>r.status==='Overdue').length;
+  const byPath=PATHS.map(p=>{const rs=rows.filter(r=>r.p===p); return {p,n:rs.length,c:rs.filter(r=>r.status==='Completed').length};}).filter(x=>x.n);
+  const stCls={Completed:'ok','In progress':'info','Not started':'',Overdue:'bad'};
+  $('rep-body').innerHTML=`<div class="grid c4" style="margin-bottom:16px">
+      <div class="card"><div class="small muted">Assignments</div><div class="kpi">${n}</div><div class="small muted">${new Set(rows.map(r=>r.pe.id)).size} people</div></div>
+      <div class="card"><div class="small muted">Completed</div><div class="kpi" style="color:var(--ok)">${c}</div><div class="small muted">${n?Math.round(c/n*100):0}% completion rate</div></div>
+      <div class="card"><div class="small muted">In progress</div><div class="kpi">${ip}</div><div class="small muted">${n-c-ip-ov} not started</div></div>
+      <div class="card"><div class="small muted">Overdue</div><div class="kpi" style="color:var(--bad)">${ov}</div><div class="small muted">past their due date</div></div></div>
+    <div class="split"><div class="card"><table><thead><tr><th>Person</th><th>Path</th><th>Progress</th><th>Status</th><th>Due</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td><b>${esc(r.pe.name)}</b><div class="small muted">${esc(r.pe.role)}, ${r.pe.dept}</div></td><td class="small">${esc(r.p.name)} <span class="pill ${typeCls(r.p.type)}">${r.p.type}</span></td><td style="width:120px"><div class="bar ${r.pct>=100?'ok':''}"><i style="width:${r.pct}%"></i></div><span class="small">${r.pct}%</span></td><td><span class="pill ${stCls[r.status]}">${r.status}</span></td><td class="small muted">${r.due?fmtDue(r.due):'None'}</td></tr>`).join('')||'<tr><td colspan="5" class="small muted">No rows match these filters.</td></tr>'}
+      </tbody></table></div>
+      <div class="card"><div class="kicker">Completion by path</div>${byPath.map(x=>`<div style="margin-top:10px"><div class="row spread small"><b>${esc(x.p.name)}</b><span>${x.c}/${x.n}</span></div><div class="bar ok"><i style="width:${Math.round(x.c/x.n*100)}%"></i></div></div>`).join('')||'<div class="small muted">Nothing to show.</div>'}</div></div>`;
+}
+
+/* ---------- admin courses and builder ---------- */
+function renderCourses(){
+  $('courses-rows').innerHTML=COURSES.map(c=>{const b=c.badge&&badgeById(c.badge); const inP=PATHS.filter(p=>p.courses.includes(c.id));
+    return `<tr><td><b>${esc(c.title)}</b> ${c.isNew?'<span class="pill acc">New</span>':''}<div class="small muted">${esc(c.author)}</div></td><td class="small">${esc(c.cat)}</td>
+    <td class="small">${c.modules.length} module${c.modules.length>1?'s':''}, ${lessonsOf(c).length} lessons, ${c.quiz.length} questions</td>
+    <td>${b?`<div class="row small">${badge(b.color,b.glyph,28)}${esc(b.name)}</div>`:'<span class="small muted">None</span>'}</td>
+    <td><span class="pill ${c.status==='published'?'ok':'warn'}">${c.status==='published'?'Published':'Draft'}</span></td>
+    <td class="small">${inP.length?inP.map(p=>esc(p.name)).join(', '):'<span class="muted">Catalog only</span>'}</td>
+    <td><div class="row"><button class="btn sm" data-act="edit-course" data-id="${c.id}">Edit</button>${c.status==='published'?`<button class="btn sm" data-act="open-course" data-id="${c.id}">Preview</button>`:''}</div></td></tr>`;}).join('');
+}
+function renderBuilder(){
+  $('b-title').textContent=DRAFT.editing?'Edit course: '+DRAFT.title:'New course';
+  $('b-wiz').innerHTML=BSTEPS.map((s,i)=>`<div class="${i===BSTEP?'on':i<BSTEP?'done':''}" data-act="bstep" data-i="${i}">${i+1}. ${s}</div>`).join('');
+  const d=DRAFT; let h='';
+  if(BSTEP===0){
+    h=`<div class="field"><label>Course title</label><input class="input" data-f="title" value="${esc(d.title)}" placeholder="For example: Playwright locators that last"></div>
+      <div class="grid c2"><div class="field"><label>Category</label><select class="input" data-f="cat">${CATS.map(x=>`<option ${x===d.cat?'selected':''}>${x}</option>`).join('')}</select></div>
+      <div class="field"><label>Department</label><select class="input" data-f="dept">${['All'].concat(DEPT_LIST).map(x=>`<option ${x===d.dept?'selected':''}>${x}</option>`).join('')}</select></div></div>
+      <div class="field"><label>Type</label><div class="seg">${['Mandatory','Optional','Recommended'].map(x=>`<span class="${x===d.type?'on':''}" data-act="dtype" data-v="${x}">${x}</span>`).join('')}</div></div>
+      <div class="field"><label>Short description</label><textarea class="input" data-f="desc" placeholder="One or two sentences learners see in the catalog">${esc(d.desc)}</textarea></div>
+      <button class="btn sm" data-act="sample-draft">Fill with sample content</button>`;
+  } else if(BSTEP===1){
+    h=d.modules.map((m,mi)=>`<div class="subcard"><div class="row"><input class="input" style="flex:1" data-mf="title" data-m="${mi}" value="${esc(m.title)}">${d.modules.length>1?`<button class="btn sm" data-act="del-module" data-m="${mi}">Remove module</button>`:''}</div>
+      <div style="margin-top:10px">${m.lessons.map((l,li)=>`<div class="lrow"><b>${mi+1}.${li+1}</b><span style="flex:1">${esc(l.title)}</span><span class="muted">${l.mins} min</span><button class="btn sm" data-act="del-lesson" data-m="${mi}" data-l="${li}">Remove</button></div>`).join('')||'<div class="small muted">No lessons yet.</div>'}</div>
+      <div class="grid" style="grid-template-columns:1fr 90px;gap:8px;margin-top:10px"><input class="input" id="nl-t-${mi}" placeholder="New lesson title"><input class="input" id="nl-m-${mi}" type="number" min="1" value="10" title="Minutes"></div>
+      <textarea class="input" id="nl-b-${mi}" style="width:100%;margin-top:8px" placeholder="Lesson text. The first sentence becomes the In short callout."></textarea>
+      <button class="btn sm" style="margin-top:8px" data-act="add-lesson" data-m="${mi}">+ Add lesson</button></div>`).join('')+`<button class="btn sm" data-act="add-module">+ Add module</button>`;
+  } else if(BSTEP===2){
+    h=`<div class="field"><label>Pass mark (%)</label><input class="input" type="number" min="1" max="100" data-f="pass" value="${d.pass}" style="width:120px"></div>
+      ${d.quiz.map((q,i)=>`<div class="subcard"><div class="row spread"><b>${i+1}. ${esc(q.q)}</b><button class="btn sm" data-act="del-q" data-i="${i}">Remove</button></div>${q.o.map((o,j)=>`<div class="small ${j===q.a?'':'muted'}">${j===q.a?'&#10003; ':''}${'ABC'[j]}. ${esc(o)}</div>`).join('')}</div>`).join('')||'<p class="small muted">No questions yet.</p>'}
+      <div class="subcard"><div class="kicker">Add a question</div><input class="input" id="nq-q" style="width:100%;margin:8px 0" placeholder="Question">
+      ${[0,1,2].map(j=>`<input class="input" id="nq-o${j}" style="width:100%;margin-bottom:6px" placeholder="Option ${'ABC'[j]}">`).join('')}
+      <div class="row"><span class="small muted">Correct answer</span><select class="input" id="nq-a"><option value="0">A</option><option value="1">B</option><option value="2">C</option></select><button class="btn sm primary" data-act="add-q">+ Add question</button></div></div>`;
+  } else if(BSTEP===3){
+    h=`<label class="check"><input type="checkbox" data-f="badgeOn" ${d.badgeOn?'checked':''}> Award a badge when this course is completed</label>
+      ${d.badgeOn?`<div class="grid c2" style="margin-top:8px"><div class="field"><label>Badge name</label><input class="input" data-bf="name" value="${esc(d.badge.name)}" placeholder="For example: Locator Pro"></div>
+      <div class="field"><label>Initials on the badge (up to 3)</label><input class="input" data-bf="glyph" maxlength="3" value="${esc(d.badge.glyph)}" placeholder="LP"></div></div>
+      <div class="field"><label>Colour</label><div class="row">${COLORS.map(c=>`<span class="swatch ${c===d.badge.color?'on':''}" style="background:${c}" data-act="bcolor" data-v="${c}"></span>`).join('')}</div></div>
+      <div class="field"><label>How it is earned</label><div class="seg"><span class="${d.badge.review?'':'on'}" data-act="brule" data-v="0">Pass the quiz</span><span class="${d.badge.review?'on':''}" data-act="brule" data-v="1">Pass the quiz and a reviewer approves a proof</span></div></div>
+      <div class="small muted">Badges are only issued on verified completion, so they stay credible on LinkedIn.</div>`:'<p class="small muted" style="margin-top:8px">No badge. The course still counts towards paths.</p>'}`;
+  } else {
+    const ch=draftChecks(d), ok=ch.every(x=>x[1]);
+    h=`<h3>Ready to publish?</h3>${ch.map(x=>`<div class="check"><span class="pill ${x[1]?'ok':'bad'}">${x[1]?'Done':'Missing'}</span>${x[0]}</div>`).join('')}
+      <table style="margin:10px 0"><tr><td class="small muted">Title</td><td class="small">${esc(d.title)||'<span class="muted">Not set</span>'}</td></tr><tr><td class="small muted">Category and type</td><td class="small">${d.cat}, ${d.type}</td></tr>
+      <tr><td class="small muted">Lessons</td><td class="small">${d.modules.reduce((a,m)=>a+m.lessons.length,0)} in ${d.modules.length} module${d.modules.length>1?'s':''}</td></tr><tr><td class="small muted">Quiz</td><td class="small">${d.quiz.length} questions, pass mark ${d.pass}%</td></tr>
+      <tr><td class="small muted">Badge</td><td class="small">${d.badgeOn?esc(d.badge.name||'Not named')+(d.badge.review?', reviewer approval':', on quiz pass'):'None'}</td></tr></table>
+      <div class="field"><label>Also add to a learning path (optional)</label><select class="input" data-f="addPath"><option value="">No, catalog only</option>${PATHS.map(p=>`<option value="${p.id}" ${d.addPath===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
+      <div class="row"><button class="btn" data-act="save-draft">Save draft</button><button class="btn primary" data-act="publish" ${ok?'':'disabled'}>Publish to catalog</button></div>`;
+  }
+  h+=BSTEP<4?`<div class="row spread" style="margin-top:16px;border-top:1px solid var(--border);padding-top:12px"><button class="btn" data-act="bstep" data-i="${Math.max(0,BSTEP-1)}" ${BSTEP===0?'disabled':''}>Back</button><button class="btn primary" data-act="bstep" data-i="${BSTEP+1}">Next: ${BSTEPS[BSTEP+1]}</button></div>`:`<div class="row" style="margin-top:16px"><button class="btn" data-act="bstep" data-i="3">Back</button></div>`;
+  $('b-form').innerHTML=h; renderBuilderRail();
+}
+function renderBuilderRail(){
+  const d=DRAFT, n=d.modules.reduce((a,m)=>a+m.lessons.length,0), mins=d.modules.reduce((a,m)=>a+m.lessons.reduce((x,l)=>x+(+l.mins||0),0),0);
+  $('b-rail').innerHTML=`<div class="card"><div class="kicker">Catalog preview</div><div class="row" style="gap:6px;margin-top:8px"><span class="pill">${esc(d.cat)}</span><span class="pill ${typeCls(d.type)}">${d.type}</span><span class="pill acc">New</span></div>
+      <h3 style="margin-top:8px">${esc(d.title)||'Untitled course'}</h3><p class="small muted">${esc(d.desc)||'No description yet.'}</p><div class="small muted">${n} lessons, ${mins} min, quiz of ${d.quiz.length}</div>
+      ${d.badgeOn?`<div class="row small" style="margin-top:8px">${badge(d.badge.color,d.badge.glyph||'?',44)}<span>Earns <b>${esc(d.badge.name)||'unnamed badge'}</b></span></div>`:''}</div>
+    <div class="card"><div class="kicker">Checklist</div>${draftChecks(d).map(x=>`<div class="check"><span class="pill ${x[1]?'ok':''}">${x[1]?'&#10003;':'To do'}</span>${x[0]}</div>`).join('')}</div>`;
+}
+
+/* ---------- admin paths and builder ---------- */
+function renderPaths(){
+  $('paths-rows').innerHTML=PATHS.map(p=>{const who=PEOPLE.filter(pe=>inAudience(p,pe)); const avg=who.length?Math.round(who.reduce((a,pe)=>a+pathPct(p,pe.id),0)/who.length):0;
+    return `<tr><td><b>${esc(p.name)}</b> ${p.isNew?'<span class="pill acc">New</span>':''}<div class="small muted">${p.cert?'Certificate: '+esc(p.cert):'No certificate'}</div></td>
+    <td class="small">${p.courses.map(id=>esc((course(id)||{}).title||id)).join(', ')}</td><td class="small">${esc(audText(p.aud))}</td>
+    <td><span class="pill ${typeCls(p.type)}">${p.type}</span></td><td class="small muted">${p.due?fmtDue(p.due):'None'}</td><td class="small">${who.length}</td>
+    <td style="width:110px"><div class="bar ${avg>=90?'ok':''}"><i style="width:${avg}%"></i></div><span class="small">${avg}%</span></td>
+    <td><button class="btn sm" data-act="path-report" data-id="${p.id}">Report</button></td></tr>`;}).join('');
+}
+function renderPathB(){
+  const d=PDRAFT; const avail=COURSES.filter(c=>c.status==='published'&&!d.courses.includes(c.id));
+  $('pb-form').innerHTML=`<div class="grid c2"><div class="field"><label>Path name</label><input class="input" data-pf="name" value="${esc(d.name)}" placeholder="For example: Sales and Marketing starter"></div>
+      <div class="field"><label>Short description</label><input class="input" data-pf="desc" value="${esc(d.desc)}" placeholder="What people get from it"></div></div>
+    <div class="field"><label>Courses, in order</label>${d.courses.map((id,i)=>`<div class="lrow"><b>${i+1}</b><span style="flex:1">${esc(course(id).title)}</span><span class="muted">${courseMins(course(id))} min</span><button class="btn sm" data-act="pc-up" data-i="${i}" ${i===0?'disabled':''}>Up</button><button class="btn sm" data-act="pc-down" data-i="${i}" ${i===d.courses.length-1?'disabled':''}>Down</button><button class="btn sm" data-act="pc-del" data-i="${i}">Remove</button></div>`).join('')||'<div class="small muted">No courses yet. Add them from the catalog below.</div>'}</div>
+    <div class="field"><label>Add from the catalog</label><div class="chips">${avail.map(c=>`<span class="chip" data-act="pc-add" data-id="${c.id}">+ ${esc(c.title)}</span>`).join('')||'<span class="small muted">Every published course is in this path.</span>'}</div></div>
+    <label class="check"><input type="checkbox" data-pf="cert" ${d.cert?'checked':''}> Issue a milestone certificate when the whole path is complete</label>
+    ${d.cert?`<div class="field" style="margin-top:6px"><label>Certificate name</label><input class="input" data-pf="certName" value="${esc(d.certName)}" placeholder="Defaults to the path name"></div>`:''}
+    <div class="field" style="margin-top:8px"><label>Assign to</label><div class="seg">${[['role','Roles'],['dept','Departments'],['all','Everyone']].map(([k,n])=>`<span class="${d.aud.kind===k?'on':''}" data-act="aud-kind" data-v="${k}">${n}</span>`).join('')}</div></div>
+    ${d.aud.kind!=='all'?`<div class="chips" style="margin-bottom:12px">${(d.aud.kind==='role'?ROLE_LIST:DEPT_LIST).map(v=>`<span class="chip ${d.aud.values.includes(v)?'on':''}" data-act="aud-val" data-v="${esc(v)}">${esc(v)}</span>`).join('')}</div>`:''}
+    <div class="grid c2"><div class="field"><label>Type</label><div class="seg">${['Mandatory','Optional','Recommended'].map(x=>`<span class="${x===d.type?'on':''}" data-act="ptype" data-v="${x}">${x}</span>`).join('')}</div></div>
+      <div class="field"><label>Due date</label><input class="input" type="date" data-pf="due" value="${d.due}"></div></div>
+    <div class="field"><label>Reminders</label><select class="input" data-pf="reminders">${['7 days before, on the day, then weekly','On the day only','No reminders'].map(x=>`<option ${x===d.reminders?'selected':''}>${x}</option>`).join('')}</select></div>
+    <div class="row spread"><button class="btn" data-go="paths">Cancel</button><button class="btn primary" data-act="save-path">Save and assign</button></div>`;
+  renderPathRail();
+}
+function renderPathRail(){
+  const d=PDRAFT; const who=PEOPLE.filter(pe=>inAudience(d,pe)); const mgrs=new Set(who.map(p=>p.team)).size;
+  $('pb-rail').innerHTML=`<div class="card"><div class="kicker">Who this affects</div><div class="stat">${who.length} ${who.length===1?'person':'people'}</div>
+      <div class="small muted">${esc(audText(d.aud))}${d.due?', due '+fmtDue(d.due):''}</div><div class="small" style="margin-top:8px">Managers notified: ${mgrs}</div>
+      <div class="chips" style="margin-top:8px">${who.map(p=>`<span class="chip" title="${esc(p.role)}">${esc(p.name)}</span>`).join('')}</div>
+      ${who.some(p=>p.id===ME_ID)?'<div class="small" style="margin-top:8px;color:var(--info)">Includes Aarav Mehta. Switch View as to Employee to see it on Home.</div>':''}</div>
+    <div class="card"><div class="kicker">Checklist</div>${pathChecks(d).map(x=>`<div class="check"><span class="pill ${x[1]?'ok':''}">${x[1]?'&#10003;':'To do'}</span>${x[0]}</div>`).join('')}
+      <div class="small muted" style="margin-top:6px">${d.courses.reduce((a,id)=>a+courseMins(course(id)),0)} min of learning in ${d.courses.length} course${d.courses.length===1?'':'s'}.</div></div>`;
+}
+
+/* ---------- navigation and roles ---------- */
+const ROLES = {
+  employee:{name:'Aarav Mehta',av:'AM',role:'AI Engineer, Delivery',home:'home'},
+  manager:{name:'Meera Iyer',av:'MI',role:'Delivery Manager',home:'team'},
+  admin:{name:'Neha Joshi',av:'NJ',role:'People Ops, L&D admin',home:'assign'},
+};
+const RENDER={home:renderHome,catalog:renderCatalog,course:renderCourse,quiz:renderQuiz,badges:()=>renderBadges(),cert:renderCert,team:renderTeam,reports:renderReports,courses:renderCourses,builder:renderBuilder,paths:renderPaths,pathb:renderPathB};
+const NAVOF={builder:'courses',pathb:'paths',quiz:'course',cert:'badges'};
+function nextStep(){
+  const p=pathById('p-cc'); const c=nextCourse(p); const l=nextLesson(c);
+  if(courseDone(c)) return {label:'Path complete: view badges',act:()=>go('badges')};
+  return l?{label:`Lesson ${lessonNum(c,l.id)}: ${l.title}`,act:()=>openCourse(c.id,l.id)}:{label:`Quiz: ${c.title}`,act:()=>openQuiz(c.id)};
+}
+function refreshChrome(){ $('next-label').textContent=nextStep().label; renderTeamRows(); }
+function go(id){
+  SCREEN=id; if(RENDER[id]) RENDER[id]();
+  document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on', s.id==='s-'+id));
+  const nv=NAVOF[id]||id;
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('active', a.dataset.go===nv));
+  refreshChrome(); window.scrollTo(0,0);
+}
+function setRole(r){
+  document.querySelectorAll('.mockbar [data-role]').forEach(b=>b.classList.toggle('on', b.dataset.role===r));
+  if(r==='public'){ if(ROLE!=='public'){ PREV=ROLE; PREV_SCREEN=SCREEN; } ROLE='public'; document.querySelector('.app').style.display='none'; $('public').classList.add('on'); renderVerify(); window.scrollTo(0,0); return; }
+  document.querySelector('.app').style.display=''; $('public').classList.remove('on');
+  ROLE=r; RF={dept:'All',path:'All',status:'All',q:''}; RTAB='progress';
+  document.querySelectorAll('.mgr-only').forEach(e=>e.style.display = r==='employee'?'none':'');
+  document.querySelectorAll('.adm-only').forEach(e=>e.style.display = r==='admin'?'':'none');
+  const R = ROLES[r]; $('acc-name').textContent=R.name; $('acc-av').textContent=R.av; $('acc-role').textContent=R.role;
+  go(R.home);
+}
+function rerender(){ if(RENDER[SCREEN]) RENDER[SCREEN](); refreshChrome(); }
+const ACT={
+  'next-step':()=>nextStep().act(),
+  'open-course':t=>openCourse(t.dataset.id),
+  'open-path':t=>{ const p=pathById(t.dataset.id); openCourse(nextCourse(p).id); },
+  'open-lesson':t=>{ CUR.lid=t.dataset.id; renderCourse(); },
+  'prev-lesson':()=>{ const ls=lessonsOf(course(CUR.cid)); const i=ls.findIndex(l=>l.id===CUR.lid); if(i>0){ CUR.lid=ls[i-1].id; renderCourse(); } },
+  'next-lesson':()=>{ const c=course(CUR.cid), ls=lessonsOf(c), i=ls.findIndex(l=>l.id===CUR.lid); const fresh=markLesson(c,CUR.lid);
+    if(i<ls.length-1){ CUR.lid=ls[i+1].id; renderCourse(); refreshChrome(); if(fresh) toast('Lesson done. Course progress '+coursePct(c)+'%'); } else openQuiz(c.id); },
+  'mark-done':()=>{ const c=course(CUR.cid), p=prog(c.id); if(p.done.includes(CUR.lid)) p.done=p.done.filter(x=>x!==CUR.lid); else markLesson(c,CUR.lid); renderCourse(); refreshChrome(); },
+  'check':t=>{ CHECK[CUR.lid]=+t.dataset.i; renderCourse(); },
+  'open-quiz':t=>openQuiz(t.dataset.id||CUR.cid),
+  'pick':t=>{ QZ.ans[+t.dataset.q]=+t.dataset.o; renderQuiz(); },
+  'submit-quiz':()=>{ const c=course(QZ.cid); QZ.res=submitQuiz(c,QZ.ans); renderQuiz(); refreshChrome();
+    toast(QZ.res.passed?(QZ.res.newBadge?'Passed. Badge earned: '+QZ.res.badge.name:QZ.res.pending?'Passed. Proof sent for review':'Passed. Course complete'):'Not passed this time: '+QZ.res.score+'%'); },
+  'retry-quiz':()=>openQuiz(QZ.cid),
+  'cat-filter':t=>{ CATF=t.dataset.v; renderCatalog(); },
+  'bfilter':t=>{ BF=t.dataset.v; renderBadges(); },
+  'open-cert':t=>{ CERT_SEL=t.dataset.id; go('cert'); },
+  'cert-back':()=>go(ROLE==='employee'?'badges':'reports'),
+  'share-cert':t=>{ const c=allCerts().find(x=>x.id===t.dataset.id); shareCred(c.name,c.date,c.id); },
+  'verify-open':t=>{ VID=t.dataset.id; setRole('public'); },
+  'verify-go':()=>{ VID=$('verify-q').value.trim(); renderVerify(); },
+  'verify-id':t=>{ VID=t.dataset.id; renderVerify(); },
+  'verify-back':()=>{ const s=PREV_SCREEN; setRole(PREV); go(s); },
+  'toast':t=>toast(t.dataset.msg),
+  'team-filter':t=>{ TF=t.dataset.v; renderTeam(); },
+  'nudge':t=>{ NUDGED.add(t.dataset.id); toast('Reminder sent to '+person(t.dataset.id).name); renderTeamRows(); },
+  'review':t=>openReview(t.dataset.id),
+  'approve':t=>{ approveReview(t.dataset.id,t.dataset.c); closeDlg(); rerender(); },
+  'sendback':()=>{ closeDlg(); toast('Sent back with your comment'); },
+  'view-person':t=>{ RF.q=person(t.dataset.id).name; go('reports'); },
+  'rtab':t=>{ RTAB=t.dataset.v; renderReports(); },
+  'export':()=>exportCSV(filteredRows(),'learning-report.csv'),
+  'export-team':()=>exportCSV(reportRows(PEOPLE.filter(p=>p.team==='pod')),'team-report.csv'),
+  'assign-review':()=>{ $('active-rules').insertAdjacentHTML('afterbegin','<tr><td class="small"><b>QA Engineer: Playwright and AI testing</b><div class="muted">Delivery, QA roles, 30 days</div></td><td><span class="pill">New</span></td></tr>'); toast('Assignment sent to 11 people. Managers notified: 3'); },
+  'add-course':()=>{ newDraft(); go('builder'); },
+  'edit-course':t=>{ draftFromCourse(course(t.dataset.id)); go('builder'); },
+  'bstep':t=>{ BSTEP=Math.min(4,Math.max(0,+t.dataset.i)); renderBuilder(); },
+  'dtype':t=>{ DRAFT.type=t.dataset.v; renderBuilder(); },
+  'sample-draft':()=>{ sampleDraft(); renderBuilder(); toast('Sample content filled in. Check each step, then publish.'); },
+  'add-module':()=>{ DRAFT.modules.push({title:'Module '+(DRAFT.modules.length+1),lessons:[]}); renderBuilder(); },
+  'del-module':t=>{ DRAFT.modules.splice(+t.dataset.m,1); renderBuilder(); },
+  'add-lesson':t=>{ const mi=+t.dataset.m, title=$('nl-t-'+mi).value.trim(); if(!title){ toast('Give the lesson a title first'); return; }
+    const body=$('nl-b-'+mi).value.trim(); const parts=body.split(/(?<=\.)\s+/);
+    DRAFT.modules[mi].lessons.push({id:nid('l'),title,mins:+$('nl-m-'+mi).value||10,inshort:parts[0]||'',body:parts.slice(1).join(' ')}); renderBuilder(); },
+  'del-lesson':t=>{ DRAFT.modules[+t.dataset.m].lessons.splice(+t.dataset.l,1); renderBuilder(); },
+  'add-q':()=>{ const q=$('nq-q').value.trim(); const o=[0,1,2].map(j=>$('nq-o'+j).value.trim()); const a=+$('nq-a').value;
+    if(!q||!o[a]||o.filter(Boolean).length<2){ toast('Add the question, at least two options and fill in the correct one'); return; }
+    const keep=o.map((x,j)=>[x,j]).filter(x=>x[0]); DRAFT.quiz.push({q,o:keep.map(x=>x[0]),a:keep.findIndex(x=>x[1]===a)}); renderBuilder(); },
+  'del-q':t=>{ DRAFT.quiz.splice(+t.dataset.i,1); renderBuilder(); },
+  'bcolor':t=>{ DRAFT.badge.color=t.dataset.v; renderBuilder(); },
+  'brule':t=>{ DRAFT.badge.review=t.dataset.v==='1'; renderBuilder(); },
+  'publish':()=>{ const c=commitDraft('published'); if(c){ toast('Published: "'+c.title+'" is now in the catalog'); go('courses'); } },
+  'save-draft':()=>{ const st=DRAFT.editing&&course(DRAFT.editing)&&course(DRAFT.editing).status==='published'?'published':'draft'; const c=commitDraft(st); if(c){ toast(st==='draft'?'Draft saved: '+c.title:'Changes saved: '+c.title); go('courses'); } },
+  'new-path':()=>{ newPathDraft(); go('pathb'); },
+  'pc-add':t=>{ PDRAFT.courses.push(t.dataset.id); renderPathB(); },
+  'pc-del':t=>{ PDRAFT.courses.splice(+t.dataset.i,1); renderPathB(); },
+  'pc-up':t=>{ const i=+t.dataset.i, a=PDRAFT.courses; [a[i-1],a[i]]=[a[i],a[i-1]]; renderPathB(); },
+  'pc-down':t=>{ const i=+t.dataset.i, a=PDRAFT.courses; [a[i+1],a[i]]=[a[i],a[i+1]]; renderPathB(); },
+  'aud-kind':t=>{ PDRAFT.aud={kind:t.dataset.v,values:[]}; renderPathB(); },
+  'aud-val':t=>{ const v=t.dataset.v, a=PDRAFT.aud.values, i=a.indexOf(v); if(i>=0) a.splice(i,1); else a.push(v); renderPathB(); },
+  'ptype':t=>{ PDRAFT.type=t.dataset.v; renderPathB(); },
+  'save-path':()=>{ const p=commitPath(); if(p){ toast('Saved "'+p.name+'" and assigned it to '+PEOPLE.filter(pe=>inAudience(p,pe)).length+' people'); go('paths'); } },
+  'path-report':t=>{ RF.path=t.dataset.id; RTAB='progress'; go('reports'); },
+};
+function onField(e){
+  const t=e.target, d=t.dataset; if(!d) return;
+  if(d.f!==undefined && DRAFT){ DRAFT[d.f]=t.type==='checkbox'?t.checked:t.type==='number'?(+t.value||0):t.value; if(d.f==='badgeOn'&&e.type==='change') renderBuilder(); else renderBuilderRail(); }
+  else if(d.bf!==undefined && DRAFT){ let v=t.value; if(d.bf==='glyph'){ v=v.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3); if(t.value!==v) t.value=v; } DRAFT.badge[d.bf]=v; renderBuilderRail(); }
+  else if(d.mf!==undefined && DRAFT){ DRAFT.modules[+d.m].title=t.value; }
+  else if(d.pf!==undefined && PDRAFT){ PDRAFT[d.pf]=t.type==='checkbox'?t.checked:t.value; if(d.pf==='cert'&&e.type==='change') renderPathB(); else renderPathRail(); }
+  else if(d.rf!==undefined){ RF[d.rf]=t.value; renderReportBody(); }
+  else if(t.id==='cat-q'){ CATQ=t.value; renderCatalogGrid(); }
+  else if(t.id==='team-q'){ TQ=t.value; renderTeamRows(); }
+}
+document.addEventListener('input',onField);
+document.addEventListener('change',onField);
+document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='verify-q'){ VID=e.target.value.trim(); renderVerify(); } if(e.key==='Escape') closeDlg(); });
+document.addEventListener('click', e=>{
+  const seg=e.target.closest('.seg span'); if(seg && !seg.dataset.act){ seg.parentNode.querySelectorAll('span').forEach(s=>s.classList.toggle('on',s===seg)); return; }
+  const t = e.target.closest('[data-act],[data-go],[data-role],[data-b],[data-share],[data-close]');
+  if(!t) return;
+  e.preventDefault();
+  if(t.dataset.act){ const f=ACT[t.dataset.act]; if(f) f(t); }
+  else if(t.dataset.role) setRole(t.dataset.role);
+  else if(t.dataset.share){ closeDlg(); share(t.dataset.share); }
+  else if(t.dataset.b) renderBadges(t.dataset.b);
+  else if(t.hasAttribute('data-close')) closeDlg();
+  else if(t.dataset.go) go(t.dataset.go);
+});
+document.querySelectorAll('.modal-bg').forEach(m=>m.addEventListener('click', e=>{ if(e.target===m) m.classList.remove('on'); }));
+setRole('employee');
+</script>
+</body>
+</html>

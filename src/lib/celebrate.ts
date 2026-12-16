@@ -1,8 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import type { Earned } from '../../shared/milestones';
-
-// A queue of celebrations. One tick can earn several milestones at once (a level plus the badges that came with it);
-// they are shown as one popup, the biggest first, with the rest listed under it.
+// A queue of celebrations (a course reaching 100%). Several can land at once; they are shown as one popup with the rest listed under it.
+export interface Earned { at: number; def: { id: string; title: string; desc: string; kind: 'course'; ids: string[]; cert?: string } }
 export interface Celebration { main: Earned; also: Earned[] }
 let queue: Celebration[] = [];
 const subs = new Set<() => void>();
@@ -10,8 +8,7 @@ const emit = () => subs.forEach((f) => f());
 
 export function celebrate(list: Earned[]) {
   if (!list.length) return;
-  const sorted = [...list].sort((a, b) => Number(b.def.kind !== 'badge') - Number(a.def.kind !== 'badge'));
-  queue = [...queue, { main: sorted[0], also: sorted.slice(1) }];
+  queue = [...queue, { main: list[0]!, also: list.slice(1) }];
   emit();
 }
 export const dismissCelebration = () => { queue = queue.slice(1); emit(); };

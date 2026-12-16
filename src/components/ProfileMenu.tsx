@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchOpen } from './SearchPalette';
-import { roleOf, signOut, useAuth } from '../lib/auth';
+import { roleOf, useAuth } from '../lib/auth';
+import { leaveAccount } from '../lib/leave';
 import { useFocusTrap, useScrollLock } from '../lib/dialog';
 import { actions, useProgress } from '../lib/store';
 import { Icon } from '../ui/icons';
@@ -58,14 +59,15 @@ export function ProfileMenu({ onHelp }: { onHelp: () => void }) {
     if (r) setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - 268)), bottom: window.innerHeight - r.top + 8 });
     setOpen((o) => !o);
   };
-  const out = async (next: string) => { setOpen(false); await signOut(); window.location.hash = next; };
+  const out = async (next: string, confirmFirst = false) => { setOpen(false); if (await leaveAccount(confirmFirst)) window.location.hash = next; };
+  const leave = () => out('/', true);
 
   return (
     <>
       <button ref={btn} type="button" className="account profbtn" onClick={toggle} aria-haspopup="menu" aria-expanded={open} title={`${u.name}, ${u.email}`}>
         <span className="avatar">{(u.name || u.email)[0]!.toUpperCase()}</span>
         {/* The role, not "Saved to your account": saving is silent and only shows up here when it is slow or fails. */}
-        <span className="lbl"><b>{u.name}</b><small className={auth.sync === 'error' ? 'warnText' : ''}>{auth.sync === 'error' ? 'Not saved, retrying' : auth.sync === 'saving' ? 'Saving...' : ROLE_LABEL[roleOf(u)]}</small></span>
+        <span className="lbl"><b>{u.name}</b><small className={auth.sync === 'error' ? 'warnText' : ''}>{auth.expired ? 'Session ended' : auth.sync === 'error' ? 'Not saved, retrying' : auth.sync === 'saving' ? 'Saving...' : ROLE_LABEL[roleOf(u)]}</small></span>
         <span className="lbl profchev" aria-hidden="true">⌃</span>
       </button>
       {/* In a portal: the sidebar clips and contains fixed children, which cut the menu at its edge. */}
@@ -83,7 +85,7 @@ export function ProfileMenu({ onHelp }: { onHelp: () => void }) {
           </button>
           <hr />
           <button type="button" role="menuitem" onClick={() => void out('/login')}><Icon name="users" size={16} />Switch account</button>
-          <button type="button" role="menuitem" className="profout" onClick={() => void out('/')}><Icon name="login" size={16} />Sign out</button>
+          <button type="button" role="menuitem" className="profout" onClick={() => void leave()}><Icon name="login" size={16} />Sign out</button>
         </div>,
         document.body,
       )}

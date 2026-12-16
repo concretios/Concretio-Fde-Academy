@@ -1,5 +1,6 @@
 // Courses on Concretio Academy. The FDE Program is built in (its content lives in src/content); every other course is
 // made by an admin and stored in the database. Shared by the server (validation) and the app (types).
+import type { TemplateId } from './certTemplates.js';
 import { parseYouTube, youTubeLink } from './youtube.js';
 
 export type CourseStatus = 'draft' | 'published' | 'archived';
@@ -132,7 +133,6 @@ export const COURSE_ACCESS: CourseAccess[] = ['everyone', 'assigned'];
 
 export interface Course {
   id: string; slug: string; title: string; summary: string; status: CourseStatus;
-  builtin?: boolean; // FDE Program: content in code, cannot be edited here
   access?: CourseAccess;
   /** The person who reviews hand-ins and approves the final assessment. Set by an admin; needs to be set before a course with a final assessment is published. */
   reviewerId?: string | null;
@@ -140,26 +140,21 @@ export interface Course {
   reviewerName?: string | null;
   /** The id of an image uploaded to this course, shown on its card. */
   cover?: string | null;
+  /** The certificate and badge templates this course uses. Null or missing: the default of the certificate settings. */
+  certTemplateId?: TemplateId | null;
+  badgeTemplateId?: TemplateId | null;
   body: CourseBody | null;
   createdBy: string | null; createdAt: number; updatedAt: number; publishedAt: number | null;
 }
 
-/** The FDE Program is open to everyone; any other course follows its own setting. */
-export const accessOf = (c: Pick<Course, 'access' | 'builtin'>): CourseAccess => (!c.builtin && c.access === 'assigned' ? 'assigned' : 'everyone');
+/** A course is open to everyone unless an admin restricted it to the people assigned. */
+export const accessOf = (c: Pick<Course, 'access'>): CourseAccess => (c.access === 'assigned' ? 'assigned' : 'everyone');
 
 /** One person on a course's list: an admin assigned it to them. On an everyone course it marks it as theirs to do. */
 export interface EnrollmentRecord { userId: string; courseId: string; by: string | null; at: number }
 
-/** The FDE Program is course 1. Its progress keeps living in the existing progress fields, so nothing moves. */
-export const FDE_COURSE: Course = {
-  id: 'fde', slug: 'fde', title: 'FDE Program: AI assisted engineering with Claude Code', builtin: true, status: 'published',
-  summary: 'Nine modules, from your first prompt to an end to end client case. Lessons, quizzes, playground exercises, assignments and a final assessment.',
-  body: null, createdBy: null, createdAt: 0, updatedAt: 0, publishedAt: 0,
-};
-
 /**
- * The two FDE programs, built as ordinary courses (see server/programCourses.ts). Once the Claude AI FDE course exists
- * the catalog shows these courses in place of the old built-in FDE Program card.
+ * The two FDE programs, built as ordinary courses (see server/programCourses.ts).
  */
 export const PROGRAM_SLUGS = { claude: 'claude-ai-fde', salesforce: 'salesforce-fde' } as const;
 /** The Salesforce FDE program is one course per level, so a person is assigned and certified at the level they work at. */
@@ -236,7 +231,7 @@ export function validateCourseInput(input: unknown, makeId: () => string): Resul
     }
     return { ok: true, list };
   };
-  const readPassMark = (v: unknown) => { const pm = v === undefined ? 70 : v; return typeof pm === 'number' && Number.isFinite(pm) && pm >= 0 && pm <= 100 ? Math.round(pm) : null; };
+  const readPassMark = (v: unknown) => { const pm = v === undefined ? 70 : v; return typeof pm === 'number' && Number.isFinite(pm) && pm >= 1 && pm <= 100 ? Math.round(pm) : null; };
 
   const lessons: CourseLesson[] = [];
   for (const [i, l] of rawLessons.entries()) {
@@ -278,7 +273,7 @@ export function validateCourseInput(input: unknown, makeId: () => string): Resul
   if (!final.ok) return final;
   const quiz = final.list;
   const pm = b.passMark === undefined ? 70 : b.passMark;
-  if (typeof pm !== 'number' || !Number.isFinite(pm) || pm < 0 || pm > 100) return { ok: false, error: 'Pass mark must be a percentage from 0 to 100' };
+  if (typeof pm !== 'number' || !Number.isFinite(pm) || pm < 1 || pm > 100) return { ok: false, error: 'Pass mark must be a percentage from 1 to 100' };
   const fin = readFinal(b.final);
   if (!fin.ok) return fin;
   return { ok: true, value: { title, summary, body: { lessons, quiz, passMark: Math.round(pm), ...(fin.value ? { final: fin.value } : {}) } } };

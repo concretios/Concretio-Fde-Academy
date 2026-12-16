@@ -15,6 +15,23 @@ export function useScrollLock(active: boolean) {
   }, [active]);
 }
 
+let inerts = 0;
+/** While `active`, the app root cannot be reached (no focus, no clicks, hidden from screen readers); the overlay itself lives in a portal outside it.
+ *  Call this BEFORE useFocusTrap: it waits one frame to switch on, so the trap has recorded the opener first, and it switches off first on close,
+ *  so focus can return to the opener. */
+export function usePageInert(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const root = document.getElementById('root');
+    let applied = false;
+    const raf = requestAnimationFrame(() => { applied = true; inerts++; root?.setAttribute('inert', ''); });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (applied && --inerts === 0) root?.removeAttribute('inert');
+    };
+  }, [active]);
+}
+
 // Open overlays, oldest first. Only the last one reacts to Tab and Esc.
 const layers: RefObject<HTMLElement | null>[] = [];
 /** True while any modal, drawer or dialog is open: global shortcuts stay quiet then. */

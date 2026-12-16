@@ -4,10 +4,11 @@ import { useEffect, useState } from 'react';
 import { useApi } from '../lib/api';
 import { roleOf, useAuth } from '../lib/auth';
 import { href } from '../lib/router';
-import { Badge, Button, Crumbs, LinkButton, PageHead } from '../ui';
+import { Badge, Button, EmptyState, IconButton, LinkButton, LoadError, PageHead, Skeleton } from '../ui';
 import { ask } from '../ui/confirm';
 import { releaseGuard, useUnsavedGuard } from '../lib/unsaved';
 import { Icon } from '../ui/icons';
+import { PersonLink, personRow } from '../components/PersonProfile';
 import { PeoplePicker, type PickPerson } from '../components/PeoplePicker';
 
 export interface Group { id: string; name: string; description: string; createdAt: number; memberIds: string[] }
@@ -25,15 +26,17 @@ export function GroupsPage({ id }: { id?: string }) {
   const groups = useApi('/api/admin/groups', (j) => (j.groups ?? []) as Group[]);
   const people = useApi('/api/admin/users', (j) => (j.users ?? []) as PickPerson[]);
   if (roleOf(auth.user) !== 'admin') return <div className="card stack"><b>Only admins manage groups.</b><div><LinkButton href="#/" size="sm">Back to Home</LinkButton></div></div>;
-  if (groups.state === 'loading') return <PageHead kicker="Manage" title="Groups">Loading...</PageHead>;
-  if (groups.state === 'error') return <div className="card notice">{groups.error}</div>;
+  if (groups.state === 'loading') return <div className="stack page-gap"><PageHead kicker="Manage" title="Groups" /><Skeleton className="adm-skel" lines={5} /></div>;
+  if (groups.state === 'error') return <LoadError error={groups.error} onRetry={groups.reload} title="Could not load groups" />;
   const all = people.state === 'ok' ? people.data : [];
+  // Without the people list every group would read "Nobody yet", which looks like lost data: say so above the page.
+  const peopleErr = people.state === 'error' ? <LoadError error={people.error} onRetry={people.reload} title="Could not load people, so member names are missing" /> : null;
   if (id) {
     const g = groups.data.find((x) => x.id === id);
     if (!g) return <div className="card stack"><b>This group does not exist any more.</b><div><LinkButton href={href('groups')} size="sm">All groups</LinkButton></div></div>;
-    return <GroupDetail key={g.id} g={g} people={all} loading={people.state === 'loading'} reload={groups.reload} />;
+    return <>{peopleErr}<GroupDetail key={g.id} g={g} people={all} loading={people.state === 'loading'} reload={groups.reload} /></>;
   }
-  return <GroupList groups={groups.data} people={all} reload={groups.reload} />;
+  return <>{peopleErr}<GroupList groups={groups.data} people={all} reload={groups.reload} /></>;
 }
 
 function GroupList({ groups, people, reload }: { groups: Group[]; people: PickPerson[]; reload: () => void }) {
@@ -52,7 +55,7 @@ function GroupList({ groups, people, reload }: { groups: Group[]; people: PickPe
   };
   return (
     <div className="stack page-gap">
-      <PageHead kicker="Manage" title="Groups" back={{ href: href(), label: 'Home' }}>
+      <PageHead kicker="Manage" title="Groups">
         Put people together across managers: a department, a project or a batch of new joiners. Then assign a course or set a due date for the whole group in one step.
       </PageHead>
       <form className="card row grp-new" onSubmit={(e) => { e.preventDefault(); void create(); }}>
@@ -60,7 +63,7 @@ function GroupList({ groups, people, reload }: { groups: Group[]; people: PickPe
         <Button variant="primary" type="submit" disabled={busy || name.trim().length < 2}><Icon name="plus" size={16} />Create group</Button>
       </form>
       {err && <p className="warnText small" role="alert">{err}</p>}
-      {groups.length === 0 ? <div className="admempty">No groups yet. Create one above, then add people to it.</div> : (
+      {groups.length === 0 ? <EmptyState title="No groups yet. Create one above, then add people to it." /> : (
         <ul className="grid c3 grp-grid">
           {groups.map((g, i) => {
             const names = g.memberIds.map((m) => byId.get(m)?.name).filter(Boolean) as string[];
@@ -122,8 +125,7 @@ function GroupDetail({ g, people, loading, reload }: { g: Group; people: PickPer
 
   return (
     <div className="stack page-gap">
-      <Crumbs items={[{ label: 'Groups', href: href('groups') }, { label: shown.name }]} />
-      <PageHead kicker="Group" title={shown.name}>
+      <PageHead kicker="Group" title={shown.name} trail={[{ label: 'Groups', href: href('groups') }]}>
         To give this group a course, open the course in the course builder and pick "A group" under Who can take it. Due dates work the same way.
       </PageHead>
 
@@ -152,19 +154,19 @@ function GroupDetail({ g, people, loading, reload }: { g: Group; people: PickPer
 
       <section className="stack" aria-labelledby="grp-members">
         <h2 id="grp-members" className="h3">People in this group <span className="count">{members.length}</span></h2>
-        {members.length === 0 ? <div className="admempty">Nobody yet. Add people above.</div> : (
+        {members.length === 0 ? <EmptyState title="Nobody yet. Add people above." /> : (
           <div className="admtablewrap">
             <table className="admtable duetable">
               <colgroup><col className="c-person" /><col /><col className="c-day" /><col className="c-state" /><col className="c-act" /></colgroup>
-              <thead><tr><th>Person</th><th>Reports to</th><th>Role</th><th>Account</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <thead><tr><th>Person</th><th>Reports to</th><th>Role</th><th className="end">Account</th><th className="end"><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {members.map((p) => (
-                  <tr key={p.id}>
-                    <td><b>{p.name}</b><div className="small muted">{p.email}</div></td>
-                    <td className="small muted">{managerName(p) ?? 'No manager'}</td>
-                    <td>{p.role === 'admin' ? 'Admin' : p.role === 'manager' ? 'Manager' : 'Learner'}</td>
-                    <td>{p.disabled ? <Badge>Disabled</Badge> : <Badge tone="ok">Active</Badge>}</td>
-                    <td><button type="button" className="admlink" disabled={busy} onClick={() => void remove(p)}>Remove</button></td>
+                  <tr key={p.id} {...personRow(p.id)}>
+                    <td><b title={p.name}><PersonLink id={p.id}>{p.name}</PersonLink></b><div className="small muted" title={p.email}>{p.email}</div></td>
+                    <td className="small muted" data-label="Reports to">{managerName(p) ?? 'No manager'}</td>
+                    <td data-label="Role">{p.role === 'admin' ? 'Admin' : p.role === 'manager' ? 'Manager' : 'Learner'}</td>
+                    <td className="end" data-label="Account">{p.disabled ? <Badge>Disabled</Badge> : <Badge tone="ok">Active</Badge>}</td>
+                    <td className="end" data-label="Actions"><IconButton icon="trash" label={`Remove ${p.name}`} tone="danger" disabled={busy} onClick={() => void remove(p)} /></td>
                   </tr>
                 ))}
               </tbody>

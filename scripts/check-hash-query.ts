@@ -40,7 +40,7 @@ assert.ok(sameRoute('#', '#/') && sameRoute('', '#/'), 'the bare hash is Home');
 assert.ok(sameRoute('#/groups/g1/', '#/groups/g1'), 'a trailing slash is the same page');
 assert.ok(!sameRoute('#/groups/g1', '#/groups/g2'), 'another group is another page');
 assert.ok(!sameRoute('#/build', '#/build/new-slug'), 'a new course moving to its address is another page');
-assert.ok(!sameRoute('#/', '#/fde'));
+assert.ok(!sameRoute('#/', '#/courses'));
 
 // isPageHash: an in-page anchor is never a page change (the guard ignores it on click and on Back/Forward)
 assert.ok(isPageHash('#/build/x') && isPageHash('#/admin?u=7') && isPageHash('#') && isPageHash(''), 'Home and #/ routes are pages');

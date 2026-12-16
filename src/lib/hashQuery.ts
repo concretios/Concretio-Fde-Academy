@@ -1,6 +1,6 @@
 // URL state: filters, tabs, sorts and open drawers live in the query of the hash route (#/admin?q=ana&u=7), so a
 // reload, Back or a shared link brings the same view. The router (lib/router.ts) never sees the query.
-import { useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 /* ---------------- pure helpers (checked by scripts/check-hash-query.ts) ---------------- */
 
@@ -65,7 +65,7 @@ const snapshot = () => { const h = window.location.hash; const i = h.indexOf('?'
 /**
  * Changes the query of the current route. Filters, search, sort and tabs replace the entry (no history spam) and
  * tell the hooks through a `hashq` event; `push: true` adds a history entry, marked with `dr` so closing can go back.
- * ponytail: replaceState is rate limited in Safari (about 100 calls per 30 s); a failed write is dropped, add a debounce if typing hits it.
+ * ponytail: replaceState is rate limited in Safari (about 100 calls per 30 s); a failed write is dropped, useQueryText debounces typing.
  */
 export function setQuery(patch: Record<string, string | null>, opts: { push?: boolean } = {}) {
   const cur = window.location.hash || '#/';
@@ -99,8 +99,18 @@ export function useHashQuery(): [URLSearchParams, typeof setQuery] {
   return [useMemo(() => new URLSearchParams(s), [s]), setQuery];
 }
 
-/** A text box (search) kept in the query under `key`; empty text is left out of the URL. */
-export function useQueryText(key = 'q'): [string, (v: string) => void] {
+/** A text box (search) kept in the query under `key`; empty text is left out of the URL.
+ *  The box shows what is typed at once; the URL (and so every filter reading it) follows after `delay` ms of quiet. */
+export function useQueryText(key = 'q', delay = 300): [string, (v: string) => void] {
   const [qs, set] = useHashQuery();
-  return [qs.get(key) ?? '', (v) => set({ [key]: orNull(v) })];
+  const url = qs.get(key) ?? '';
+  const [text, setText] = useState(url);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => setText(url), [url]); // Back, a tab switch or a cleared filter changes the URL under us
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return [text, (v) => {
+    setText(v);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => set({ [key]: orNull(v) }), delay);
+  }];
 }

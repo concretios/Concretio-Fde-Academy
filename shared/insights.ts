@@ -7,13 +7,13 @@ import type { ProgressData } from './progress.js';
 export const HEARTBEAT_MS = 30_000;
 /** A batch is what one heartbeat sends. Seconds per event are capped, so a stuck timer cannot add hours. */
 export const EVENT_LIMITS = { batch: 20, seconds: 120, lesson: 60 };
-/** A quiz below this share of right answers counts as a weak topic (the same bar the FDE lessons use). */
+/** A quiz below this share of right answers counts as a weak topic. */
 export const WEAK_BELOW = 0.7;
 
 export interface LearnEvent {
   id: string;
   userId: string;
-  course: string; // 'fde' or a stored course id
+  course: string; // a stored course id
   lesson: string | null;
   seconds: number;
   day: string; // the learner's own calendar day, YYYY-MM-DD, so streaks match what they see
@@ -64,7 +64,7 @@ export function streakOf(days: Iterable<string>, today: string): { current: numb
   return { current, best };
 }
 
-export interface Weak { kind: 'fde' | 'course'; id: string; best: number; total: number }
+export interface Weak { id: string; best: number; total: number }
 export interface MyInsights {
   today: string;
   time: { total: number; week: number; byCourse: Record<string, number>; daily: { day: string; seconds: number }[] };
@@ -72,7 +72,7 @@ export interface MyInsights {
   activeDays: number;
   quiz: { right: number; questions: number; quizzes: number; accuracy: number | null };
   weak: Weak[];
-  completed: string[]; // course ids, 'fde' when the FDE final is passed
+  completed: string[]; // course ids
 }
 
 const done = (c: Course, p: ProgressData) => {
@@ -100,19 +100,14 @@ export function myInsights(p: ProgressData, events: LearnEvent[], courses: Cours
   const days = new Set([...perDay.keys(), ...p.days]);
   let right = 0, questions = 0, quizzes = 0;
   const weak: Weak[] = [];
-  for (const [id, q] of Object.entries(p.quiz)) {
-    if (!q.total) continue;
-    right += q.best; questions += q.total; quizzes++;
-    if (q.best / q.total < WEAK_BELOW) weak.push({ kind: 'fde', id, best: q.best, total: q.total });
-  }
   for (const c of courses) {
     const q = p.courses[c.id]?.quiz;
     if (!q?.total) continue;
     right += q.best; questions += q.total; quizzes++;
-    if (!q.passed) weak.push({ kind: 'course', id: c.id, best: q.best, total: q.total });
+    if (!q.passed) weak.push({ id: c.id, best: q.best, total: q.total });
   }
   weak.sort((a, b) => a.best / a.total - b.best / b.total);
-  const completed = [...(p.final?.passed ? ['fde'] : []), ...courses.filter((c) => done(c, p)).map((c) => c.id)];
+  const completed = courses.filter((c) => done(c, p)).map((c) => c.id);
   return {
     today, time: { total, week, byCourse, daily }, streak: streakOf(days, today), activeDays: days.size,
     quiz: { right, questions, quizzes, accuracy: questions ? Math.round((right / questions) * 100) : null }, weak, completed,

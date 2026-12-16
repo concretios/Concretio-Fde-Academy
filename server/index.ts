@@ -12,8 +12,17 @@ const dist = path.resolve(here, '..', 'dist');
 const port = Number(process.env.PORT) || 3001;
 
 if (fs.existsSync(dist)) {
-  app.use(express.static(dist, { maxAge: '1h', index: 'index.html' }));
-  app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  // Built files in assets/ have a content hash in their name, so they never change: cache them for a year.
+  // index.html names the current hashes, so it is checked on every load; after a deploy people get the new files.
+  const assets = path.join(dist, 'assets') + path.sep;
+  app.use(express.static(dist, {
+    maxAge: '1h', index: 'index.html',
+    setHeaders: (res, file) => {
+      if (file.startsWith(assets)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      else if (path.basename(file) === 'index.html') res.setHeader('Cache-Control', 'no-cache');
+    },
+  }));
+  app.get('*', (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(dist, 'index.html')); });
 }
 
 getStore()

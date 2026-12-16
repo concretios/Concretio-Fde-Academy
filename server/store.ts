@@ -3,6 +3,7 @@ import path from 'node:path';
 import { sanitize, type ProgressData } from '../shared/progress.js';
 import { compressCourse, expandCourse, type Course, type EnrollmentRecord, type ModuleRecord } from '../shared/courses.js';
 import type { CertificateRecord } from '../shared/certificates.js';
+import { DEFAULT_SETTINGS, templateById, validateSettings, type CertSettings } from '../shared/certTemplates.js';
 import type { DueRecord } from '../shared/due.js';
 import type { MediaRecord } from '../shared/media.js';
 import type { SubmissionRecord } from '../shared/submissions.js';
@@ -18,12 +19,14 @@ export const isRole = (v: unknown): v is Role => typeof v === 'string' && (ROLES
 // disabled accounts cannot sign in or use the API; their progress is kept.
 // envAdminDone: ADMIN_EMAILS has already made this account an admin once. From then on the stored role decides,
 // so another admin can change it in the app without a config change or a restart.
-export interface UserRecord { id: string; email: string; name: string; passwordHash: string | null; googleSub: string | null; createdAt: number; role?: Role; managerId?: string | null; disabled?: boolean; envAdminDone?: boolean; failedLogins?: number; lockedUntil?: number | null }
+export interface UserRecord { id: string; email: string; name: string; passwordHash: string | null; googleSub: string | null; createdAt: number; role?: Role; managerId?: string | null; disabled?: boolean; envAdminDone?: boolean; failedLogins?: number; lockedUntil?: number | null; sessionsValidFrom?: number | null }
 /** A password reset link. Only the SHA-256 of the token is stored; the token itself is only in the email. */
 export interface ResetTokenRecord { hash: string; userId: string; expiresAt: number; usedAt: number | null; createdAt: number; createdBy: string | null }
 export interface ProgressRecord { data: ProgressData; updatedAt: number }
 // One message in a person's notification panel. link is an in-app hash route such as #/users.
-export interface NotificationRecord { id: string; userId: string; text: string; link: string | null; at: number; read: boolean }
+/** Read notifications are deleted this long after they were read. */
+const READ_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+export interface NotificationRecord { id: string; userId: string; text: string; link: string | null; at: number; read: boolean; readAt?: number | null }
 // A role (and manager) waiting for an email address. Applied the first time that person signs in.
 export interface InviteRecord { email: string; role: Role; managerId: string | null; invitedBy: string | null; at: number }
 /** A named set of people (a department, a project, a cohort), so a course or a due date can go to all of them at once. */
@@ -51,7 +54,9 @@ export interface Store {
   /** Marks the given ids as read, or all of them when ids is null. Only the person's own notifications. */
   markRead(userId: string, ids: string[] | null): Promise<void>;
   setDisabled(userId: string, disabled: boolean): Promise<void>;
-  setPassword(userId: string, passwordHash: string): Promise<void>;
+  setPassword(userId: string, passwordHash: string | null): Promise<void>;
+  /** Sessions issued before this time stop working (set when the person signs out). */
+  setSessionsValidFrom(userId: string, at: number): Promise<void>;
   /** Counts one wrong password. When the count reaches lockAfter, the account is locked until lockUntil. Atomic. */
   recordFailedLogin(userId: string, lockAfter: number, lockUntil: number): Promise<{ failed: number; lockedUntil: number | null }>;
   /** Clears the wrong password count and any lock. */
@@ -120,7 +125,11 @@ export interface Store {
   issueCertificate(c: CertificateRecord): Promise<{ cert: CertificateRecord; created: boolean }>;
   getCertificate(id: string): Promise<CertificateRecord | null>;
   listCertificates(filter?: { userId?: string }): Promise<CertificateRecord[]>;
-  setCertificateRevoked(id: string, revokedAt: number | null, revokedBy: string | null): Promise<void>;
+  /** Revokes (revokedAt set, with who and why) or reinstates (all null: the reason is cleared too). */
+  setCertificateRevoked(id: string, revokedAt: number | null, revokedBy: string | null, revokeReason?: string | null): Promise<void>;
+  /** The certificate and badge template settings. The defaults when nothing was saved (or what was saved no longer validates). */
+  getCertSettings(): Promise<CertSettings>;
+  saveCertSettings(s: CertSettings): Promise<void>;
   /** Learning events (time spent on lessons). */
   addEvents(list: LearnEvent[]): Promise<void>;
   /** Events of these people (all people when userIds is omitted). */
@@ -169,6 +178,7 @@ async function createPgStore(url: string): Promise<Store> {
       at BIGINT NOT NULL,
       read BOOLEAN NOT NULL DEFAULT FALSE
     );
+    ALTER TABLE academy_notifications ADD COLUMN IF NOT EXISTS read_at BIGINT;
     CREATE INDEX IF NOT EXISTS academy_notifications_user_at ON academy_notifications (user_id, at DESC);
     ALTER TABLE academy_users ADD COLUMN IF NOT EXISTS disabled BOOLEAN NOT NULL DEFAULT FALSE;
     ALTER TABLE academy_users ADD COLUMN IF NOT EXISTS env_admin_done BOOLEAN NOT NULL DEFAULT FALSE;
@@ -229,6 +239,7 @@ async function createPgStore(url: string): Promise<Store> {
     CREATE INDEX IF NOT EXISTS academy_events_user_at ON academy_events (user_id, at);
     ALTER TABLE academy_users ADD COLUMN IF NOT EXISTS failed_logins INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE academy_users ADD COLUMN IF NOT EXISTS locked_until BIGINT;
+    ALTER TABLE academy_users ADD COLUMN IF NOT EXISTS sessions_valid_from BIGINT;
     CREATE TABLE IF NOT EXISTS academy_due (
       user_id TEXT NOT NULL REFERENCES academy_users(id) ON DELETE CASCADE,
       course_id TEXT NOT NULL,
@@ -298,14 +309,23 @@ async function createPgStore(url: string): Promise<Store> {
       attempts INTEGER NOT NULL DEFAULT 1,
       PRIMARY KEY (user_id, course_id, lesson_id)
     );
-    CREATE INDEX IF NOT EXISTS academy_submissions_course ON academy_submissions (course_id, submitted_at);`);
+    CREATE INDEX IF NOT EXISTS academy_submissions_course ON academy_submissions (course_id, submitted_at);
+    CREATE TABLE IF NOT EXISTS academy_cert_settings (
+      id TEXT PRIMARY KEY,
+      data JSONB NOT NULL
+    );
+    ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS cert_template_id TEXT;
+    ALTER TABLE academy_courses ADD COLUMN IF NOT EXISTS badge_template_id TEXT;
+    ALTER TABLE academy_certificates ADD COLUMN IF NOT EXISTS template_id TEXT;
+    ALTER TABLE academy_certificates ADD COLUMN IF NOT EXISTS revoke_reason TEXT;`);
   const event = (r: any): LearnEvent => ({ id: r.id, userId: r.user_id, course: r.course, lesson: r.lesson ?? null, seconds: Number(r.seconds), day: r.day, at: Number(r.at) });
   const cert = (r: any): CertificateRecord => ({
     id: r.id, userId: r.user_id, courseId: r.course_id, name: r.name, courseTitle: r.course_title, issuedAt: Number(r.issued_at),
-    revokedAt: r.revoked_at == null ? null : Number(r.revoked_at), revokedBy: r.revoked_by ?? null,
+    revokedAt: r.revoked_at == null ? null : Number(r.revoked_at), revokedBy: r.revoked_by ?? null, revokeReason: r.revoke_reason ?? null, templateId: templateById(r.template_id)?.id ?? null,
   });
   const course = (r: any): Course => ({
-    id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', cover: r.cover ?? null, reviewerId: r.reviewer_id ?? null, body: r.body,
+    id: r.id, slug: r.slug, title: r.title, summary: r.summary ?? '', status: r.status, access: r.access === 'assigned' ? 'assigned' : 'everyone', cover: r.cover ?? null, reviewerId: r.reviewer_id ?? null,
+    certTemplateId: templateById(r.cert_template_id)?.id ?? null, badgeTemplateId: templateById(r.badge_template_id)?.id ?? null, body: r.body,
     createdBy: r.created_by ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), publishedAt: r.published_at == null ? null : Number(r.published_at),
   });
   const moduleRow = (r: any): ModuleRecord => ({ id: r.id, title: r.title, lessons: r.lessons, createdBy: r.created_by ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) });
@@ -324,6 +344,7 @@ async function createPgStore(url: string): Promise<Store> {
     id: r.id, email: r.email, name: r.name, passwordHash: r.password_hash ?? null, googleSub: r.google_sub ?? null, createdAt: Number(r.created_at),
     role: isRole(r.role) ? r.role : 'learner', managerId: r.manager_id ?? null, disabled: !!r.disabled, envAdminDone: !!r.env_admin_done,
     failedLogins: Number(r.failed_logins ?? 0), lockedUntil: r.locked_until == null ? null : Number(r.locked_until),
+    sessionsValidFrom: r.sessions_valid_from == null ? null : Number(r.sessions_valid_from),
   });
   return {
     kind: 'postgres',
@@ -340,15 +361,17 @@ async function createPgStore(url: string): Promise<Store> {
       for (const n of list) await pool.query('INSERT INTO academy_notifications (id, user_id, text, link, at, read) VALUES ($1,$2,$3,$4,$5,$6)', [n.id, n.userId, n.text, n.link, n.at, n.read]);
     },
     async listNotifications(userId, limit) {
+      await pool.query('DELETE FROM academy_notifications WHERE user_id = $1 AND read = TRUE AND COALESCE(read_at, at) < $2', [userId, Date.now() - READ_KEEP_MS]); // read for over a week: gone
       const r = await pool.query('SELECT * FROM academy_notifications WHERE user_id = $1 ORDER BY at DESC LIMIT $2', [userId, limit]);
       return r.rows.map(note);
     },
     async markRead(userId, ids) {
-      if (ids === null) await pool.query('UPDATE academy_notifications SET read = TRUE WHERE user_id = $1 AND read = FALSE', [userId]);
-      else if (ids.length) await pool.query('UPDATE academy_notifications SET read = TRUE WHERE user_id = $1 AND id = ANY($2)', [userId, ids]);
+      if (ids === null) await pool.query('UPDATE academy_notifications SET read = TRUE, read_at = $2 WHERE user_id = $1 AND read = FALSE', [userId, Date.now()]);
+      else if (ids.length) await pool.query('UPDATE academy_notifications SET read = TRUE, read_at = $3 WHERE user_id = $1 AND id = ANY($2) AND read = FALSE', [userId, ids, Date.now()]);
     },
     async setDisabled(userId, disabled) { await pool.query('UPDATE academy_users SET disabled = $2 WHERE id = $1', [userId, disabled]); },
     async setPassword(userId, hash) { await pool.query('UPDATE academy_users SET password_hash = $2 WHERE id = $1', [userId, hash]); },
+    async setSessionsValidFrom(userId, at) { await pool.query('UPDATE academy_users SET sessions_valid_from = $2 WHERE id = $1', [userId, at]); },
     async recordFailedLogin(userId, lockAfter, lockUntil) {
       // The right hand side reads the row as it was, so the count and the lock change together in one statement.
       const r = await pool.query(
@@ -414,10 +437,11 @@ async function createPgStore(url: string): Promise<Store> {
     },
     async putCourse(c) {
       await pool.query(
-        `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at, access, cover, reviewer_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        `INSERT INTO academy_courses (id, slug, title, summary, status, body, created_by, created_at, updated_at, published_at, access, cover, reviewer_id, cert_template_id, badge_template_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
          ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, title = EXCLUDED.title, summary = EXCLUDED.summary, status = EXCLUDED.status, body = EXCLUDED.body,
-           updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access, cover = EXCLUDED.cover, reviewer_id = EXCLUDED.reviewer_id`,
-        [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone', c.cover ?? null, c.reviewerId ?? null]);
+           updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at, access = EXCLUDED.access, cover = EXCLUDED.cover, reviewer_id = EXCLUDED.reviewer_id,
+           cert_template_id = EXCLUDED.cert_template_id, badge_template_id = EXCLUDED.badge_template_id`,
+        [c.id, c.slug, c.title, c.summary, c.status, JSON.stringify(c.body), c.createdBy, c.createdAt, c.updatedAt, c.publishedAt, c.access === 'assigned' ? 'assigned' : 'everyone', c.cover ?? null, c.reviewerId ?? null, c.certTemplateId ?? null, c.badgeTemplateId ?? null]);
     },
     async listModules() { return (await pool.query('SELECT * FROM academy_modules ORDER BY created_at')).rows.map(moduleRow); },
     async getModule(id) { const r = await pool.query('SELECT * FROM academy_modules WHERE id = $1', [id]); return r.rows[0] ? moduleRow(r.rows[0]) : null; },
@@ -503,8 +527,8 @@ async function createPgStore(url: string): Promise<Store> {
     async issueCertificate(c) {
       // The unique (user, course) pair makes two claims at once still end with one certificate.
       const ins = await pool.query(
-        `INSERT INTO academy_certificates (id, user_id, course_id, name, course_title, issued_at) VALUES ($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (user_id, course_id) DO NOTHING RETURNING *`, [c.id, c.userId, c.courseId, c.name, c.courseTitle, c.issuedAt]);
+        `INSERT INTO academy_certificates (id, user_id, course_id, name, course_title, issued_at, template_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (user_id, course_id) DO NOTHING RETURNING *`, [c.id, c.userId, c.courseId, c.name, c.courseTitle, c.issuedAt, c.templateId ?? null]);
       if (ins.rows[0]) return { cert: cert(ins.rows[0]), created: true };
       const r = await pool.query('SELECT * FROM academy_certificates WHERE user_id = $1 AND course_id = $2', [c.userId, c.courseId]);
       return { cert: cert(r.rows[0]), created: false };
@@ -516,7 +540,16 @@ async function createPgStore(url: string): Promise<Store> {
         : await pool.query('SELECT * FROM academy_certificates ORDER BY issued_at DESC');
       return r.rows.map(cert);
     },
-    async setCertificateRevoked(id, revokedAt, revokedBy) { await pool.query('UPDATE academy_certificates SET revoked_at = $2, revoked_by = $3 WHERE id = $1', [id, revokedAt, revokedBy]); },
+    async setCertificateRevoked(id, revokedAt, revokedBy, revokeReason = null) { await pool.query('UPDATE academy_certificates SET revoked_at = $2, revoked_by = $3, revoke_reason = $4 WHERE id = $1', [id, revokedAt, revokedBy, revokedAt ? revokeReason : null]); },
+    async getCertSettings() {
+      const r = await pool.query("SELECT data FROM academy_cert_settings WHERE id = 'main'");
+      const v = r.rows[0] ? validateSettings(r.rows[0].data) : null;
+      return v?.ok ? v.value : structuredClone(DEFAULT_SETTINGS);
+    },
+    async saveCertSettings(s) {
+      await pool.query(
+        `INSERT INTO academy_cert_settings (id, data) VALUES ('main', $1) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`, [JSON.stringify(s)]);
+    },
     async addEvents(list) {
       if (!list.length) return;
       const vals: unknown[] = [];
@@ -551,9 +584,10 @@ async function createPgStore(url: string): Promise<Store> {
 
 /* ---------------- JSON file (local development only; disks on Render free and Vercel are ephemeral) ---------------- */
 async function createFileStore(file: string): Promise<Store> {
-  interface Db { submissions: SubmissionRecord[]; media: MediaRecord[]; groups: GroupRecord[]; groupMembers: GroupMemberRecord[]; enrollments: EnrollmentRecord[]; due: DueRecord[]; resetTokens: ResetTokenRecord[]; users: UserRecord[]; progress: Record<string, ProgressRecord>; notifications: NotificationRecord[]; invites: InviteRecord[]; activity: ActivityRecord[]; courses: Course[]; modules: ModuleRecord[]; certificates: CertificateRecord[]; events: LearnEvent[] }
-  let db: Db = { submissions: [], media: [], groups: [], groupMembers: [], enrollments: [], due: [], resetTokens: [], users: [], progress: {}, notifications: [], invites: [], activity: [], courses: [], modules: [], certificates: [], events: [] };
+  interface Db { submissions: SubmissionRecord[]; media: MediaRecord[]; groups: GroupRecord[]; groupMembers: GroupMemberRecord[]; enrollments: EnrollmentRecord[]; due: DueRecord[]; resetTokens: ResetTokenRecord[]; users: UserRecord[]; progress: Record<string, ProgressRecord>; notifications: NotificationRecord[]; invites: InviteRecord[]; activity: ActivityRecord[]; courses: Course[]; modules: ModuleRecord[]; certificates: CertificateRecord[]; events: LearnEvent[]; certSettings: CertSettings | null }
+  let db: Db = { submissions: [], media: [], groups: [], groupMembers: [], enrollments: [], due: [], resetTokens: [], users: [], progress: {}, notifications: [], invites: [], activity: [], courses: [], modules: [], certificates: [], events: [], certSettings: null };
   try { db = JSON.parse(await fs.readFile(file, 'utf8')); } catch { /* new file */ }
+  if (!db.certSettings || typeof db.certSettings !== 'object') db.certSettings = null;
   if (!Array.isArray(db.courses)) db.courses = [];
   if (!Array.isArray(db.modules)) db.modules = [];
   if (!Array.isArray(db.certificates)) db.certificates = [];
@@ -568,6 +602,9 @@ async function createFileStore(file: string): Promise<Store> {
   if (!Array.isArray(db.notifications)) db.notifications = [];
   if (!Array.isArray(db.invites)) db.invites = [];
   if (!Array.isArray(db.activity)) db.activity = [];
+  // Courses and certificates saved before templates existed have no template: they use the default.
+  for (const c of db.courses) { if (c.certTemplateId === undefined) c.certTemplateId = null; if (c.badgeTemplateId === undefined) c.badgeTemplateId = null; }
+  for (const c of db.certificates) { if (c.templateId === undefined) c.templateId = null; if (c.revokeReason === undefined) c.revokeReason = null; }
   // Files written before roles existed have no role or manager: treat them as learners.
   for (const u of db.users) { if (!isRole(u.role)) u.role = 'learner'; if (u.managerId === undefined) u.managerId = null; }
   const user = (id: string) => db.users.find((x) => x.id === id);
@@ -589,13 +626,19 @@ async function createFileStore(file: string): Promise<Store> {
     async claimEnvAdmin(userId) { const u = user(userId); if (u) { u.role = 'admin'; u.envAdminDone = true; await persist(); } },
     async setManager(userId, managerId) { const u = user(userId); if (u) { u.managerId = managerId; await persist(); } },
     async addNotifications(list) { db.notifications.push(...list); await persist(); },
-    async listNotifications(userId, limit) { return db.notifications.filter((n) => n.userId === userId).sort((a, b) => b.at - a.at).slice(0, limit); },
+    async listNotifications(userId, limit) {
+      const cutoff = Date.now() - READ_KEEP_MS;
+      const keep = db.notifications.filter((n) => !(n.userId === userId && n.read && (n.readAt ?? n.at) < cutoff)); // read for over a week: gone
+      if (keep.length !== db.notifications.length) { db.notifications = keep; await persist(); }
+      return db.notifications.filter((n) => n.userId === userId).sort((a, b) => b.at - a.at).slice(0, limit);
+    },
     async markRead(userId, ids) {
-      for (const n of db.notifications) if (n.userId === userId && (ids === null || ids.includes(n.id))) n.read = true;
+      for (const n of db.notifications) if (n.userId === userId && !n.read && (ids === null || ids.includes(n.id))) { n.read = true; n.readAt = Date.now(); }
       await persist();
     },
     async setDisabled(userId, disabled) { const u = user(userId); if (u) { u.disabled = disabled; await persist(); } },
     async setPassword(userId, hash) { const u = user(userId); if (u) { u.passwordHash = hash; await persist(); } },
+    async setSessionsValidFrom(userId, at) { const u = user(userId); if (u) { u.sessionsValidFrom = at; await persist(); } },
     async recordFailedLogin(userId, lockAfter, lockUntil) {
       const u = user(userId);
       if (!u) return { failed: 0, lockedUntil: null };
@@ -639,7 +682,7 @@ async function createFileStore(file: string): Promise<Store> {
     async listCourses() { return [...db.courses].sort((a, b) => a.createdAt - b.createdAt).map((c) => structuredClone(c)); },
     async getCourse(id) { const c = db.courses.find((x) => x.id === id); return c ? structuredClone(c) : null; },
     async getCourseBySlug(slug) { const c = db.courses.find((x) => x.slug === slug); return c ? structuredClone(c) : null; },
-    async putCourse(c) { db.courses = [...db.courses.filter((x) => x.id !== c.id), structuredClone(c)]; await persist(); },
+    async putCourse(c) { db.courses = [...db.courses.filter((x) => x.id !== c.id), { ...structuredClone(c), certTemplateId: c.certTemplateId ?? null, badgeTemplateId: c.badgeTemplateId ?? null }]; await persist(); },
     async listModules() { return [...db.modules].sort((a, b) => a.createdAt - b.createdAt).map((m) => structuredClone(m)); },
     async getModule(id) { const m = db.modules.find((x) => x.id === id); return m ? structuredClone(m) : null; },
     async putModule(m) { db.modules = [...db.modules.filter((x) => x.id !== m.id), structuredClone(m)]; await persist(); },
@@ -703,12 +746,18 @@ async function createFileStore(file: string): Promise<Store> {
     async issueCertificate(c) {
       const had = db.certificates.find((x) => x.userId === c.userId && x.courseId === c.courseId);
       if (had) return { cert: { ...had }, created: false };
-      db.certificates.push({ ...c }); await persist();
-      return { cert: { ...c }, created: true };
+      const stored = { ...c, templateId: c.templateId ?? null, revokeReason: c.revokeReason ?? null };
+      db.certificates.push(stored); await persist();
+      return { cert: { ...stored }, created: true };
     },
     async getCertificate(id) { const c = db.certificates.find((x) => x.id === id); return c ? { ...c } : null; },
     async listCertificates(filter) { return db.certificates.filter((c) => !filter?.userId || c.userId === filter.userId).sort((a, b) => b.issuedAt - a.issuedAt).map((c) => ({ ...c })); },
-    async setCertificateRevoked(id, revokedAt, revokedBy) { const c = db.certificates.find((x) => x.id === id); if (c) { c.revokedAt = revokedAt; c.revokedBy = revokedBy; await persist(); } },
+    async setCertificateRevoked(id, revokedAt, revokedBy, revokeReason = null) { const c = db.certificates.find((x) => x.id === id); if (c) { c.revokedAt = revokedAt; c.revokedBy = revokedBy; c.revokeReason = revokedAt ? revokeReason : null; await persist(); } },
+    async getCertSettings() {
+      const v = db.certSettings ? validateSettings(db.certSettings) : null;
+      return v?.ok ? v.value : structuredClone(DEFAULT_SETTINGS);
+    },
+    async saveCertSettings(s) { db.certSettings = structuredClone(s); await persist(); },
     async addEvents(list) { const have = new Set(db.events.map((e) => e.id)); db.events.push(...list.filter((e) => !have.has(e.id)).map((e) => ({ ...e }))); await persist(); },
     async listEvents(filter) { const ids = filter?.userIds ? new Set(filter.userIds) : null; return db.events.filter((e) => !ids || ids.has(e.userId)).sort((a, b) => a.at - b.at).map((e) => ({ ...e })); },
     async getProgress(userId) { const p = db.progress[userId]; return p ? { data: sanitize(p.data), updatedAt: p.updatedAt } : null; },

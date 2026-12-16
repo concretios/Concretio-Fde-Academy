@@ -89,7 +89,7 @@ export function NotificationBell({ className = '' }: { className?: string }) {
             <ul className="notiflist">
               {notes.map((n) => (
                 <li key={n.id}>
-                  <button type="button" className={n.read ? '' : 'unread'} onClick={() => void go(n)}>
+                  <button type="button" className={n.read ? '' : 'unread'} title={n.text} onClick={() => void go(n)}>
                     <span className="notiftext">{n.text}</span>
                     <span className="notifwhen">{when(n.at)}</span>
                   </button>

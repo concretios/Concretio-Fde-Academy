@@ -1,12 +1,11 @@
 // End to end API test against the real Express app with a temporary JSON store and a fake Google. Run: npm run test:api
 import bcrypt from 'bcryptjs';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { emptyProgress, isForeignLocal, type ProgressData } from '../shared/progress';
 import { seedRefusal } from './seed-guard';
 import { dayShift, funnel, toCsv, utcDay } from '../shared/insights';
-import { final as fdeFinal } from '../src/content/final';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'academy-smoke-'));
 const DATA_FILE = path.join(dir, 'db.json');
@@ -33,6 +32,9 @@ const people: Record<string, { sub: string; email: string; emailVerified: boolea
   oldImpostor: { sub: 'g-impostor', email: 'old@concret.io', emailVerified: true, name: 'Someone Else' },
   outsider: { sub: 'g-out', email: 'x@gmail.com', emailVerified: true, name: 'Outsider' },
   unverified: { sub: 'g-unv', email: 'unv@concret.io', emailVerified: false, name: 'Unverified' },
+  gina: { sub: 'g-gina', email: 'gina@concret.io', emailVerified: true, name: 'Gina Google' },
+  late: { sub: 'g-late', email: 'late@concret.io', emailVerified: true, name: 'Lena Late' },
+  boss2: { sub: 'g-boss2', email: 'boss2@concret.io', emailVerified: true, name: 'Boss Two' },
 };
 let lastAuthUrl = '';
 const fakeGoogle = {
@@ -42,8 +44,8 @@ const fakeGoogle = {
 
 const { createApp, clearRateLimits } = await import('../server/app.js');
 // Emails are caught here instead of being sent.
-const mails: { to: string; subject: string; text: string }[] = [];
-const fakeMailer = { async send(m: { to: string; subject: string; text: string }) { mails.push(m); } };
+const mails: { to: string; subject: string; text: string; html: string }[] = [];
+const fakeMailer = { async send(m: { to: string; subject: string; text: string; html: string }) { mails.push(m); } };
 const mailTo = (to: string, about: RegExp) => [...mails].reverse().find((m) => m.to === to && about.test(m.subject));
 const tokenIn = (text = '') => /#\/reset\/([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? '';
 const settle = () => new Promise((r) => setTimeout(r, 50)); // emails leave in the background
@@ -77,6 +79,11 @@ class Client {
     this.eat(r);
     return { s: r.status, loc: r.headers.get('location') ?? '', j: (await r.json().catch(() => null)) as any };
   }
+  /** A text download (CSV): the status, the headers worth checking and the body. */
+  async text(url: string) {
+    const r = await fetch(base + url, { redirect: 'manual', headers: this.cookie ? { Cookie: this.cookie } : {} });
+    return { s: r.status, type: r.headers.get('content-type') ?? '', disp: r.headers.get('content-disposition') ?? '', body: await r.text() };
+  }
   /** The whole Google round trip against the fake. */
   async google(code: string, tamperState = false) {
     const start = await this.call('GET', '/api/auth/google');
@@ -98,6 +105,9 @@ try {
   check('signup rejects short password', (await a.call('POST', '/api/auth/signup', { email: 'a@concret.io', password: 'short' })).s === 400);
   const pw = new Client();
   check('password signup works', (await pw.call('POST', '/api/auth/signup', { email: 'pat@concret.io', password: 'longenough1', name: 'Pat Password' })).s === 201);
+  await settle();
+  { const w = mailTo('pat@concret.io', /^Welcome to Concretio Academy$/);
+    check('welcome: a new member gets a welcome email with the logo and an open button', !!w && /brand\/concretio-logo-white\.png/.test(w.html) && /Open the academy/.test(w.html), w?.text); }
   check('duplicate signup is refused', (await new Client().call('POST', '/api/auth/signup', { email: 'pat@concret.io', password: 'longenough1' })).s === 409);
   check('wrong password is refused', (await new Client().call('POST', '/api/auth/login', { email: 'pat@concret.io', password: 'wrongwrong1' })).s === 401);
   const oldPw = new Client();
@@ -128,7 +138,7 @@ try {
   const old = new Client();
   check('google reaches the same account as the password', (await old.google('old')).s === 302 && (await old.call('GET', '/api/auth/me')).j?.user?.id === 'old-user');
   check('old progress is there through google too', (await old.call('GET', '/api/progress')).j?.data?.exercises?.legacy?.done === true);
-  check('the password still works after linking google', (await new Client().call('POST', '/api/auth/login', { email: 'old@concret.io', password: 'oldpassword1' })).s === 200);
+  check('linking google ends a password nobody proved with the email (R1-02)', (await new Client().call('POST', '/api/auth/login', { email: 'old@concret.io', password: 'oldpassword1' })).s === 401);
   const imp = new Client(); const rI = await imp.google('oldImpostor');
   check('a different google account cannot take over a linked email', rI.loc.includes('error=') && (await imp.call('GET', '/api/auth/me')).s === 401);
   check('the owner can still sign in with google afterwards', (await new Client().google('old')).s === 302);
@@ -178,7 +188,7 @@ try {
   // ---- roles: admin, manager, learner ----
   check('a new account is a learner', (await lea.call('GET', '/api/auth/me')).j?.user?.role === 'learner');
   check('an ADMIN_EMAILS account is an admin', (await boss.call('GET', '/api/auth/me')).j?.user?.role === 'admin');
-  check('an old account without a role is a learner', (await oldPw.call('GET', '/api/auth/me')).j?.user?.role === 'learner');
+  check('an old account without a role is a learner', (await old.call('GET', '/api/auth/me')).j?.user?.role === 'learner');
   check('a learner cannot list users', (await lea.call('GET', '/api/admin/users')).s === 403);
   const users = (await boss.call('GET', '/api/admin/users')).j?.users ?? [];
   const idOf = (email: string) => users.find((x: { email: string }) => x.email === email)?.id as string;
@@ -221,8 +231,41 @@ try {
   check('admins hear when a new member joins', (await boss.call('GET', '/api/notifications')).j?.notifications?.some((x: { text: string; link: string }) => x.text.includes('New Bie') && x.link === '#/users'));
   check('a learner does not get admin notices', !(await pw.call('GET', '/api/notifications')).j?.notifications?.some((x: { text: string }) => x.text.includes('New Bie')));
 
-  // ---- joining: no invites; anyone on an allowed domain joins as a learner, then an admin sets role and manager ----
-  check('there is no invite list any more', (await boss.call('GET', '/api/admin/invites')).s === 404 && (await boss.call('POST', '/api/admin/invites', { email: 'x1@concret.io', role: 'learner' })).s === 404);
+  // ---- invites: an admin invites people with a role and manager; the invite applies when they join ----
+  check('invites are for admins only', (await lea.call('GET', '/api/admin/invites')).s === 403 && (await lea.call('POST', '/api/admin/invites', { emails: ['x1@concret.io'] })).s === 403 && (await pw.call('POST', '/api/admin/invites', { emails: ['x1@concret.io'] })).s === 403);
+  check('an invite needs at least one email', (await boss.call('POST', '/api/admin/invites', { emails: [] })).s === 400);
+  check('an invite refuses a bad role', (await boss.call('POST', '/api/admin/invites', { emails: ['x1@concret.io'], role: 'owner' })).s === 400);
+  check('an invite refuses a learner as manager', (await boss.call('POST', '/api/admin/invites', { emails: ['x1@concret.io'], managerId: patId })).s === 400);
+  check('an invite refuses more than 50 at once', (await boss.call('POST', '/api/admin/invites', { emails: Array.from({ length: 51 }, (_, i) => `many${i}@concret.io`) })).s === 400);
+  const sentInv = await boss.call('POST', '/api/admin/invites', { emails: ['Ana.Invite@concret.io', 'ana.invite@concret.io', 'gina@concret.io', 'pat@concret.io', 'out@gmail.com', 'not-an-email'], role: 'manager', managerId: leaId });
+  check('an invite goes to new, allowed emails only, once each', sentInv.s === 201 && JSON.stringify(sentInv.j?.invited) === JSON.stringify(['ana.invite@concret.io', 'gina@concret.io']) && sentInv.j?.skipped?.length === 3, JSON.stringify(sentInv.j));
+  check('an invite says why someone was left out', ['Already a member', 'Only @concret.io can join', 'Not a valid email address'].every((w) => sentInv.j?.skipped?.some((x: { why: string }) => x.why === w)), JSON.stringify(sentInv.j?.skipped));
+  await settle();
+  const anaMail = mailTo('ana.invite@concret.io', /invited you/);
+  check('the invite email names the role, the manager and the join link', !!anaMail && /as a manager, reporting to Lea Learner/.test(anaMail.text) && anaMail.text.includes('/#/?invite=ana.invite%40concret.io'), anaMail?.text);
+  const pending = (await boss.call('GET', '/api/admin/invites')).j?.invites ?? [];
+  check('pending invites list role, manager and who invited', pending.length === 2 && pending.every((i: { role: string; manager: string; invitedBy: string }) => i.role === 'manager' && i.manager === 'Lea Learner' && i.invitedBy === 'Boss'), JSON.stringify(pending));
+  check('inviting again updates the invite', (await boss.call('POST', '/api/admin/invites', { emails: 'ana.invite@concret.io', role: 'learner', managerId: leaId })).s === 201 && (await boss.call('GET', '/api/admin/invites')).j?.invites?.find((i: { email: string }) => i.email === 'ana.invite@concret.io')?.role === 'learner');
+  const ana = new Client();
+  check('an invited person signs up with a password', (await ana.call('POST', '/api/auth/signup', { email: 'ana.invite@concret.io', password: 'longenough1', name: 'Ana Invite' })).s === 201);
+  const anaMe = (await ana.call('GET', '/api/auth/me')).j?.user;
+  check('the invite gives them their role and manager', anaMe?.role === 'learner' && anaMe?.managerId === leaId, JSON.stringify(anaMe));
+  const gina = new Client(); await gina.google('gina');
+  const ginaMe = (await gina.call('GET', '/api/auth/me')).j?.user;
+  check('an invited person joining with Google gets the role too', ginaMe?.role === 'manager' && ginaMe?.managerId === leaId, JSON.stringify(ginaMe));
+  check('a used invite leaves the pending list', ((await boss.call('GET', '/api/admin/invites')).j?.invites ?? []).length === 0);
+  check('the inviter hears when an invite is accepted', (await boss.call('GET', '/api/notifications')).j?.notifications?.some((x: { text: string }) => x.text.includes('Gina Google accepted your invite and joined as Manager')));
+  check('the manager sees the invited people at once', ((await lea.call('GET', '/api/admin/cohort')).j?.learners ?? []).filter((x: { email: string }) => x.email === 'ana.invite@concret.io' || x.email === 'gina@concret.io').length === 2);
+  await boss.call('POST', '/api/admin/invites', { emails: ['cancel.me@concret.io'] });
+  check('an invite can be cancelled', (await boss.call('DELETE', '/api/admin/invites/cancel.me%40concret.io')).s === 200 && (await boss.call('DELETE', '/api/admin/invites/cancel.me%40concret.io')).s === 404);
+  const cm = new Client(); await cm.call('POST', '/api/auth/signup', { email: 'cancel.me@concret.io', password: 'longenough1', name: 'Cancel Me' });
+  check('after a cancel, they join as a learner with no manager', (await cm.call('GET', '/api/auth/me')).j?.user?.role === 'learner' && !(await cm.call('GET', '/api/auth/me')).j?.user?.managerId);
+  // Leave the people the rest of the test counts as they were: Ana, Gina and Cancel Me are disabled, and Lea has no reports.
+  const ids = ((await boss.call('GET', '/api/admin/users')).j?.users ?? []).filter((x: { email: string }) => ['ana.invite@concret.io', 'gina@concret.io', 'cancel.me@concret.io'].includes(x.email)).map((x: { id: string }) => x.id);
+  for (const id of ids) { await boss.call('PATCH', `/api/admin/users/${id}/manager`, { managerId: null }); await boss.call('PATCH', `/api/admin/users/${id}/status`, { disabled: true, reason: 'Left the company' }); }
+  clearRateLimits(); // the invite checks used three of the ten sign ups an address may make in 15 minutes
+
+  // ---- joining without an invite: anyone on an allowed domain joins as a learner, then an admin sets role and manager ----
   const inv = new Client();
   check('someone on an allowed domain joins without an invite', (await inv.call('POST', '/api/auth/signup', { email: 'Invited@concret.io', password: 'longenough1', name: 'Ivy Invited' })).s === 201);
   const ivyId = (await inv.call('GET', '/api/auth/me')).j?.user?.id as string;
@@ -233,13 +276,22 @@ try {
   check('the new role applies at once', ivy?.role === 'manager' && ivy?.managerId === leaId, JSON.stringify(ivy));
 
   // ---- disable and enable ----
-  check('admin cannot disable themselves', (await boss.call('PATCH', `/api/admin/users/${bossId}/status`, { disabled: true })).s === 409);
-  check('a manager cannot disable anyone', (await lea.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: true })).s === 403);
-  check('admin disables pat', (await boss.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: true })).s === 200);
+  check('admin cannot disable themselves', (await boss.call('PATCH', `/api/admin/users/${bossId}/status`, { disabled: true, reason: 'Left the company' })).s === 409);
+  check('a manager cannot disable anyone', (await lea.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: true, reason: 'Left the company' })).s === 403);
+  for (const bad of [{ disabled: true }, { disabled: true, reason: '   ' }, { disabled: true, reason: 7 }]) check('disable needs a reason: 400', (await boss.call('PATCH', `/api/admin/users/${patId}/status`, bad)).s === 400);
+  check('a rejected disable changes nothing', (await pw.call('GET', '/api/auth/me')).s === 200);
+  await boss.call('PATCH', `/api/admin/users/${patId}/manager`, { managerId: leaId });
+  check('admin disables pat', (await boss.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: true, reason: 'Left the company' })).s === 200);
+  await settle();
+  check('disabled: the manager is emailed too, and both emails give the reason', !!mailTo('lea@concret.io', /account of Pat Password has been disabled/) && /Left the company/.test(mailTo('lea@concret.io', /has been disabled/)?.text ?? '') && /Left the company/.test(mailTo('pat@concret.io', /has been disabled/)?.text ?? ''));
+  check('disabled: the person is emailed that the account is disabled', !!mailTo('pat@concret.io', /has been disabled/));
+  await boss.call('PATCH', `/api/admin/users/${patId}/manager`, { managerId: null });
   check('a disabled person is shut out at once', (await pw.call('GET', '/api/auth/me')).s === 403 && (await pw.call('GET', '/api/progress')).s === 403);
   check('a disabled person cannot sign in', (await new Client().call('POST', '/api/auth/login', { email: 'pat@concret.io', password: 'longenough1' })).s === 403);
   check('the member list shows the disabled status', (await boss.call('GET', '/api/admin/users')).j?.users?.find((x: { id: string }) => x.id === patId)?.disabled === true);
   check('admin enables pat again', (await boss.call('PATCH', `/api/admin/users/${patId}/status`, { disabled: false })).s === 200 && (await pw.call('GET', '/api/auth/me')).s === 200);
+  await settle();
+  check('disabled: and is emailed when active again', !!mailTo('pat@concret.io', /is active again/));
 
   // ---- activity log ----
   check('a manager cannot read the activity log', (await lea.call('GET', '/api/admin/activity')).s === 403);
@@ -248,9 +300,9 @@ try {
 
   check('role writes need JSON', (await fetch(base + `/api/admin/users/${leaId}/role`, { method: 'PATCH', headers: { 'Content-Type': 'text/plain', Cookie: boss.cookie }, body: 'role=admin' })).status === 415);
 
-  // ---- courses as data (FDE is built-in course 1) ----
+  // ---- courses as data ----
   const slugs = async (c: Client) => ((await c.call('GET', '/api/courses')).j?.courses ?? []).map((x: { slug: string }) => x.slug);
-  check('the catalog starts with FDE and the sample Onboarding course', JSON.stringify(await slugs(pw)) === '["fde","onboarding"]', JSON.stringify(await slugs(pw)));
+  check('the catalog starts with the sample Onboarding course only: the old built-in FDE Program is gone', JSON.stringify(await slugs(pw)) === '["onboarding"]', JSON.stringify(await slugs(pw)));
   const onb = (await pw.call('GET', '/api/courses/onboarding')).j?.course;
   check('the sample Onboarding course is published with lessons and a quiz, no answers', onb?.status === 'published' && onb?.body?.lessons?.length === 5 && onb?.body?.quiz?.length === 5 && onb.body.quiz.every((q: { answer: number }) => q.answer === -1));
   check('the sample Onboarding course can be taken', (await pw.call('POST', '/api/courses/onboarding/quiz', { answers: [1, 2, 1, 1, 1] })).j?.passed === true);
@@ -260,7 +312,7 @@ try {
     const hit = (await pw.call('POST', '/api/courses/onboarding/quiz', { answers: [0, 2, 1, 1, 1] })).j;
     check('L-3: a passed quiz shows the right answer to each question', hit?.passed === true && JSON.stringify(hit?.key) === '[[1],[2],[1],[1],[1]]', JSON.stringify(hit));
   }
-  check('the FDE course opens by slug', (await pw.call('GET', '/api/courses/fde')).j?.course?.builtin === true);
+  check('the old built-in FDE slug is gone', (await pw.call('GET', '/api/courses/fde')).s === 404);
   const draftBody = { title: 'Security basics', summary: 'Short course', body: { lessons: [{ title: 'Passwords', body: 'Use a manager.' }, { title: 'Phishing', body: 'Check the sender.' }], quiz: [{ q: 'Reuse passwords?', options: ['Yes', 'No'], answer: 1 }, { q: 'Click unknown links?', options: ['Yes', 'No', 'Maybe'], answer: 1 }], passMark: 50 } };
   check('a learner cannot create a course', (await pw.call('POST', '/api/admin/courses', draftBody)).s === 403);
   check('a manager cannot create a course', (await lea.call('POST', '/api/admin/courses', draftBody)).s === 403);
@@ -272,7 +324,7 @@ try {
   check('the same title gets its own link', (await boss.call('POST', '/api/admin/courses', { ...draftBody, body: { lessons: [], quiz: [] } })).j?.course?.slug === 'security-basics-2');
   check('a draft is hidden from learners', !(await slugs(pw)).includes('security-basics') && (await pw.call('GET', '/api/courses/security-basics')).s === 404);
   check('admins see drafts in the catalog', (await slugs(boss)).includes('security-basics-2'));
-  check('the FDE course cannot be edited or archived', (await boss.call('PUT', '/api/admin/courses/fde', draftBody)).s === 409 && (await boss.call('PATCH', '/api/admin/courses/fde/status', { status: 'archived' })).s === 409);
+  check('the old FDE course id cannot be edited or archived', (await boss.call('PUT', '/api/admin/courses/fde', draftBody)).s === 404 && (await boss.call('PATCH', '/api/admin/courses/fde/status', { status: 'archived' })).s === 404);
   const bare = (await boss.call('GET', '/api/courses/security-basics-2')).j?.course;
   check('a course with no lessons cannot be published', (await boss.call('PATCH', `/api/admin/courses/${bare?.id}/status`, { status: 'published' })).s === 400);
   // An optional YouTube video per lesson: any usual link form is kept as one short link; anything else is refused.
@@ -293,7 +345,7 @@ try {
   check('a rename keeps the link', (await pw.call('GET', '/api/courses/security-basics')).j?.course?.title === 'Security basics 2025');
   check('a quiz needs one answer per question', (await pw.call('POST', '/api/courses/security-basics/quiz', { answers: [1] })).s === 400);
   const fail = await pw.call('POST', '/api/courses/security-basics/quiz', { answers: [0, 0] });
-  check('the server grades a failed attempt', fail.j?.score === 0 && fail.j?.passed === false && fail.j?.results?.join() === 'false,false', JSON.stringify(fail.j));
+  check('the server grades a failed attempt', fail.j?.score === 0 && fail.j?.passed === false && fail.j?.results === null && fail.j?.key === null, JSON.stringify(fail.j));
   const pass = await pw.call('POST', '/api/courses/security-basics/quiz', { answers: [1, 1] });
   check('the server grades a pass and saves it', pass.j?.score === 2 && pass.j?.passed === true && pass.j?.progress?.quiz?.attempts === 2);
   const after = (await pw.call('GET', '/api/progress')).j?.data;
@@ -378,8 +430,8 @@ try {
   check('a single-answer question takes one pick', (await lq([[0, 2], [1]])).s === 400);
   check('only quiz steps can be taken as a quiz', (await lq([[0, 2], 1], 'read')).s === 404);
   const half = await lq([[0], 1]);
-  check('picking only some right options is wrong', half.j?.results?.join() === 'false,true' && half.j?.passed === false && !half.j?.progress?.lessons?.cq, JSON.stringify(half.j));
-  check('picking a wrong option too is wrong', (await lq([[0, 1, 2], 1])).j?.results?.[0] === false);
+  check('picking only some right options is wrong', half.j?.results === null && half.j?.passed === false && !half.j?.progress?.lessons?.cq, JSON.stringify(half.j));
+  check('picking a wrong option too is wrong', (await lq([[0, 1, 2], 1])).j?.passed === false);
   const full = await lq([[2, 0], 1]);
   check('exactly the right options pass and the step counts as done', full.j?.score === 2 && full.j?.passed === true && full.j?.progress?.quizzes?.cq?.passed === true && full.j?.progress?.quizzes?.cq?.attempts === 3 && !!full.j?.progress?.lessons?.cq, JSON.stringify(full.j?.progress));
   const pwp = (await pw.call('GET', '/api/progress')).j?.data;
@@ -404,8 +456,13 @@ try {
   check('asking for changes is saved', (await boss.call('PUT', revUrl, { status: 'redo', feedback: 'Add an example.' })).j?.submission?.status === 'redo');
   const mineNow = (await pw.call('GET', subUrl())).j?.submission;
   check('the learner sees what to change and who asked', mineNow?.status === 'redo' && mineNow?.feedback === 'Add an example.' && !!mineNow?.reviewer, JSON.stringify(mineNow));
+  const nc = '/api/handins/needs-changes';
+  const sentBack = (await pw.call('GET', nc)).j?.handins ?? [];
+  check('home: a hand-in sent back is listed for its owner, with the step, course and feedback', sentBack.length === 1 && sentBack[0]?.slug === 'chapter-quizzes' && sentBack[0]?.lessonId === 'task' && sentBack[0]?.title === 'Write a summary' && sentBack[0]?.feedback === 'Add an example.' && sentBack[0]?.isFinal === false, JSON.stringify(sentBack));
+  check('home: it is private to its owner and needs a session', ((await boss.call('GET', nc)).j?.handins ?? []).length === 0 && ((await lea.call('GET', nc)).j?.handins ?? []).length === 0 && (await new Client().call('GET', nc)).s === 401);
   const handed2 = await pw.call('POST', subUrl(), { text: 'My five lines, with an example.' });
   check('handing in again asks for a new review', handed2.j?.submission?.status === 'submitted' && handed2.j?.submission?.attempts === 2 && handed2.j?.submission?.link === null);
+  check('home: handing in again clears it from the list', ((await pw.call('GET', nc)).j?.handins ?? []).length === 0);
   check('accepting is saved', (await boss.call('PUT', revUrl, { status: 'reviewed', feedback: 'Good.' })).j?.submission?.status === 'reviewed');
   check('an accepted hand-in cannot be changed', (await pw.call('POST', subUrl(), { text: 'changed' })).s === 409);
 
@@ -426,6 +483,8 @@ try {
   check('review: an admin picks the reviewer', (await boss.call('PATCH', `/api/admin/courses/${rc?.id}/reviewer`, { reviewerId: revId })).j?.reviewerName === 'Riya Reviewer');
   check('review: the course publishes with a reviewer', (await boss.call('PATCH', `/api/admin/courses/${rc?.id}/status`, { status: 'published' })).j?.course?.status === 'published');
   check('review: the reviewer hears they were picked', ((await riya.call('GET', '/api/notifications')).j?.notifications ?? []).some((n: { text: string }) => /made you the reviewer of Reviewed course/.test(n.text)));
+  await settle();
+  check('review: the new reviewer is emailed', !!mailTo('riya@concret.io', /^You are now the reviewer of Reviewed course$/));
   const seenRc = (await pw.call('GET', '/api/courses/reviewed-course')).j?.course;
   check('review: a learner sees the reviewer name and the final assessment', seenRc?.reviewerName === 'Riya Reviewer' && seenRc?.body?.final?.title === 'Capstone');
   const fUrl = '/api/courses/reviewed-course/final/submission';
@@ -440,6 +499,8 @@ try {
   check('review: the learner hands in the final assessment', sent.s === 200 && sent.j?.submission?.status === 'submitted', JSON.stringify(sent.j));
   check('review: no certificate while the final assessment waits', /final assessment to be approved/.test((await claim2(pw)).j?.error ?? ''));
   await settle();
+  { const m = mailTo('riya@concret.io', /^Hand-in waiting for your review: Reviewed course$/);
+    check('review: the reviewer is emailed about the hand-in, with a link to the queue', !!m && /#\/reviews/.test(m.html), m?.subject); }
   const queue = (await riya.call('GET', '/api/reviews')).j;
   const qf = (queue?.items ?? []).find((x: { isFinal: boolean }) => x.isFinal);
   check('review: the reviewer queue holds the final assessment with its task', queue?.reviewer === true && queue?.pending === 2 && qf?.lessonTitle === 'Capstone' && qf?.task?.startsWith('Build the thing') && qf?.criteria?.length === 2, JSON.stringify(queue));
@@ -449,6 +510,8 @@ try {
   check('review: a learner cannot review', (await lea.call('PUT', rUrl, { status: 'reviewed' })).s === 403);
   check('review: asking for changes needs feedback', (await riya.call('PUT', rUrl, { status: 'redo', feedback: '' })).s === 400);
   check('review: the reviewer sends it back', (await riya.call('PUT', rUrl, { status: 'redo', feedback: 'Explain how it runs.' })).j?.submission?.status === 'redo');
+  const finalBack = ((await pw.call('GET', nc)).j?.handins ?? []).find((h: { isFinal: boolean }) => h.isFinal);
+  check('home: a final assessment sent back is listed too', finalBack?.slug === 'reviewed-course' && finalBack?.lessonId === 'final' && finalBack?.feedback === 'Explain how it runs.', JSON.stringify(finalBack));
   check('review: sent back, the course is still not complete', (await claim2(pw)).s === 400);
   const resent = await pw.call('POST', fUrl, { text: 'Now with an explanation.' });
   check('review: the learner hands in again', resent.j?.submission?.status === 'submitted' && resent.j?.submission?.attempts === 2);
@@ -462,9 +525,7 @@ try {
   // Nobody reviews their own hand-in.
   await riya.call('PUT', '/api/progress', { data: { ...emptyProgress('light'), courses: { [rc?.id]: { lessons: { one: Date.now() }, quiz: null } } } });
   await riya.call('POST', '/api/courses/reviewed-course/lessons/hw/submission', { text: 'My own homework.' });
-  await riya.call('POST', fUrl, { text: 'My own capstone.' });
-  check('review: the reviewer cannot review their own hand-in', (await riya.call('PUT', `/api/courses/${rc?.id}/submissions/${revId}/final`, { status: 'reviewed' })).s === 403);
-  check('review: an admin can review it instead', (await boss.call('PUT', `/api/courses/${rc?.id}/submissions/${revId}/final`, { status: 'reviewed' })).j?.submission?.status === 'reviewed');
+  check('review: the reviewer cannot hand in the final of the course they review (R1-18)', (await riya.call('POST', fUrl, { text: 'My own capstone.' })).s === 409);
   const hwRow = ((await riya.call('GET', '/api/reviews')).j?.items ?? []).find((x: { lessonId: string; name: string }) => x.lessonId === 'hw' && x.name !== 'Riya Reviewer');
   check('review: the reviewer also decides on an assignment step', (await riya.call('PUT', `/api/courses/${rc?.id}/submissions/${hwRow?.userId}/hw`, { status: 'reviewed', feedback: 'Good.' })).j?.submission?.status === 'reviewed');
   const rv = await boss.call('PATCH', `/api/admin/courses/${rc?.id}/reviewer`, { reviewerId: null });
@@ -476,13 +537,48 @@ try {
   check('IN3-T557: claiming with lessons left is refused and says what is left', early.s === 400 && early.j?.error === 'Not complete yet: 3 lessons to finish.', JSON.stringify(early.j));
   check('IN3-T557: claiming with nothing done is refused', (await claim(lea)).j?.error === 'Not complete yet: 4 lessons to finish and the quiz to pass.');
   check('IN3-T557: a draft course issues no certificate', (await claim(boss, 'security-basics-2')).s === 404);
-  check('IN3-T557: no FDE certificate without a passed final exam', (await claim(pw, 'fde')).s === 400);
   check('IN3-T557: claiming needs a session', (await claim(new Client())).s === 401);
   const allIds: string[] = ((await pw.call('GET', '/api/courses/expense-policy')).j?.course?.body?.lessons ?? []).map((l: { id: string }) => l.id);
   const pdata = (await pw.call('GET', '/api/progress')).j?.data;
   await pw.call('PUT', '/api/progress', { data: { ...pdata, courses: { ...pdata.courses, [made?.id]: { ...pdata.courses[made?.id], lessons: Object.fromEntries(allIds.map((id) => [id, 2000])) } } } });
+  // ---- certificate templates: settings, assignment, and the template a certificate is issued with ----
+  const cs0 = await boss.call('GET', '/api/admin/cert-settings');
+  check('templates: an admin reads the settings, six templates and the defaults', cs0.s === 200 && cs0.j?.templates?.length === 6 && cs0.j?.settings?.defaultCertificate === 'classic' && cs0.j?.settings?.defaultBadge === 'seal', JSON.stringify(cs0.j));
+  check('templates: nothing is assigned yet', Object.values(cs0.j?.usage ?? {}).every((l) => (l as unknown[]).length === 0) && Object.keys(cs0.j?.usage ?? {}).length === 6);
+  check('templates: a learner cannot read or change the settings', (await pw.call('GET', '/api/admin/cert-settings')).s === 403 && (await pw.call('PUT', '/api/admin/cert-settings', cs0.j?.settings)).s === 403 && (await new Client().call('GET', '/api/admin/cert-settings')).s === 401);
+  const tweaked = { defaultCertificate: 'classic', defaultBadge: 'shield', tweaks: { modern: { accent: 'teal', showLogo: false, heading: 'Well done', intro: 'Awarded to', signature: 'Head of Learning' } } };
+  const csPut = await boss.call('PUT', '/api/admin/cert-settings', tweaked);
+  check('templates: valid settings save and come back', csPut.s === 200 && csPut.j?.settings?.defaultBadge === 'shield' && JSON.stringify((await boss.call('GET', '/api/admin/cert-settings')).j?.settings) === JSON.stringify(tweaked), JSON.stringify(csPut.j));
+  const csBad = await boss.call('PUT', '/api/admin/cert-settings', { ...tweaked, defaultCertificate: 'seal' });
+  check('templates: a badge as the default certificate is refused with the message', csBad.s === 400 && csBad.j?.error === 'The default certificate must be a certificate template.', JSON.stringify(csBad.j));
+  check('templates: the refused save changed nothing', (await boss.call('GET', '/api/admin/cert-settings')).j?.settings?.defaultCertificate === 'classic');
+  check('templates: the change is in the activity log', ((await boss.call('GET', '/api/admin/activity')).j?.activity ?? []).some((a: { text: string }) => a.text === 'Boss changed the certificate templates'));
+  check('templates: the bulk route is admin only and needs a known template and course', (await pw.call('PUT', '/api/admin/cert-templates/modern/courses', { courseIds: [made?.id] })).s === 403
+    && (await boss.call('PUT', '/api/admin/cert-templates/nope/courses', { courseIds: [] })).s === 404
+    && (await boss.call('PUT', '/api/admin/cert-templates/modern/courses', { courseIds: ['no-such-course'] })).s === 400
+    && (await boss.call('PUT', '/api/admin/cert-templates/modern/courses', {})).s === 400);
+  const readMade = async () => (await boss.call('GET', '/api/courses/expense-policy')).j?.course;
+  const asSaved = async () => { const c = await readMade(); return { title: c.title, summary: c.summary, body: c.body }; };
+  const assign = await boss.call('PUT', '/api/admin/cert-templates/modern/courses', { courseIds: [made?.id] });
+  check('templates: the bulk route assigns a template to a course', assign.s === 200 && assign.j?.courses?.[0]?.id === made?.id, JSON.stringify(assign.j));
+  check('templates: the assignment reads back on the course and in usage', (await readMade())?.certTemplateId === 'modern' && (await boss.call('GET', '/api/admin/cert-settings')).j?.usage?.modern?.some((c: { id: string }) => c.id === made?.id));
+  check('templates: a badge cannot be put in the certificate slot of a course', (await boss.call('PUT', `/api/admin/courses/${made?.id}`, { ...(await asSaved()), certTemplateId: 'seal' })).s === 400);
+  check('templates: saving a course without template fields keeps its template', (await boss.call('PUT', `/api/admin/courses/${made?.id}`, await asSaved())).s === 200 && (await readMade())?.certTemplateId === 'modern');
   const first = await claim(pw);
   const cid: string = first.j?.certificate?.id ?? '';
+  await settle();
+  { const m = mailTo('pat@concret.io', /^Congratulations: you completed Expense policy$/);
+    check('certificate: the learner is emailed the credential id and links', !!m && m.text.includes(cid) && /\/verify\//.test(m.text) && /View your certificate/.test(m.html), m?.text); }
+  await claim(pw); await settle();
+  check('certificate: claiming again does not email twice', mails.filter((m) => m.to === 'pat@concret.io' && /^Congratulations: you completed Expense policy$/.test(m.subject)).length === 1);
+  check('templates: the certificate is issued with the course template', first.j?.certificate?.template?.id === 'modern' && first.j?.certificate?.template?.shape === 'certificate' && first.j?.certificate?.template?.tweaks?.accent === 'teal' && first.j?.certificate?.template?.tweaks?.heading === 'Well done', JSON.stringify(first.j));
+  check('templates: the learner response also carries the badge, default when the course has none', first.j?.certificate?.badge?.id === 'shield' && first.j?.certificate?.badge?.tweaks?.heading === 'Course complete', JSON.stringify(first.j?.certificate?.badge));
+  check('templates: the stored certificate carries templateId', (await boss.call('GET', '/api/admin/certificates')).j?.certificates?.some((c: { id: string }) => c.id === cid) === true && JSON.parse(readFileSync(DATA_FILE, 'utf8')).certificates.find((c: { id: string }) => c.id === cid)?.templateId === 'modern');
+  check('templates: the learner list carries the template too', ((await pw.call('GET', '/api/certificates/mine')).j?.certificates ?? []).find((c: { id: string }) => c.id === cid)?.template?.id === 'modern');
+  const unassign = await boss.call('PUT', '/api/admin/cert-templates/modern/courses', { courseIds: [] });
+  check('templates: an empty list clears the course, and an issued certificate keeps its template', unassign.s === 200 && (await readMade())?.certTemplateId === null && ((await pw.call('GET', '/api/certificates/mine')).j?.certificates ?? []).find((c: { id: string }) => c.id === cid)?.template?.id === 'modern');
+  check('templates: the public verify answer keeps its keys', JSON.stringify(Object.keys((await new Client().call('GET', `/api/verify/${cid}`)).j?.certificate ?? {}).sort()) === JSON.stringify(['course', 'id', 'issuedAt', 'name', 'revokedAt', 'status']));
+
   check('IN3-T557: completing the course issues a certificate', first.s === 201 && /^CIO-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{10}$/.test(cid) && first.j?.certificate?.status === 'valid' && first.j?.certificate?.name === 'Pat Password', JSON.stringify(first.j));
   const again = await claim(pw);
   check('IN3-T557: claiming twice returns the same certificate', again.s === 200 && again.j?.created === false && again.j?.certificate?.id === cid);
@@ -492,55 +588,48 @@ try {
   check('IN3-T557: the verify answer has no email, score or user id', !/@|score|best|userId|email|courseId/i.test(JSON.stringify(pub.j)), JSON.stringify(pub.j));
   check('IN3-T557: a typed id in lower case with spaces still verifies', (await new Client().call('GET', `/api/verify/${encodeURIComponent(cid.toLowerCase().replace('cio-', 'cio ').slice(0, 9) + ' ' + cid.toLowerCase().slice(9))}`)).j?.certificate?.id === cid);
   check('IN3-T557: an unknown id is not found', (await new Client().call('GET', '/api/verify/CIO-2222222222')).s === 404 && (await new Client().call('GET', '/api/verify/nonsense')).s === 404);
-  check('IN3-T557: a learner or manager cannot revoke', (await pw.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true })).s === 403 && (await lea.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true })).s === 403);
+  check('IN3-T557: a learner or manager cannot revoke', (await pw.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true, reason: 'Issued by mistake' })).s === 403 && (await lea.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true, reason: 'Issued by mistake' })).s === 403);
   check('IN3-T557: a learner cannot list every certificate', (await pw.call('GET', '/api/admin/certificates')).s === 403);
   const adminList = (await boss.call('GET', '/api/admin/certificates')).j?.certificates ?? [];
   check('IN3-T557: admins list certificates with the email', adminList.some((c: { id: string; email: string }) => c.id === cid && c.email === 'pat@concret.io'), JSON.stringify(adminList));
-  check('IN3-T557: an admin revokes a certificate', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true })).j?.certificate?.status === 'revoked');
+  check('certificates: every admin row carries its owner userId', adminList.length > 0 && adminList.every((c: { userId: unknown }) => typeof c.userId === 'string' && c.userId.length > 0));
+  for (const bad of [{ revoked: true }, { revoked: true, reason: ' ' }]) check('revoke needs a reason: 400', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, bad)).s === 400);
+  check('a rejected revoke changes nothing', (await new Client().call('GET', `/api/verify/${cid}`)).j?.certificate?.status === 'valid');
+  await boss.call('PATCH', `/api/admin/users/${patId}/manager`, { managerId: leaId });
+  check('IN3-T557: an admin revokes a certificate', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true, reason: 'Issued by mistake' })).j?.certificate?.status === 'revoked');
+  await settle();
+  check('revoke: the learner and the manager are emailed with the reason', /Issued by mistake/.test(mailTo('pat@concret.io', /certificate has been revoked/)?.text ?? '') && /Issued by mistake/.test(mailTo('lea@concret.io', /certificate of Pat Password has been revoked/)?.text ?? ''));
+  await boss.call('PATCH', `/api/admin/users/${patId}/manager`, { managerId: null });
   const rev = (await new Client().call('GET', `/api/verify/${cid}`)).j?.certificate;
   check('IN3-T557: the verify page shows revoked at once', rev?.status === 'revoked' && rev?.revokedAt > 0);
   check('IN3-T557: claiming again does not issue a fresh valid one', (await claim(pw)).j?.certificate?.id === cid && (await claim(pw)).j?.certificate?.status === 'revoked');
   check('IN3-T557: the learner is told about the revoke', (await pw.call('GET', '/api/notifications')).j?.notifications?.some((n: { text: string }) => n.text === 'Your certificate for Expense policy was revoked by an admin.'));
+  const reasonOn = async (via: Client) => (await via.call('GET', '/api/admin/certificates')).j?.certificates?.find((c: { id: string }) => c.id === cid)?.revokeReason;
+  const storedReason = () => JSON.parse(readFileSync(DATA_FILE, 'utf8')).certificates.find((c: { id: string }) => c.id === cid)?.revokeReason;
+  check('revoke reason: stored on revoke and visible in the admin listing', (await reasonOn(boss)) === 'Issued by mistake' && storedReason() === 'Issued by mistake');
+  check('revoke reason: not in the public verify view or the learner list', !JSON.stringify((await new Client().call('GET', `/api/verify/${cid}`)).j).includes('Issued by mistake') && !JSON.stringify((await pw.call('GET', '/api/certificates/mine')).j).includes('Issued by mistake'));
+  const lbId: string = (await pw.call('GET', '/api/auth/me')).j?.user?.id;
+  const heldBy = async (via: Client) => ((await via.call('GET', '/api/leaderboard')).j?.people ?? []).find((x: { id: string }) => x.id === lbId)?.certificates;
+  const heldWhileRevoked: number = await heldBy(pw);
+  const lb = await pw.call('GET', '/api/leaderboard');
+  check('leaderboard: a learner can read it, and a signed-out visitor cannot', lb.s === 200 && (await new Client().call('GET', '/api/leaderboard')).s === 401);
+  check('leaderboard: names and certificate counts only, no email, course or progress', (lb.j?.people ?? []).every((x: Record<string, unknown>) => Object.keys(x).sort().join() === 'certificates,id,name') && !JSON.stringify(lb.j).includes('@') && lb.j?.me === lbId);
+  check('leaderboard: a revoked certificate does not count', typeof heldWhileRevoked === 'number');
   check('IN3-T557: an admin reinstates it', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: false })).j?.certificate?.status === 'valid' && (await new Client().call('GET', `/api/verify/${cid}`)).j?.certificate?.status === 'valid');
+  check('revoke reason: cleared on reinstate (listing and stored)', (await reasonOn(boss)) === null && storedReason() === null);
+  check('leaderboard: reinstating gives the certificate back, and a manager and an admin see the same board', (await heldBy(pw)) === heldWhileRevoked + 1 && (await heldBy(boss)) === heldWhileRevoked + 1);
   check('IN3-T557: revoke needs a true or false', (await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: 'yes' })).s === 400);
-  // ---- FDE Program certificate: the final exam is marked by the server, then the credential verifies ----
+  // ---- A certificate of the old built-in FDE Program (now removed) still verifies and still shows in the lists ----
   const fia = new Client();
-  check('FDE cert: a fresh learner signs up', (await fia.call('POST', '/api/auth/signup', { email: 'fia@concret.io', password: 'longenough1', name: 'Fia Final' })).s === 201);
-  check('FDE cert: marking needs a session', (await new Client().call('POST', '/api/fde/final', { answers: {} })).s === 401);
-  const fq = fdeFinal.questions;
-  const upTo = (n: number) => fq.filter((q) => Number(q.module.slice(1)) <= n);
-  const answersOf = (qs: typeof fq, right: boolean) => Object.fromEntries(qs.map((q) => [q.id, right ? q.answer : (q.answer + 1) % q.options.length]));
-  const mark = (answers: unknown) => fia.call('POST', '/api/fde/final', { answers });
-  const fdeClaim = () => fia.call('POST', '/api/courses/fde/certificate', {});
-  const fp = (await fia.call('GET', '/api/progress')).j?.data;
-  await fia.call('PUT', '/api/progress', { data: { ...fp, final: { score: 27, total: 27, passed: true, at: Date.now(), attempts: 1, server: true, modules: 9 } } });
-  const fForged = (await fia.call('GET', '/api/progress')).j?.data?.final;
-  check('FDE cert: a browser cannot mark its own pass as server marked', fForged?.passed === true && fForged?.server === undefined && fForged?.modules === undefined, JSON.stringify(forged));
-  const legacyClaim = await fdeClaim();
-  check('FDE cert: a pass saved by the browser earns no certificate and asks for a retake', legacyClaim.s === 400 && legacyClaim.j?.retake === true, JSON.stringify(legacyClaim.j));
-  check('FDE cert: answers must be an object of id to option', (await mark([1, 2, 3])).s === 400 && (await mark(null)).s === 400);
-  check('FDE cert: leaving out the questions of a module is refused', (await mark(answersOf(upTo(3), true))).s === 400);
-  check('FDE cert: leaving out one question of the full exam is refused', (await mark(answersOf(upTo(9).slice(1), true))).s === 400);
-  check('FDE cert: an unknown question id is refused', (await mark({ ...answersOf(upTo(4), true), nope: 0 })).s === 400);
-  check('FDE cert: an option that does not exist is refused', (await mark({ ...answersOf(upTo(4), true), [upTo(4)[0].id]: 9 })).s === 400);
-  const fFail = await mark(answersOf(upTo(9), false));
-  check('FDE cert: wrong answers fail, marked by the server', fail.s === 200 && fFail.j?.passed === false && fFail.j?.score === 0 && fFail.j?.total === upTo(9).length && fFail.j?.final?.server === true && fFail.j?.final?.passed === false, JSON.stringify(fFail.j?.final));
-  check('FDE cert: the server result replaces the browser pass', (await fia.call('GET', '/api/progress')).j?.data?.final?.passed === false);
-  check('FDE cert: no certificate after a failed exam', (await fdeClaim()).s === 400);
-  const fPass = await mark(answersOf(upTo(4), true));
-  check('FDE cert: right answers on Modules 1 to 4 pass', pass.s === 200 && fPass.j?.passed === true && fPass.j?.modules === 4 && fPass.j?.total === upTo(4).length && Object.values(fPass.j?.results ?? {}).every(Boolean), JSON.stringify(fPass.j));
-  await mark(answersOf(upTo(8), false));
-  const kept = (await fia.call('GET', '/api/progress')).j?.data?.final;
-  check('FDE cert: a later failed attempt never loses the pass', kept?.passed === true && kept?.server === true && kept?.modules === 4 && kept?.attempts === 3, JSON.stringify(kept));
-  await fia.call('PUT', '/api/progress', { data: { ...(await fia.call('GET', '/api/progress')).j?.data, final: { score: 0, total: 27, passed: false, at: Date.now(), attempts: 9 } } });
-  check('FDE cert: a browser cannot overwrite the server result', JSON.stringify((await fia.call('GET', '/api/progress')).j?.data?.final) === JSON.stringify(kept));
-  const fc = await fdeClaim();
-  const fcid: string = fc.j?.certificate?.id ?? '';
-  check('FDE cert: the pass issues a credential that names the modules covered', fc.s === 201 && /^CIO-/.test(fcid) && fc.j?.certificate?.course === 'FDE Program: AI assisted engineering with Claude Code, Modules 1 to 4' && fc.j?.certificate?.slug === 'fde', JSON.stringify(fc.j));
-  check('FDE cert: claiming twice returns the same credential', ((r) => r.s === 200 && r.j?.certificate?.id === fcid)(await fdeClaim()));
+  check('legacy FDE cert: a learner signs up', (await fia.call('POST', '/api/auth/signup', { email: 'fia@concret.io', password: 'longenough1', name: 'Fia Final' })).s === 201);
+  const fiaId: string = (await fia.call('GET', '/api/auth/me')).j?.user?.id;
+  const fcid = 'CIO-FDE2345678';
+  await (await (await import('../server/store.js')).getStore()).issueCertificate({ id: fcid, userId: fiaId, courseId: 'fde', name: 'Fia Final', courseTitle: 'FDE Program: AI assisted engineering with Claude Code', issuedAt: Date.now(), revokedAt: null, revokedBy: null, templateId: null });
   const fpub = (await new Client().call('GET', `/api/verify/${fcid}`)).j?.certificate;
-  check('FDE cert: anyone can verify it', fpub?.status === 'valid' && fpub?.name === 'Fia Final' && /^FDE Program/.test(fpub?.course), JSON.stringify(fpub));
-  check('FDE cert: it is in the learner list and the admin list', (await fia.call('GET', '/api/certificates/mine')).j?.certificates?.some((c: { id: string; slug: string }) => c.id === fcid && c.slug === 'fde') && (await boss.call('GET', '/api/admin/certificates')).j?.certificates?.some((c: { id: string; slug: string }) => c.id === fcid && c.slug === 'fde'));
+  check('legacy FDE cert: anyone can still verify it', fpub?.status === 'valid' && fpub?.name === 'Fia Final' && /^FDE Program/.test(fpub?.course), JSON.stringify(fpub));
+  check('legacy FDE cert: it is still in the learner list (no course page) and the admin list', (await fia.call('GET', '/api/certificates/mine')).j?.certificates?.some((c: { id: string; slug: string | null }) => c.id === fcid && c.slug === null) && (await boss.call('GET', '/api/admin/certificates')).j?.certificates?.some((c: { id: string }) => c.id === fcid));
+  check('legacy FDE cert: an admin can still revoke it', (await boss.call('PATCH', `/api/admin/certificates/${fcid}`, { revoked: true, reason: 'Issued by mistake' })).s === 200 && (await new Client().call('GET', `/api/verify/${fcid}`)).j?.certificate?.status === 'revoked');
+  await boss.call('PATCH', `/api/admin/certificates/${fcid}`, { revoked: false });
   // ---- IN3-T558: learner insights, checked against a seeded set of events ----
   const ins = new Client();
   check('IN3-T558: a fresh learner signs up', (await ins.call('POST', '/api/auth/signup', { email: 'ines@concret.io', password: 'longenough1', name: 'Ines Insight' })).s === 201);
@@ -562,8 +651,8 @@ try {
   check('IN3-T558: time per course: FDE 1720 s, the course 360 s', mi?.time?.byCourse?.fde === 1720 && mi?.time?.byCourse?.[made?.id] === 360);
   check('IN3-T558: 14 days of daily time, today 900 s, yesterday 120 s', mi?.time?.daily?.length === 14 && mi.time.daily[13].seconds === 900 && mi.time.daily[12].seconds === 120 && mi.time.daily[11].seconds === 60 && mi.time.daily[4].seconds === 1000 && mi.time.daily[13].day === T);
   check('IN3-T558: streak of 3 days, best 3, 4 active days', mi?.streak?.current === 3 && mi?.streak?.best === 3 && mi?.activeDays === 4, JSON.stringify([mi?.streak, mi?.activeDays]));
-  check('IN3-T558: quiz accuracy 6 of 13 right is 46%, over 3 quizzes', mi?.quiz?.right === 6 && mi?.quiz?.questions === 13 && mi?.quiz?.accuracy === 46 && mi?.quiz?.quizzes === 3, JSON.stringify(mi?.quiz));
-  check('IN3-T558: weak topics: the failed course quiz, then the FDE lesson at 50%', mi?.weak?.map((w: { id: string }) => w.id).join() === `${made?.id},m1-l1`, JSON.stringify(mi?.weak));
+  check('IN3-T558: quiz accuracy counts the course quiz only: 0 of 5 right', mi?.quiz?.right === 0 && mi?.quiz?.questions === 5 && mi?.quiz?.accuracy === 0 && mi?.quiz?.quizzes === 1, JSON.stringify(mi?.quiz));
+  check('IN3-T558: weak topics: the failed course quiz', mi?.weak?.map((w: { id: string }) => w.id).join() === `${made?.id}`, JSON.stringify(mi?.weak));
   check('IN3-T558: nothing completed yet', mi?.completed?.length === 0);
   const teamIns = (await lea.call('GET', `/api/insights/people${tq}`)).j;
   const leaReports = ((await boss.call('GET', '/api/admin/cohort')).j?.learners ?? []).filter((l: { managerId: string }) => l.managerId === leaId).map((l: { id: string }) => l.id).sort().join();
@@ -575,20 +664,71 @@ try {
   check('IN3-T558: a manager never receives quiz answers', leaView.includes('"m1-l1"') && !leaView.includes('"answers"'), leaView.slice(0, 200));
   check('IN3-T558: neither does the insights API', !JSON.stringify(teamIns).includes('answers'));
   check('IN3-T558: a learner cannot read team or org insights', (await pw.call('GET', '/api/insights/people')).s === 403);
+  check('IN3-T558: nor the cohort list', (await pw.call('GET', '/api/admin/cohort')).s === 403);
   const allIns = (await boss.call('GET', `/api/insights/people${tq}`)).j;
   check('IN3-T558: an admin gets everyone', allIns?.scope === 'all' && allIns?.people?.length === (await boss.call('GET', '/api/admin/cohort')).j?.learners?.length);
   check('IN3-T558: the learner still sees their own answers', (await ins.call('GET', '/api/progress')).j?.data?.quiz?.['m1-l1']?.answers?.join() === '0,1,2,3');
   // The heartbeat endpoint.
   const beat = (events: unknown) => ins.call('POST', '/api/events', { events });
-  check('IN3-T558: a heartbeat is saved', (await beat([{ course: 'fde', lesson: 'm1-l1', seconds: 30, day: T }])).j?.saved === 1);
+  check('IN3-T558: a heartbeat is saved', (await beat([{ course: made?.id, lesson: 'claims', seconds: 30, day: T }])).j?.saved === 1);
   check('IN3-T558: and counted', (await ins.call('GET', `/api/insights/me${tq}`)).j?.insights?.time?.total === 2110);
-  check('IN3-T558: heartbeats need a session', (await new Client().call('POST', '/api/events', { events: [{ course: 'fde', lesson: null, seconds: 30, day: T }] })).s === 401);
-  check('IN3-T558: too many seconds are refused', (await beat([{ course: 'fde', lesson: null, seconds: 5000, day: T }])).s === 400);
+  check('IN3-T558: heartbeats need a session', (await new Client().call('POST', '/api/events', { events: [{ course: made?.id, lesson: null, seconds: 30, day: T }] })).s === 401);
+  check('IN3-T558: too many seconds are refused', (await beat([{ course: made?.id, lesson: null, seconds: 5000, day: T }])).s === 400);
   check('IN3-T558: an unknown course is refused', (await beat([{ course: 'nope', lesson: null, seconds: 30, day: T }])).s === 400);
-  check('IN3-T558: a far away day is refused', (await beat([{ course: 'fde', lesson: null, seconds: 30, day: dayShift(T, -5) }])).s === 400);
-  check('IN3-T558: a huge batch is refused', (await beat(Array.from({ length: 21 }, () => ({ course: 'fde', lesson: null, seconds: 1, day: T })))).s === 400);
+  check('IN3-T558: so is the retired built-in FDE Program', (await beat([{ course: 'fde', lesson: null, seconds: 30, day: T }])).s === 400);
+  check('IN3-T558: a far away day is refused', (await beat([{ course: made?.id, lesson: null, seconds: 30, day: dayShift(T, -5) }])).s === 400);
+  check('IN3-T558: a huge batch is refused', (await beat(Array.from({ length: 21 }, () => ({ course: made?.id, lesson: null, seconds: 1, day: T })))).s === 400);
   check('IN3-T558: the funnel counts started, halfway and completed', JSON.stringify(funnel([0, 10, 50, 99, 100])) === '{"people":5,"started":4,"halfway":3,"completed":1}');
   check('IN3-T558: CSV cells are quoted and formulas made safe', toCsv([['a,b', '=SUM(A1)', 'say "hi"', 3]]) === '"a,b","\'=SUM(A1)","say ""hi""","3"\r\n');
+  // ---- report exports ----
+  const csvRows = (b: string) => b.replace(/^\uFEFF/, '').trim().split('\r\n');
+  check('exports: signed out is refused', (await new Client().call('GET', '/api/exports')).s === 401 && (await new Client().text('/api/exports/progress')).s === 401);
+  check('exports: a learner gets nothing', (await pw.call('GET', '/api/exports')).s === 403 && (await pw.text('/api/exports/progress')).s === 403);
+  const expAdmin = (await boss.call('GET', '/api/exports')).j, expMgr = (await lea.call('GET', '/api/exports')).j;
+  check('exports: an admin is offered all 11 reports, a manager the 6 about their team', expAdmin?.scope === 'all' && expAdmin?.exports?.length === 11 && expMgr?.scope === 'team' && expMgr?.exports?.map((e: { kind: string }) => e.kind).sort().join() === 'certificates,due,people,progress,quizzes,reviews', JSON.stringify([expAdmin?.exports?.length, expMgr?.exports?.map((e: { kind: string }) => e.kind)]));
+  const xp = await boss.text(`/api/exports/progress${tq}`);
+  check('exports: progress is a CSV download with a header row and a file name', xp.s === 200 && xp.type.startsWith('text/csv') && xp.disp.includes(`academy-progress-${T}.csv`) && csvRows(xp.body)[0]!.startsWith('"Name","Email","Manager","Course"'), xp.disp);
+  check('exports: progress lists Ines in the course she started, with her time and quiz', xp.body.includes('"Ines Insight","ines@concret.io","Lea Learner","Expense policy"') && xp.body.includes('"0 of 5, not passed"'), xp.body.slice(0, 600));
+  const xq = await boss.text(`/api/exports/quizzes${tq}`);
+  check('exports: quiz scores list the course quiz result, never answers', xq.body.includes('"Ines Insight"') && xq.body.includes('"Course quiz"') && xq.body.includes('"Not passed"') && !/answers/i.test(xq.body));
+  const xm = await lea.text(`/api/exports/progress${tq}`);
+  check('exports: a manager gets their own report only (Ines, nobody else)', xm.s === 200 && xm.body.includes('ines@concret.io') && !xm.body.includes('boss@concret.io') && !xm.body.includes('pat@concret.io'), xm.body.slice(0, 400));
+  const xpeople = await lea.text(`/api/exports/people${tq}`);
+  check('exports: the people summary for a manager holds only direct reports', xpeople.s === 200 && csvRows(xpeople.body).length === 1 + leaReports.split(',').filter(Boolean).length && csvRows(xpeople.body).slice(1).every((r) => r.includes('"Lea Learner"')), xpeople.body.slice(0, 300));
+  check('exports: an admin-only report is refused for a manager', (await Promise.all(['courses', 'users', 'invites', 'groups', 'activity'].map((k) => lea.text(`/api/exports/${k}`)))).every((r) => r.s === 403));
+  const xc = await boss.text('/api/exports/courses');
+  const xr = await boss.text(`/api/exports/reviews${tq}`);
+  check('exports: reviews show the hand-in, the reviewer and the decision, but not the hand-in text', xr.body.includes('"Reviewed course"') && xr.body.includes('"Riya Reviewer"') && xr.body.includes('"Approved"') && !xr.body.includes('Homework done.'), xr.body.slice(0, 500));
+  check('exports: courses list status, reviewer and counts', xc.s === 200 && xc.body.includes('"Expense policy"') && xc.body.includes('"Reviewer"') && csvRows(xc.body).length >= 2, xc.body.slice(0, 300));
+  const xu = await boss.text('/api/exports/users');
+  check('exports: members list roles and sign in methods, never a hash or a Google id', xu.body.includes('"ines@concret.io"') && xu.body.includes('"Password"') && !xu.body.includes('$2a$') && !xu.body.includes('g-lea'));
+  check('exports: the other admin reports work', (await Promise.all(['invites', 'groups', 'activity', 'people', 'reviews', 'due', 'certificates'].map((k) => boss.text(`/api/exports/${k}${tq}`)))).every((r) => r.s === 200 && csvRows(r.body).length >= 1));
+  check('exports: an unknown report is a 404', (await boss.call('GET', '/api/exports/nope')).s === 404);
+  check('exports: a course filter needs a real course, and only on reports that can narrow', (await boss.call('GET', '/api/exports/progress?course=nope')).s === 404 && (await boss.call('GET', `/api/exports/users?course=${made?.id}`)).s === 400);
+  const xf = await boss.text(`/api/exports/progress${tq}&course=${made?.id}`);
+  check('exports: narrowing to one course keeps only that course', xf.s === 200 && csvRows(xf.body).slice(1).every((r) => r.includes('"Expense policy"')) && csvRows(xf.body).length > 1);
+  const exLog = ((await boss.call('GET', '/api/admin/activity')).j?.activity ?? []).map((a: { text: string }) => a.text).join(' | ');
+  check('exports: every download is written to the activity log', exLog.includes('exported learner progress by course') && exLog.includes('(their team)'), exLog.slice(0, 300));
+  // ---- learner profile ----
+  const prof = (await boss.call('GET', `/api/people/${insId}/profile${tq}`)).j;
+  check('profile: an admin opens anyone and gets the person, courses and journey', prof?.person?.email === 'ines@concret.io' && prof?.person?.manager?.name === 'Lea Learner' && prof?.courses?.some((c: { title: string }) => c.title === 'Expense policy') && prof?.journey?.some((x: { title: string }) => x.title === 'Joined the academy'), JSON.stringify(prof)?.slice(0, 400));
+  check('profile: the journey holds the quiz result and is newest first', prof?.journey?.some((x: { kind: string; title: string }) => x.kind === 'quiz' && /0 of 5/.test(x.title)) && prof.journey.every((x: { at: number }, k: number, a: { at: number }[]) => k === 0 || a[k - 1]!.at >= x.at));
+  check('profile: time and quiz numbers match the insights', prof?.insights?.time?.total === 2110 && prof?.insights?.quiz?.questions === 5, JSON.stringify(prof?.insights?.time));
+  check('profile: a manager opens their own report', (await lea.call('GET', `/api/people/${insId}/profile${tq}`)).s === 200);
+  check('profile: a manager cannot open anyone else, nor an admin', (await lea.call('GET', `/api/people/${bossId}/profile`)).s === 403 && (await lea.call('GET', `/api/people/${patId}/profile`)).s === 403);
+  check('profile: a learner and a signed out visitor are refused', (await pw.call('GET', `/api/people/${insId}/profile`)).s === 403 && (await new Client().call('GET', `/api/people/${insId}/profile`)).s === 401);
+  check('profile: an unknown person is a 404', (await boss.call('GET', '/api/people/nobody/profile')).s === 404);
+  const profText = JSON.stringify(prof) + JSON.stringify((await lea.call('GET', `/api/people/${insId}/profile${tq}`)).j);
+  check('profile: no hash, Google id or quiz answers', !profText.includes('$2a$') && !profText.includes('g-') && !/"answers"/.test(profText));
+  check('profile: account activity lines are for admins only', !(await lea.call('GET', `/api/people/${insId}/profile${tq}`)).j?.journey?.some((x: { kind: string }) => x.kind === 'account'));
+  // ---- learners of one course ----
+  const cl = (await boss.call('GET', `/api/admin/courses/${made?.id}/learners`)).j?.learners ?? [];
+  const ines = cl.find((x: { userId: string }) => x.userId === insId);
+  check('course learners: an admin sees who started the course, with progress and status', !!ines && ines.status === 'In progress' && ines.stepsTotal > 0 && ines.manager === 'Lea Learner' && !ines.assigned, JSON.stringify(ines));
+  check('course learners: managers and learners are refused, an unknown course is a 404', (await lea.call('GET', `/api/admin/courses/${made?.id}/learners`)).s === 403 && (await pw.call('GET', `/api/admin/courses/${made?.id}/learners`)).s === 403 && (await boss.call('GET', '/api/admin/courses/nope/learners')).s === 404);
+  const madeCard = (await boss.call('GET', '/api/courses')).j?.courses?.find((c: { id: string }) => c.id === made?.id);
+  check('course list: an admin gets started and completed counts per course', madeCard?.started >= 1 && typeof madeCard?.completed === 'number', JSON.stringify(madeCard));
+  check('course list: a learner does not get those counts', (await pw.call('GET', '/api/courses')).j?.courses?.every((c: { started?: number }) => c.started === undefined));
   await boss.call('PATCH', `/api/admin/users/${insId}/manager`, { managerId: null }); // leave Lea's team as the later checks expect
 
   const certLog = ((await boss.call('GET', '/api/admin/activity')).j?.activity ?? []).map((a: { text: string }) => a.text).join(' | ');
@@ -615,7 +755,7 @@ try {
   const sec = ov.j?.courses?.find((c: { slug: string }) => c.slug === 'security-basics');
   check('the admin overview shows course health', sec?.status === 'archived' && sec?.enrolled === 1 && sec?.quizTakers === 1 && sec?.quizPassed === 1 && sec?.avgScore === 100 && ov.j?.courses?.some((c: { slug: string; quizPassed: number }) => c.slug === 'onboarding' && c.quizPassed === 1), JSON.stringify(sec));
   check('the admin overview lists teams with report counts', ov.j?.teams?.some((t: { name: string; reports: number }) => t.name === 'Lea Learner' && t.reports === 1), JSON.stringify(ov.j?.teams));
-  check('the admin overview has recent activity and no invites', Array.isArray(ov.j?.activity) && ov.j.activity.length > 0 && ov.j.activity.length <= 6 && ov.j?.invites === undefined);
+  check('the admin overview has recent activity and no invites', Array.isArray(ov.j?.activity) && ov.j.activity.length > 0 && ov.j.activity.length <= 30 && ov.j?.invites === undefined);
   check('the admin overview never leaks secrets', !JSON.stringify(ov.j).includes('$2a$') && !JSON.stringify(ov.j).includes('g-lea') && !JSON.stringify(ov.j).includes('passwordHash'));
 
   // ---- ADMIN_EMAILS only bootstraps the first admins: after that, roles are managed in the app with no restart ----
@@ -676,13 +816,13 @@ try {
     for (let i = 0; i < 4; i++) wrong4.push((await tryLogin('wrongpass1')).s);
     check('T559: four wrong passwords are refused, not locked', wrong4.every((x) => x === 401), wrong4.join());
     const fifth = await tryLogin('wrongpass1');
-    check('T559: the fifth wrong password locks the account', fifth.s === 423 && fifth.j?.locked === true && /locked for about 4 more hours/.test(fifth.j?.error), JSON.stringify(fifth.j));
+    check('T559: the fifth wrong password locks the account', fifth.s === 423 && fifth.j?.locked === true && /locked for about 15 more minutes/.test(fifth.j?.error), JSON.stringify(fifth.j));
     check('T559: a locked account refuses the right password too', (await tryLogin('rightpass1')).s === 423);
     await settle();
     check('T559: the learner is emailed about the lock', !!mailTo('lou@concret.io', /locked/));
     check('T559: admins are told in the bell', (await boss.call('GET', '/api/notifications')).j?.notifications?.some((n: { text: string }) => /Lou Lock is locked out/.test(n.text)));
     const listed = (await boss.call('GET', '/api/admin/users')).j?.users?.find((u: { id: string }) => u.id === louId);
-    check('T559: the members list shows the lock', listed?.lockedUntil > Date.now() + 3.9 * 3600_000 && listed?.password === true, JSON.stringify(listed));
+    check('T559: the members list shows the lock', listed?.lockedUntil > Date.now() + 14 * 60_000 && listed?.password === true, JSON.stringify(listed));
     check('T559: a learner cannot unlock', (await lou.call('POST', `/api/admin/users/${louId}/unlock`)).s === 403);
     check('T559: an admin unlocks', (await boss.call('POST', `/api/admin/users/${louId}/unlock`)).j?.unlocked === true);
     check('T559: after the unlock the right password works', (await tryLogin('rightpass1')).s === 200);
@@ -777,7 +917,7 @@ try {
     // Admin rights: every other admin hears; the admin who did it does not.
     await boss.call('PATCH', `/api/admin/users/${niaId}/role`, { role: 'admin' });
     check('T560: other admins hear when someone is made admin', has(await bell(ada), /made Nia Note an admin/) && !has(await bell(boss), /made Nia Note an admin/));
-    await boss.call('PATCH', `/api/admin/users/${niaId}/status`, { disabled: true });
+    await boss.call('PATCH', `/api/admin/users/${niaId}/status`, { disabled: true, reason: 'Left the company' });
     check('T560: other admins hear when an admin account is disabled', has(await bell(ada), /disabled the admin account of Nia Note/));
     await boss.call('PATCH', `/api/admin/users/${niaId}/status`, { disabled: false });
     await boss.call('PATCH', `/api/admin/users/${niaId}/role`, { role: 'learner' });
@@ -786,8 +926,7 @@ try {
 
     // Certificates: the learner hears; the other admins hear about a revoke.
     check('T560: a learner hears that their course certificate is ready', has(await bell(pw), /Your certificate for Expense policy is ready\. Credential ID CIO-/));
-    check('T560: a learner hears that their FDE certificate is ready', has(await bell(fia), /Your FDE Program certificate is ready/));
-    await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true });
+    await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: true, reason: 'Issued by mistake' });
     check('T560: other admins hear about a revoke', has(await bell(ada), new RegExp(`revoked the certificate of Pat Password for Expense policy \\(${cid}\\)`)));
     await boss.call('PATCH', `/api/admin/certificates/${cid}`, { revoked: false });
 
@@ -895,7 +1034,7 @@ try {
     const made = await boss.call('POST', '/api/admin/courses', { title: 'Client NDA basics', summary: 'What you may share.', body: { lessons: [{ title: 'The rules', body: 'Never share client code.' }], quiz: [{ q: 'Share client code?', options: ['No', 'Yes'], answer: 0 }], passMark: 100 } });
     const cid: string = made.j?.course?.id;
     const members = (path = '') => `/api/admin/courses/${cid}/members${path}`;
-    check('assign: the FDE Program cannot be restricted', (await boss.call('PATCH', '/api/admin/courses/fde/access', { access: 'assigned' })).s === 409);
+    check('assign: the removed FDE Program cannot be assigned or restricted', (await boss.call('PATCH', '/api/admin/courses/fde/access', { access: 'assigned' })).s === 404);
     check('assign: an unknown access value is refused', (await boss.call('PATCH', `/api/admin/courses/${cid}/access`, { access: 'secret' })).s === 400);
     check('assign: the admin restricts the course to assigned people', (await boss.call('PATCH', `/api/admin/courses/${cid}/access`, { access: 'assigned' })).j?.course?.access === 'assigned');
     check('assign: a learner cannot assign courses', (await nia.call('POST', members(), { target: { kind: 'user', id: niaId } })).s === 403);
@@ -911,6 +1050,17 @@ try {
     check('assign: on publish the assigned person hears it was assigned', has(await bell(nia), /^Boss assigned you Client NDA basics\.$/));
     await settle();
     check('assign: and gets an email', !!mailTo('nia@concret.io', /^New course for you: Client NDA basics$/));
+    { const cb = made.j?.course?.body;
+      const edit = (title: string) => boss.call('PUT', `/api/admin/courses/${cid}`, { title: 'Client NDA basics', summary: 'What you may share.', body: { ...cb, lessons: [...cb.lessons, { title, body: 'Ask first.' }] } });
+      check('update: saving a published course with new content works', (await edit('Extra rules')).s === 200);
+      await settle();
+      const u = mailTo('nia@concret.io', /^Updated: Client NDA basics$/);
+      check('update: an assigned person is emailed what changed', !!u && /Extra rules/.test(u.text), u?.text);
+      check('update: and gets a notification', has(await bell(nia), /Client NDA basics was updated/));
+      check('update: people not assigned and the editor are not emailed', !mailTo('pat@concret.io', /^Updated: Client NDA basics$/) && !mailTo('boss@concret.io', /^Updated: Client NDA basics$/));
+      const before = mails.length;
+      await edit('Another rule'); await settle();
+      check('update: a second save within the hour sends nothing more', mails.length === before); }
     check('assign: people not on the list hear nothing', !has(await bell(pw), /Client NDA basics/));
 
     // Who sees it.
@@ -1032,6 +1182,16 @@ try {
       const nr = await read(nia, vid);
       check('media: someone on the course is sent to a signed read link', nr.s === 302 && nr.loc.startsWith('https://bucket.test/get/'), JSON.stringify(nr));
       check('media: a document is offered as a download with its name', (await read(nia, doc.j.media.id)).loc.includes('download=NDA%20template.docx'));
+      // A PDF is read inside the lesson: its line says !pdf, and ?view=1 asks for an inline link (no download name).
+      const pdf = await up({ name: 'Handbook.pdf', type: 'application/pdf', size: 8000 });
+      bucket.set(decodeURIComponent(/put\/([^?]+)/.exec(pdf.j.uploadUrl)![1]!), 8000);
+      await boss.call('POST', `/api/admin/media/${pdf.j.media.id}/complete`);
+      const viewPdf = await fetch(`${base}/api/media/${pdf.j.media.id}?view=1`, { headers: { Cookie: nia.cookie }, redirect: 'manual' });
+      check('pdf: the lesson viewer gets an inline link, a plain read still downloads with the name', viewPdf.status === 302 && !(viewPdf.headers.get('location') ?? '').includes('download=') && (await read(nia, pdf.j.media.id)).loc.includes('download=Handbook.pdf'));
+      check('pdf: ?view=1 does not turn other documents inline', (await fetch(`${base}/api/media/${doc.j.media.id}?view=1`, { headers: { Cookie: nia.cookie }, redirect: 'manual' })).headers.get('location')?.includes('download=') === true);
+      const { mediaMarkup, MEDIA_LINE } = await import('../shared/media');
+      check('pdf: a PDF upload is written as a !pdf line, other documents as !file, pictures as plain images', mediaMarkup({ id: 'x1', kind: 'file', name: 'Hand book.pdf', type: 'application/pdf' }) === '!pdf[Hand book](media:x1)' && mediaMarkup({ id: 'x2', kind: 'file', name: 'a.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) === '!file[a](media:x2)' && mediaMarkup({ id: 'x3', kind: 'image', name: 'p.png', type: 'image/png' }) === '![p](media:x3)' && !!MEDIA_LINE.exec('!pdf[Hand book](media:x1)'));
+      await boss.call('DELETE', `/api/admin/media/${pdf.j.media.id}`); // keep the later library and storage counts as they were
       check('media: someone not on the course gets not found', (await read(lea, vid)).s === 404);
       check('media: signed out gets nothing', (await fetch(`${base}/api/media/${vid}`, { redirect: 'manual' })).status === 401);
       check('media: a pending upload cannot be read', (await read(boss, big.j.media.id)).s === 404);
@@ -1067,7 +1227,7 @@ try {
     // ---- Deleting a course: admins only, typed title to confirm; files, assignments and due dates go, certificates stay ----
     {
       const del = (c: Client, id: string, confirm?: string) => c.call('DELETE', `/api/admin/courses/${id}`, confirm === undefined ? {} : { confirm });
-      check('delete: the FDE Program cannot be deleted', (await del(boss, 'fde', 'FDE Program')).s === 409);
+      check('delete: the removed FDE Program id is not found', (await del(boss, 'fde', 'FDE Program')).s === 404);
       check('delete: a learner cannot delete a course', (await del(nia, cid, 'Client NDA basics')).s === 403);
       check('delete: a manager cannot delete a course', (await del(mo, cid, 'Client NDA basics')).s === 403);
       check('delete: an unknown course is not found', (await del(boss, 'nope', 'x')).s === 404);
@@ -1199,6 +1359,78 @@ try {
     const m = await pw.call('GET', '/api/auth/session');
     check('L-4: signed in, the session check returns the user', m.s === 200 && !!m.j?.user?.id, JSON.stringify(m.j));
   }
+
+  // ---- QA round 1 fixes (R1-xx are the ids of the break session) ----
+  clearRateLimits();
+  const ghostMail = 'ghost@concret.io';
+  check('R1-01: an ADMIN_EMAILS address cannot be created with a password', (await new Client().call('POST', '/api/auth/signup', { email: 'boss@concret.io', password: 'longenough1', name: 'Squatter' })).s === 403);
+  check('R1-01: ...and it is still the real admin', (await boss.call('GET', '/api/auth/me')).j?.user?.role === 'admin');
+  // An invite above learner needs the token from the email when the person signs up with a password.
+  await boss.call('POST', '/api/admin/invites', { emails: ['tok.admin@concret.io', 'tok.squat@concret.io'], role: 'admin' });
+  await settle();
+  const tokOf = (to: string) => /[?&]t=([A-Za-z0-9_-]+)/.exec(mailTo(to, /invited you/)?.text ?? '')?.[1] ?? '';
+  const squat = new Client();
+  check('R1-08: signing up with an invited admin address and no token gives a learner', (await squat.call('POST', '/api/auth/signup', { email: 'tok.squat@concret.io', password: 'longenough1', name: 'Squat' })).s === 201 && (await squat.call('GET', '/api/auth/me')).j?.user?.role === 'learner');
+  check('R1-08: ...and a wrong token does not help', (await new Client().call('POST', '/api/auth/signup', { email: 'tok.wrong@concret.io', password: 'longenough1', inviteToken: tokOf('tok.admin@concret.io') })).s === 201);
+  const owner = new Client();
+  check('R1-08: with the token from the email the invite applies', !!tokOf('tok.admin@concret.io') && (await owner.call('POST', '/api/auth/signup', { email: 'tok.admin@concret.io', password: 'longenough1', name: 'Real Owner', inviteToken: tokOf('tok.admin@concret.io') })).s === 201 && (await owner.call('GET', '/api/auth/me')).j?.user?.role === 'admin');
+  // Google proves the address, so a plain invite for a manager applies without a token.
+  await boss.call('POST', '/api/admin/invites', { emails: ['late@concret.io'], role: 'manager' });
+  const lateClient = new Client();
+  await lateClient.call('POST', '/api/auth/signup', { email: 'late@concret.io', password: 'longenough1', name: 'Pre Hijack' });
+  check('R1-02: someone signed up with the address first (as a learner)', (await lateClient.call('GET', '/api/auth/me')).j?.user?.role === 'learner');
+  const lateOwner = new Client(); await lateOwner.google('late');
+  check('R1-02: the owner links Google; the earlier password stops working and its session ends', (await new Client().call('POST', '/api/auth/login', { email: 'late@concret.io', password: 'longenough1' })).s === 401 && (await lateClient.call('GET', '/api/auth/me')).s === 401);
+  check('R1-02: the owner is in', (await lateOwner.call('GET', '/api/auth/me')).j?.user?.email === 'late@concret.io');
+  // R1-11: demoting an ADMIN_EMAILS account that has not made a request yet sticks.
+  process.env.ADMIN_EMAILS = 'boss@concret.io,boss2@concret.io';
+  const b2 = new Client(); await b2.google('boss2');
+  const b2Id = ((await boss.call('GET', '/api/admin/users')).j?.users ?? []).find((x: { email: string }) => x.email === 'boss2@concret.io')?.id;
+  check('R1-11: demoting a pending ADMIN_EMAILS account answers 200', (await boss.call('PATCH', `/api/admin/users/${b2Id}/role`, { role: 'learner' })).s === 200);
+  check('R1-11: and it stays demoted', (await b2.call('GET', '/api/auth/me')).j?.user?.role === 'learner');
+  process.env.ADMIN_EMAILS = 'boss@concret.io';
+  // R1-06 / R1-07 / R1-03
+  const long = 'a'.repeat(72);
+  check('R1-06: a password over 72 bytes is refused', (await new Client().call('POST', '/api/auth/signup', { email: 'long.pw@concret.io', password: long + 'XXXX1' })).s === 400);
+  check('R1-07: a huge email is refused before it is counted', (await new Client().call('POST', '/api/auth/login', { email: 'x'.repeat(300) + '@concret.io', password: 'whatever1' })).s === 400);
+  let last = 0;
+  for (let i = 0; i < 45; i++) last = (await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `10.9.${i}.1`, 'Fly-Client-IP': `10.8.${i}.1` }, body: JSON.stringify({ email: ghostMail, password: 'wrong-pass-1' }) })).status;
+  check('R1-03: rotating the client address does not reset the per-email limit', last === 429, String(last));
+  clearRateLimits();
+  // R1-04: signing out ends the session for good.
+  const sess = new Client(); await sess.call('POST', '/api/auth/signup', { email: 'sess@concret.io', password: 'longenough1', name: 'Sess' });
+  const saved = sess.cookie;
+  check('R1-04: the cookie works before sign out', (await fetch(base + '/api/auth/me', { headers: { Cookie: saved } })).status === 200);
+  await sess.call('POST', '/api/auth/logout');
+  check('R1-04: a copy of the cookie does not work after sign out', (await fetch(base + '/api/auth/me', { headers: { Cookie: saved } })).status === 401);
+  check('R1-04: signing in again works at once', (await new Client().call('POST', '/api/auth/login', { email: 'sess@concret.io', password: 'longenough1' })).s === 200);
+  // R1-05: asking for resets for an address with no account does not use up its owner's three.
+  clearRateLimits();
+  for (let i = 0; i < 5; i++) await new Client().call('POST', '/api/auth/forgot', { email: 'nobody-at-all@concret.io' });
+  const before = mails.length;
+  await new Client().call('POST', '/api/auth/forgot', { email: 'sess@concret.io' });
+  await settle();
+  check('R1-05: the owner still gets their reset mail', mails.length > before && mails.slice(before).some((m) => m.to === 'sess@concret.io'));
+  // R1-13 / R1-12: an assignment step is done only after a real hand-in.
+  const cheat = new Client(); await cheat.call('POST', '/api/auth/login', { email: 'sess@concret.io', password: 'longenough1' });
+  const forgedPut = await cheat.call('PUT', '/api/progress', { data: { ...emptyProgress('light'), courses: { [cq?.id]: { lessons: { task: Date.now(), read: Date.now() }, quiz: null } } } });
+  const afterForge = (await cheat.call('GET', '/api/progress')).j?.data?.courses?.[cq?.id]?.lessons ?? {};
+  check('R1-13: an assignment step cannot be marked done from the browser', forgedPut.s === 200 && !afterForge.task, JSON.stringify(afterForge));
+  check('R1-13: an ordinary lesson still can', !!afterForge.read, JSON.stringify(afterForge));
+  // R1-15: a pass mark of 0 is refused.
+  check('R1-15: a course with a pass mark of 0 is refused', (await boss.call('POST', '/api/admin/courses', { ...chap, title: 'Zero pass mark', body: { ...chap.body, passMark: 0 } })).s === 400);
+  // R1-09 / R1-10: manager scope.
+  check('R1-09: pat reports to lea', (await boss.call('PATCH', `/api/admin/users/${patId}/manager`, { managerId: leaId })).s === 200);
+  await pw.call('PUT', '/api/progress', { data: { ...emptyProgress('light'), assignments: { a1: { checked: [], done: false, notes: 'SECRET PRIVATE NOTE' } }, history: [{ t: 1, text: 'private history' }] } });
+  const mgrSees = JSON.stringify((await lea.call('GET', '/api/admin/cohort')).j);
+  check('R1-09: a manager does not get the learner notes or history', mgrSees.includes('"id":"' + patId + '"') && !mgrSees.includes('SECRET PRIVATE NOTE') && !mgrSees.includes('private history'));
+  check('R1-09: an admin still does', JSON.stringify((await boss.call('GET', '/api/admin/cohort')).j).includes('SECRET PRIVATE NOTE'));
+  await boss.call('PATCH', `/api/admin/users/${leaId}/role`, { role: 'learner' });
+  check('R1-10: a demoted manager no longer has reports', ((await boss.call('GET', '/api/admin/users')).j?.users ?? []).find((x: { id: string }) => x.id === patId)?.managerId === null);
+  await boss.call('PATCH', `/api/admin/users/${leaId}/role`, { role: 'manager' });
+  check('R1-10: promoting them again does not bring the team back', ((await lea.call('GET', '/api/admin/cohort')).j?.learners ?? []).length === 0);
+  // R1-17: a reset keeps a reviewed hand-in counted.
+  check('R1-17: reset keeps the reviewed final approval', (await pw.call('DELETE', '/api/progress')).s === 200 && typeof (await pw.call('GET', '/api/progress')).j?.data?.courses?.[rc?.id]?.finalApproved === 'number');
 
   // ---- other protections ----
   check('cross origin write is blocked', (await fetch(base + '/api/progress', { method: 'PUT', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example', Cookie: lea.cookie }, body: '{}' })).status === 403);

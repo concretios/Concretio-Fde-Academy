@@ -2,7 +2,7 @@
 
 Concretio's learning platform. Learners take courses, managers follow their team, admins build courses and run the academy.
 
-- **FDE Program** (built in, course 1): the self-paced program that turns developers into confident AI-assisted engineers with Claude Code.
+- **The FDE programs** (Claude AI FDE and Salesforce FDE): ordinary courses created by `server/programCourses.ts`. The old built-in FDE Program (separate pages, dashboard and exam) was removed; its lesson text stays in `src/content/` as the source for the Claude course.
 - **Courses made by admins** in the in-app course builder: lessons with text, pictures, video, audio, documents and YouTube videos, a quiz, and a certificate.
 - **Onboarding** (sample course): seeded once by `server/seed.ts` as an ordinary course. Replace its text before launch.
 
@@ -146,7 +146,6 @@ Nothing to set up. Admins paste a YouTube link into a lesson (see [Features](#fe
 | `npm start` | Run the API and serve `dist/` (what production runs) |
 | `npm run typecheck` | Typecheck the app and the server |
 | `npm run test:api` | API checks against a throwaway file store, a fake Google and fake storage |
-| `npm run test:sf-path` | Checks the fixed Salesforce learning path |
 | `npm run check:links` | Checks every resource link in the content |
 | `npm run seed:demo` | Demo data. Refuses production, hosted servers, and a remote database unless `-- --allow-remote` |
 | `npm run media:setup` | One-time setup and test of lesson media storage |
@@ -211,7 +210,7 @@ Every account has one role, read from the database on every request, so a change
 - **Who can take it:** everyone, or only the people it is assigned to: chosen people, a manager's team, a group or everyone, with an optional due date. People are told in their notifications and by email. A course for assigned people only answers "not found" to everyone else. The FDE Program is always open to everyone.
 - **Groups** (`#/groups`, admins): named sets of people across managers, such as a department or a batch of new joiners, for assigning and due dates in one step. A group means its members at that moment.
 - **Due dates** (`#/due`): admins for anyone, managers for their direct reports. Reminders go to the bell and by email 7 days before, 1 day before and once on the first overdue day, when the manager is told too. Days are counted in UTC.
-- **Certificates:** issued from stored progress (every lesson done, quiz passed), each with a public verify link. The FDE Program certificate needs the final exam passed.
+- **Certificates:** issued from stored progress (every lesson done, quiz passed), each with a public verify link.
 - **Deleting a course** (bottom of the editor, admins): type the course title to confirm. The course, its assignments, due dates and uploaded files go for good. Certificates already earned stay valid. Archive is the reversible option. The FDE Program cannot be deleted.
 
 ### Lesson content
@@ -219,14 +218,6 @@ Every account has one role, read from the database on every request, so a change
 - **Text:** headings, lists, bold, code, links and code blocks.
 - **Uploads** ("Picture, video or file"): pictures (PNG, JPEG, GIF, WebP, up to 10 MB), video (MP4, WebM, MOV, up to 500 MB), audio (MP3, M4A, WAV, OGG, up to 100 MB) and documents (PDF, Word, Excel, PowerPoint, text, CSV, ZIP, up to 50 MB). The browser uploads straight to the bucket with a signed link, and reads through a signed link valid for an hour, so video never passes through the app server and can seek. Only people who may open the course can read its files. "Files in this course" shows which files a lesson uses and deletes unused ones.
 - **YouTube video** (the lesson's "Video" field, optional, one per lesson): any YouTube link (`youtu.be`, `watch?v=`, `/shorts/`, `/live/`, `/embed/`, with a `t=` start time kept). Unlisted videos are the intended use; private ones do not play. Learners see a thumbnail, and YouTube's player (from `youtube-nocookie.com`) loads only when they press play. Anyone who gets an unlisted link can watch it outside the academy, so use uploads for videos that must stay private.
-
-### FDE Program
-
-- 9 modules, 25 lessons, 154 scenario based quiz questions (plus 24 in the final exam), ending in an end to end capstone (Module 9, starter in `starters/fde-capstone`).
-- 32 playground exercises, 12 practical assignments, and a final assessment (theory exam and practical tasks).
-- Start here page with three starting levels, a Journey page showing every step, a searchable glossary, and a mentor summary for each assignment.
-- Starter projects `starters/shop-app` (five seeded bugs) and `starters/task-tracker`, both with no dependencies.
-- Module 2's assignment needs pasted evidence of a real Claude Code session; later modules point back to it until it is done.
 
 ### Everywhere
 
@@ -251,7 +242,7 @@ Every account has one role, read from the database on every request, so a change
 |---|---|
 | `src/pages/` | One file per screen (dashboards, courses, course builder, members, groups, due dates, ...) |
 | `src/components/`, `src/ui/` | Shared components and the UI kit every page uses |
-| `src/content/` | FDE Program content: `modules/mN.ts` per module (schema in `types.ts`), `final.ts`, `resources.ts` |
+| `src/content/` | Source text for the Claude FDE course and the glossary behind concept links: `modules/mN.ts` per module (schema in `types.ts`), `final.ts`, `resources.ts` |
 | `src/lib/` | Browser side: auth, progress store, search, uploads, router |
 | `server/app.ts` | Every API route |
 | `server/store.ts` | Storage: Postgres and the local file store behind one interface |

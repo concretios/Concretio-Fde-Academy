@@ -1,0 +1,30 @@
+/* Area stylesheet: admin-insights. Owned by one agent; loads after admin.css so these rules win at equal specificity. */
+
+/* Time by course: total, one stacked share bar, a row per course (swatch, name, time, share), the takeaway anchored at the foot.
+   The five biggest courses get a tint of the accent; the rest share a neutral. Values are always text, the colour only repeats them. */
+.tbc { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); min-width: 0; height: 100%; }
+.tbc-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.tbc-head b { font-family: var(--head); font-size: 1.5rem; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.tbc-bar { display: flex; gap: 2px; height: 12px; border-radius: 99px; overflow: hidden; background: var(--surface3); flex: none; }
+.tbc-bar > i { display: block; flex-basis: 0; min-width: 4px; transform-origin: left; animation: tbc-grow var(--slow) var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms); }
+@keyframes tbc-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.tbc .r0 { background: var(--accent); }
+.tbc .r1 { background: color-mix(in srgb, var(--accent) 72%, var(--surface3)); }
+.tbc .r2 { background: color-mix(in srgb, var(--accent) 52%, var(--surface3)); }
+.tbc .r3 { background: color-mix(in srgb, var(--accent) 36%, var(--surface3)); }
+.tbc .r4 { background: var(--border-strong); }
+.tbc .paged { flex: none; }
+.tbc .paged-list { padding: 0; margin: 0; list-style: none; gap: 2px; }
+.tbc .paged-list > li { padding: 0; }
+.tbc-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) 84px 44px; align-items: center; column-gap: var(--space-2); padding: 10px var(--space-2); border-radius: 8px; font-size: .875rem; }
+.tbc-row.top { background: var(--accent-soft); }
+.tbc-row.top .tbc-name { font-weight: 600; }
+.tbc-sw { width: 10px; height: 10px; border-radius: 3px; }
+.tbc-name { min-width: 0; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.tbc-time, .tbc-pct { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tbc-time { font-weight: 600; }
+.tbc-pct { color: var(--text-2); }
+.tbc-take { margin: auto 0 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+@media (prefers-reduced-motion: reduce) { .tbc-bar > i { animation: none; } }
+.ins-pad .catq { width: 100%; max-width: 320px; }
+.lb-note { margin: 0; padding: 0 16px 12px; }

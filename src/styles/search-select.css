@@ -1,0 +1,44 @@
+/* SearchSelect (src/ui/SearchSelect.tsx): a dropdown with a search box. Tokens only, so both themes follow.
+   The trigger takes the same extra class a native select had (mbrrole, a width rule), so existing width rules still hold. */
+button.ss-trigger { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; max-width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; text-align: left; transition: border-color var(--fast), box-shadow var(--fast); }
+button.ss-trigger:hover:not(:disabled) { border-color: var(--accent-ink); }
+button.ss-trigger[aria-expanded='true'] { border-color: var(--focus-ring); }
+button.ss-trigger:disabled { background: var(--disabled-bg); color: var(--muted); cursor: not-allowed; }
+button.ss-trigger svg { flex: none; color: var(--muted); }
+.ss-val { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-trigger.ss-compact { font-size: .88rem; }
+.admtable .ss-trigger { min-height: 0; } /* a table cell sets its own height (admin-members.css) */
+.duegrid .ss-trigger { min-height: 38px; border-radius: 8px; }
+.row > .ss-trigger.ss-compact { width: auto; min-width: 220px; }
+:root[data-theme='dark'] button.ss-trigger:not(:disabled) { background: var(--bg); border-color: var(--btn-line, var(--border)); }
+:root[data-theme='dark'] button.ss-trigger:not(:disabled):hover { border-color: var(--accent-ink); }
+
+.ss-back { position: fixed; inset: 0; background: transparent; }
+.ss-pop { position: fixed; display: flex; flex-direction: column; box-sizing: border-box; min-height: 0; overflow: hidden; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); }
+.ss-findrow { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--border); background: var(--surface2); color: var(--muted); }
+.ss-find { flex: 1; min-width: 0; min-height: 40px; font: inherit; font-size: .9rem; }
+/* Strong selector on purpose: the global text input and dark theme field rules (border, inset background, focus halo) must not box the field inside the row. */
+:root .ss-pop .ss-findrow input.ss-find:not(:disabled), :root .ss-pop .ss-findrow input.ss-find:not(:disabled):hover, :root .ss-pop .ss-findrow input.ss-find:not(:disabled):focus, :root .ss-pop .ss-findrow input.ss-find:focus-visible { padding: 8px 0; border: 0; border-radius: 0; background: transparent; color: var(--text); box-shadow: none; outline: none; }
+.ss-find::placeholder { color: var(--muted); }
+.ss-findrow:focus-within { box-shadow: inset 0 0 0 2px var(--focus-ring); }
+.ss-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 4px; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+.ss-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: 6px 10px; border-radius: var(--radius-sm); cursor: pointer; font-size: .9rem; }
+.ss-opt.on { background: var(--hover); }
+.ss-opt[aria-selected='true'] { background: var(--selected); }
+.ss-opt[aria-selected='true'].on { box-shadow: inset 0 0 0 1px var(--focus-ring); }
+.ss-opt[aria-selected='true'] svg { flex: none; color: var(--accent-ink); }
+.ss-who { display: grid; min-width: 0; flex: 1; }
+.ss-who b { font-weight: 500; }
+.ss-who span { font-size: .8125rem; color: var(--muted); }
+.ss-who b, .ss-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-none { margin: 0; padding: 14px 12px; color: var(--muted); font-size: .9rem; }
+
+@media (max-width: 979px), (pointer: coarse) {
+  button.ss-trigger { min-height: 44px; }
+  .ss-find { min-height: 44px; }
+  :root .ss-pop .ss-findrow input.ss-find:not(:disabled) { font-size: 16px; } /* 16 px keeps iOS from zooming the page on focus */
+  .ss-opt { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.ss-trigger { transition: none; }
+}

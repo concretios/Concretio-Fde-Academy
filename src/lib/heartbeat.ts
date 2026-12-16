@@ -14,12 +14,11 @@ const slugToId = new Map<string, string>();
 
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const visible = () => document.visibilityState === 'visible';
-const every = () => { const v = Number(localStorage.getItem('cca-beat-ms')); return v >= 1000 ? v : HEARTBEAT_MS; }; // a shorter beat for tests
+const every = () => { let v = 0; try { v = Number(localStorage.getItem('cca-beat-ms')); } catch { /* storage blocked */ } return v >= 1000 ? v : HEARTBEAT_MS; }; // a shorter beat for tests
 
-/** Which lesson the page shows: an FDE lesson (#/lesson/<id>) or a course lesson (#/courses/<slug>/lesson/<id>). */
+/** Which lesson the page shows: a course lesson (#/courses/<slug>/lesson/<id>). */
 function where(): Spot | null {
   const [a, b, c, d] = parseHash();
-  if (a === 'lesson' && b) return { course: 'fde', lesson: b };
   if (a === 'courses' && b && c === 'lesson' && d) { const id = slugToId.get(b); return id ? { course: id, lesson: d } : null; }
   return null;
 }

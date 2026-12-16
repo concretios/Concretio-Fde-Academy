@@ -1,21 +1,21 @@
 import bcrypt from 'bcryptjs';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { myInsights, plausibleDay, timeByPerson, utcDay, validateEvents } from '../shared/insights.js';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { myInsights, plausibleDay, timeByPerson, toCsv, utcDay, validateEvents } from '../shared/insights.js';
 import { CREDENTIAL_ALPHABET, CREDENTIAL_ID, completion, normalizeCredential, toPublic, type CertificateRecord } from '../shared/certificates.js';
-import { DAY1_ASSIGNMENT, earnedMilestones, levelPct, reachedLevel } from '../shared/milestones.js';
+import { TEMPLATES, pickTemplate, resolveTweaks, templateById, validateCourseTemplates, validateSettings, type CertSettings, type TemplateId } from '../shared/certTemplates.js';
 import { keepServerQuizzes, mergeProgress, sanitize, type ProgressData } from '../shared/progress.js';
-import { COURSE_ACCESS, COURSE_STATUSES, FDE_COURSE, PROGRAM_SLUGS, accessOf, answersProblem, forLearner, isRight, kindOf, publishProblem, modulesIn, rightOf, slugify, validateCourseInput, type Course, type CourseAccess, type CourseLesson, type CourseStatus, type EnrollmentRecord, type Picked } from '../shared/courses.js';
-import { finalTitle, gradeFinal, nextFinal } from '../shared/fdeFinal.js';
+import { COURSE_ACCESS, COURSE_STATUSES, PROGRAM_SLUGS, accessOf, answersProblem, forLearner, isRight, kindOf, publishProblem, modulesIn, rightOf, slugify, validateCourseInput, type Course, type CourseAccess, type CourseLesson, type CourseStatus, type EnrollmentRecord, type Picked } from '../shared/courses.js';
 import { dueProblem, longDay, stageOf, type DueRecord, type Stage } from '../shared/due.js';
-import { final as fdeFinal } from '../src/content/final.js';
 import { MEDIA_MAX, MEDIA_TYPES, mediaIdsIn, mediaProblem, safeFileName, type MediaRecord } from '../shared/media.js';
 import { FINAL_STEP, readReview, readSubmission, type SubmissionRecord } from '../shared/submissions.js';
 import { mediaSettings, s3Storage, type MediaStorage } from './media.js';
 import { defaultMailer, emailConfigured, layout, type Mailer } from './email.js';
 import { googleConfigured, newPkce, randomToken, realGoogle, type GoogleClient } from './google.js';
-import { getStore, isRole, type Role, type Store, type UserRecord } from './store.js';
+import { buildProfile } from './profile.js';
+import { EXPORTS, buildExport, type ExportKind } from './exports.js';
+import { getStore, isRole, type InviteRecord, type Role, type Store, type UserRecord } from './store.js';
 
 const COOKIE = 'cca_session';
 const MAX_AGE_S = 60 * 60 * 24 * 30;
@@ -44,14 +44,16 @@ const DAY_MS = 86_400_000;
 /* ---- account security ---- */
 /** Wrong passwords in a row before a learner or manager account is locked, and for how long. */
 export const LOCK_AFTER = 5;
-export const LOCK_MS = 4 * 60 * 60_000;
+/** bcrypt reads the first 72 bytes only, so a longer password would match any other that starts the same. */
+export const PASSWORD_MAX_BYTES = 72;
+export const LOCK_MS = 15 * 60_000;
 /** How long a reset link works: one the person asked for, and one an admin sent. */
 export const RESET_MS = 60 * 60_000;
 export const ADMIN_RESET_MS = 24 * 60 * 60_000;
 // Admins are not locked: they are the ones who unlock others, and their sign in keeps the per-address rate limit.
 const lockable = (u: UserRecord) => roleOf(u) !== 'admin';
-const hoursLeft = (until: number) => Math.max(1, Math.ceil((until - Date.now()) / 3_600_000));
-const lockedMsg = (until: number) => `This account is locked for about ${hoursLeft(until)} more hour${hoursLeft(until) === 1 ? '' : 's'} after ${LOCK_AFTER} wrong passwords. Reset your password by email to unlock it now, or ask an admin.`;
+const minutesLeft = (until: number) => Math.max(1, Math.ceil((until - Date.now()) / 60_000));
+const lockedMsg = (until: number) => `This account is locked for about ${minutesLeft(until)} more minute${minutesLeft(until) === 1 ? '' : 's'} after ${LOCK_AFTER} wrong passwords. Reset your password by email to unlock it now, or ask an admin.`;
 
 /** Stores the admin role an ADMIN_EMAILS account has, once. Safe to call on every request. */
 async function claimEnvAdmin(u: UserRecord) {
@@ -73,9 +75,17 @@ const hits = new Map<string, { n: number; reset: number }>();
 /** For the API checks only: forget every count, so one check's tries do not block the next. */
 export const clearRateLimits = () => hits.clear();
 /** After a reset or an unlock, earlier wrong passwords for this email no longer slow down signing in. */
-const clearLoginLimits = (email: string) => { for (const k of hits.keys()) if (k.startsWith('login:') && k.endsWith(`:${email}`)) hits.delete(k); };
+const clearLoginLimits = (email: string) => { hits.delete(`loginmail:${email}`); for (const k of hits.keys()) if (k.startsWith('login:') && k.endsWith(`:${email}`)) hits.delete(k); };
+// The caller's address. Behind Fly the proxy sets Fly-Client-IP itself, so a forged X-Forwarded-For cannot pick the key.
+const ipOf = (req: Request) => String(req.headers['fly-client-ip'] || req.ip || '');
+/** Whether this key is already over its limit, without counting a hit. */
+function over(key: string, max: number): boolean {
+  const h = hits.get(key);
+  return !!h && h.reset >= Date.now() && h.n >= max;
+}
 function limited(key: string, max: number, windowMs: number): boolean {
   const now = Date.now();
+  if (hits.size > 5000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k); // expired entries never pile up
   const h = hits.get(key);
   if (!h || h.reset < now) { hits.set(key, { n: 1, reset: now + windowMs }); return false; }
   h.n++;
@@ -98,7 +108,7 @@ function readCookie(req: Request, name: string): string | undefined {
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const pwStamp = (u: UserRecord) => sha256(`pw:${u.passwordHash ?? ''}`).slice(0, 16);
 function setSession(res: Response, user: UserRecord) {
-  const token = jwt.sign({ sub: user.id, pw: pwStamp(user) }, secret(), { expiresIn: MAX_AGE_S });
+  const token = jwt.sign({ sub: user.id, pw: pwStamp(user), at: Date.now() }, secret(), { expiresIn: MAX_AGE_S });
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: isProd(), maxAge: MAX_AGE_S * 1000, path: '/' });
 }
 
@@ -109,13 +119,15 @@ async function requireUser(req: AuthedRequest, res: Response, next: NextFunction
   try {
     const token = readCookie(req, COOKIE);
     if (!token) return res.status(401).json({ error: 'Not signed in' });
-    const payload = jwt.verify(token, secret()) as { sub?: string; pw?: string };
+    const payload = jwt.verify(token, secret()) as { sub?: string; pw?: string; iat?: number; at?: number };
     if (!payload.sub) return res.status(401).json({ error: 'Not signed in' });
     // A disabled account is shut out at once, even with a valid session cookie.
     const me = await (await getStore()).findById(payload.sub);
     if (!me) return res.status(401).json({ error: 'Account not found' });
     if (me.disabled) return res.status(403).json({ error: DISABLED });
     if (payload.pw !== undefined && payload.pw !== pwStamp(me)) return res.status(401).json({ error: 'Your password was changed. Sign in again.' });
+    // Signing out ends every session that was issued before it.
+    if (me.sessionsValidFrom && (payload.at ?? (payload.iat ?? 0) * 1000) < me.sessionsValidFrom) return res.status(401).json({ error: 'Session expired' });
     await claimEnvAdmin(me);
     req.userId = payload.sub; req.me = me;
     next();
@@ -125,7 +137,7 @@ async function requireUser(req: AuthedRequest, res: Response, next: NextFunction
   }
 }
 
-/* ---- notifications: short in-app messages, never emailed ---- */
+/* ---- notifications: short in-app messages; the events that matter are also emailed, see mail() in createApp ---- */
 type Note = { userId: string; text: string; link?: string | null };
 async function notify(list: Note[]) {
   if (!list.length) return;
@@ -141,15 +153,58 @@ async function logActivity(actorId: string | null, text: string) {
   await (await getStore()).addActivity({ id: randomUUID(), actorId, text: text.slice(0, 300), at: Date.now() });
 }
 
+/** A short list of what an admin changed between two saved versions of a course, for the update email. Empty when nothing a learner would notice. */
+function courseChanges(a: Course['body'], b: Course['body']): string[] {
+  const out: string[] = [];
+  const old = new Map((a?.lessons ?? []).map((l) => [l.id, l]));
+  const now = new Map((b?.lessons ?? []).map((l) => [l.id, l]));
+  const added = [...now.values()].filter((l) => !old.has(l.id));
+  const removed = [...old.values()].filter((l) => !now.has(l.id));
+  const edited = [...now.values()].filter((l) => old.has(l.id) && JSON.stringify(old.get(l.id)) !== JSON.stringify(l));
+  const names = (list: CourseLesson[]) => list.slice(0, 4).map((l) => `"${l.title}"`).join(', ') + (list.length > 4 ? ` and ${list.length - 4} more` : '');
+  if (added.length) out.push(`New: ${names(added)}`);
+  if (edited.length) out.push(`Updated: ${names(edited)}`);
+  if (removed.length) out.push(`Removed: ${names(removed)}`);
+  if (JSON.stringify([a?.quiz, a?.passMark]) !== JSON.stringify([b?.quiz, b?.passMark])) out.push('The quiz changed');
+  if (JSON.stringify(a?.final ?? null) !== JSON.stringify(b?.final ?? null)) out.push('The final assessment changed');
+  return out;
+}
+
 /* ---- a new member: everyone from an allowed domain joins as a learner; an admin sets their role and manager ---- */
-async function afterJoin(user: UserRecord) {
-  await logActivity(user.id, `${user.name} (${user.email}) joined as ${ROLE_NAME[roleOf(user)]}`);
+// An admin's invite gives a new account its role and manager. Call before createUser; afterJoin then removes it.
+// The invite email carries this token. It cannot be guessed, changes when the invite is sent again, and needs no storage.
+export const inviteToken = (i: Pick<InviteRecord, 'email' | 'at'>) => createHmac('sha256', secret()).update(`invite|${i.email}|${i.at}`).digest('base64url').slice(0, 32);
+const tokenMatches = (i: InviteRecord, given: string) => { const a = Buffer.from(inviteToken(i)), b = Buffer.from(given); return a.length === b.length && timingSafeEqual(a, b); };
+// token: undefined when the address is already proven (Google); a string (possibly empty) for a password sign up.
+async function takeInvite(user: UserRecord, token?: string): Promise<InviteRecord | null> {
+  const store = await getStore();
+  const inv = await store.getInvite(user.email);
+  if (!inv) return null;
+  if (token !== undefined && inv.role !== 'learner' && !tokenMatches(inv, token)) return null; // joins as a learner; the invite stays
+  user.role = inv.role;
+  // The manager may have left or become a learner since the invite: then the person joins with no manager.
+  const mgr = inv.managerId ? await store.findById(inv.managerId) : null;
+  user.managerId = mgr && !mgr.disabled && roleOf(mgr) !== 'learner' ? mgr.id : null;
+  return inv;
+}
+async function afterJoin(user: UserRecord, inv: InviteRecord | null = null) {
+  if (inv && envAdminPending(user) && inv.role !== 'admin') {
+    // An invite for a lower role beats the ADMIN_EMAILS shortcut: mark it claimed so the stored role decides.
+    const st = await getStore();
+    await st.claimEnvAdmin(user.id); await st.setRole(user.id, inv.role);
+    user.envAdminDone = true; user.role = inv.role;
+  }
+  if (inv) {
+    await (await getStore()).deleteInvite(user.email);
+    if (inv.invitedBy && inv.invitedBy !== user.id) await notify([{ userId: inv.invitedBy, text: `${user.name} accepted your invite and joined as ${ROLE_NAME[roleOf(user)]}.`, link: '#/users' }]);
+  }
+  await logActivity(user.id, `${user.name} (${user.email}) joined as ${ROLE_NAME[roleOf(user)]}${inv ? ' from an invite' : ''}`);
   await notifyAdmins(`New member joined: ${user.name} (${user.email})`, '#/users', user.id);
   await notify([{ userId: user.id, text: WELCOME[roleOf(user)], link: WELCOME_LINK[roleOf(user)] }]);
 }
 // The first note in a new person's bell: where to start, for their role.
 const WELCOME: Record<Role, string> = {
-  learner: 'Welcome to Concretio Academy. Start with Onboarding; your courses and progress are on Home.',
+  learner: 'Welcome to Concretio Academy. Start with Onboarding. Home shows what to do next, and your courses are under My learning.',
   manager: 'Welcome to Concretio Academy. Your Home shows the progress of the people who report to you.',
   admin: 'Welcome to Concretio Academy. New people from your work domain join as learners; Members and roles is where you set their roles and managers.',
 };
@@ -191,6 +246,11 @@ function sameOrigin(req: Request, res: Response, next: NextFunction) {
 }
 
 /** Saved progress for someone else's eyes: the options a learner picked in quizzes are left out. */
+// What a manager sees of a report: progress and results, never the learner's own notes or activity text.
+const managerView = (d: ProgressData): ProgressData => {
+  const v = withoutAnswers(d);
+  return { ...v, history: [], assignments: Object.fromEntries(Object.entries(v.assignments).map(([k, a]) => [k, { ...a, notes: '' }])) };
+};
 const withoutAnswers = (d: ProgressData): ProgressData => ({ ...d, quiz: Object.fromEntries(Object.entries(d.quiz).map(([k, { answers: _drop, ...q }]) => [k, q])) });
 
 const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: AuthedRequest, res: Response, next: NextFunction) => {
@@ -201,14 +261,59 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   const google = opts.google ?? realGoogle;
   const mailer = opts.mailer ?? defaultMailer();
   const storage = opts.storage !== undefined ? opts.storage : s3Storage();
-  // Sent in the background: a slow or failing mail service never changes or delays an answer.
-  const mail = (to: string, subject: string, body: Parameters<typeof layout>[0]) => {
+  // A failing mail service never changes an answer: errors are logged, not thrown. Older callers let it run in the
+  // background; the ones that must not lose a message (serverless hosts can freeze after the response) await it.
+  const mail = (to: string, subject: string, body: Parameters<typeof layout>[0]): Promise<void> => {
     const { text, html } = layout(body);
-    void mailer.send({ to, subject, text, html }).catch((e) => console.error('[email] not sent:', e instanceof Error ? e.message : e));
+    return mailer.send({ to, subject, text, html }).catch((e) => console.error('[email] not sent:', e instanceof Error ? e.message : e));
   };
   // Links in emails use APP_URL. In production it must be set: building them from request headers would let a
   // forged Host header send someone a link to another site.
   const linkBase = (req: Request) => (process.env.APP_URL ? process.env.APP_URL.replace(/\/$/, '') : isProd() ? null : baseUrl(req));
+  /** The reason an admin gives when revoking or disabling: trimmed, at most 500 characters. Null when missing or blank. */
+  const reasonOf = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 500) : null);
+  /** Tells the candidate, and their manager when they have an active one, about a revoke or disable, with the admin's reason. */
+  async function mailCandidateAndManager(req: AuthedRequest, cand: UserRecord, what: 'certificate' | 'account', detail: string, reason: string) {
+    const base = linkBase(req);
+    const admin = req.me!.name;
+    const manager = cand.managerId ? await (await getStore()).findById(cand.managerId) : null;
+    const cert = what === 'certificate';
+    const toCandidate = mail(cand.email, cert ? 'Your Concretio Academy certificate has been revoked' : 'Your Concretio Academy account has been disabled', {
+      heading: cert ? 'Your certificate has been revoked' : 'Your account has been disabled',
+      preheader: cert ? 'An admin revoked one of your certificates.' : 'You cannot sign in to Concretio Academy for now.',
+      lines: [
+        cert ? `${admin}, an admin of Concretio Academy, revoked your certificate for ${detail}. The verify page now shows it as revoked.` : `${admin}, an admin of Concretio Academy, disabled your account, so you cannot sign in for now. Your progress and certificates are kept.`,
+        'If you think this is a mistake, please contact your admin.',
+      ],
+      facts: [[cert ? 'Certificate' : 'Account', cert ? detail : cand.email], ['Reason', reason]],
+      ...(base ? { base } : {}),
+    });
+    const toManager = manager && !manager.disabled ? mail(manager.email, cert ? `A certificate of ${cand.name} has been revoked` : `The account of ${cand.name} has been disabled`, {
+      heading: cert ? 'A certificate of your team member was revoked' : 'An account on your team was disabled',
+      preheader: cert ? `The certificate of ${cand.name} was revoked.` : `${cand.name} cannot sign in for now.`,
+      lines: [cert ? `${admin}, an admin of Concretio Academy, revoked the certificate of ${cand.name}, who reports to you, for ${detail}.` : `${admin}, an admin of Concretio Academy, disabled the account of ${cand.name}, who reports to you, so they cannot sign in for now.`],
+      facts: [['Team member', `${cand.name} (${cand.email})`], ...(cert ? [['Certificate', detail] as [string, string]] : []), ['Reason', reason]],
+      ...(base ? { base } : {}),
+    }) : Promise.resolve();
+    await Promise.all([toCandidate, toManager]);
+  }
+  const WELCOME_MAIL: Record<Role, string> = {
+    learner: 'Your account is ready. Start with the Onboarding course. Your Home page shows what to do next, and all your courses are under My learning.',
+    manager: 'Your account is ready. Your Home shows the progress of the people who report to you, and you can set due dates for your team.',
+    admin: 'Your account is ready. Members and roles is where you set roles and managers, and the Course builder is where you create and publish courses.',
+  };
+  /** The email a new member gets once, when their account is created. */
+  const welcomeMail = (req: Request, u: UserRecord) => {
+    const role = roleOf(u);
+    const base = linkBase(req);
+    return mail(u.email, 'Welcome to Concretio Academy', {
+      heading: `Welcome, ${u.name.split(/\s+/)[0].replace(/[^\p{L}'-]/gu, '').slice(0, 30) || 'there'}`, // letters only: a name is typed by whoever signed up, so no link or text rides along in a branded mail
+      preheader: 'Your Concretio Academy account is ready.',
+      lines: [WELCOME_MAIL[role]],
+      facts: [['Signed in as', u.email], ['Role', ROLE_NAME[role]]],
+      ...(base ? { base, button: { label: 'Open the academy', url: `${base}/${WELCOME_LINK[role]}` } } : {}),
+    });
+  };
   /** Emails a one-time reset link. by is the admin who sent it, or null when the person asked for it. */
   async function sendReset(req: Request, u: UserRecord, by: UserRecord | null): Promise<boolean> {
     const base = linkBase(req);
@@ -230,6 +335,14 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  // Basic browser protections on every response. No Content-Security-Policy: fonts, YouTube and media buckets would
+  // need a list kept by hand. SAMEORIGIN only stops other sites framing this app; the app's own YouTube frames still play.
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   // A full course (100 lessons of up to 20,000 characters) is larger than any progress record.
   app.use('/api/admin/courses', express.json({ limit: '4mb' }));
   app.use(express.json({ limit: '512kb' }));
@@ -250,20 +363,26 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   });
 
   app.post('/api/auth/signup', wrap(async (req, res) => {
-    if (limited(`signup:${req.ip}`, 10, 15 * 60_000)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+    if (limited(`signup:${ipOf(req)}`, 10, 15 * 60_000)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
     const email = String(req.body?.email ?? '').trim().toLowerCase();
     const password = String(req.body?.password ?? '');
     const name = String(req.body?.name ?? '').trim().slice(0, 80) || email.split('@')[0];
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return res.status(400).json({ error: 'Enter a valid email address' });
     const domains = allowedDomains();
     if (domains.length && !domains.includes(email.split('@')[1])) return res.status(403).json({ error: `Sign up is limited to: ${domains.map((d) => '@' + d).join(', ')}` });
-    if (password.length < 8 || password.length > 128) return res.status(400).json({ error: 'Password must be 8 to 128 characters' });
+    if (password.length < 8 || Buffer.byteLength(password) > PASSWORD_MAX_BYTES) return res.status(400).json({ error: `Password must be 8 to ${PASSWORD_MAX_BYTES} characters` });
+    // An address listed in ADMIN_EMAILS becomes an admin on its first sign in. A password sign up proves nothing about who owns
+    // the address, so it can only be created with Google (a verified email); the first admin can also be made with admin:recover.
+    if (adminEmails().includes(email)) return res.status(403).json({ error: 'This address is an admin address. Use Continue with Google to create it.' });
     const store = await getStore();
     const exists = 'An account with this email already exists. Sign in instead, or use Continue with Google.';
     if (await store.findByEmail(email)) return res.status(409).json({ error: exists });
     const user: UserRecord = { id: randomUUID(), email, name, passwordHash: await bcrypt.hash(password, 10), googleSub: null, createdAt: Date.now() };
+    // A password sign up proves nothing about the address, so an invite above learner applies only with the token from the invite email.
+    const inv = await takeInvite(user, String(req.body?.inviteToken ?? ''));
     try { await store.createUser(user); } catch { return res.status(409).json({ error: exists }); }
-    await afterJoin(user);
+    await afterJoin(user, inv);
+    await welcomeMail(req, user);
     setSession(res, user);
     res.status(201).json({ user: publicUser(user) });
   }));
@@ -271,7 +390,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.post('/api/auth/login', wrap(async (req, res) => {
     const email = String(req.body?.email ?? '').trim().toLowerCase();
     const password = String(req.body?.password ?? '');
-    if (limited(`login:${req.ip}:${email}`, 8, 15 * 60_000)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+    if (email.length > 200) return res.status(400).json({ error: 'Enter a valid email address' });
+    if (limited(`login:${ipOf(req)}:${email}`, 8, 15 * 60_000) || limited(`loginmail:${email}`, 40, 60 * 60_000)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
     const store = await getStore();
     const user = await store.findByEmail(email);
     // A locked account refuses every password, the right one too, until the lock ends or a reset clears it.
@@ -286,13 +406,13 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
         const r = await store.recordFailedLogin(user.id, LOCK_AFTER, Date.now() + LOCK_MS);
         if (r.failed >= LOCK_AFTER && r.lockedUntil) {
           if (r.failed === LOCK_AFTER) {
-            await logActivity(null, `${user.name} (${user.email}) was locked out for 4 hours after ${LOCK_AFTER} wrong passwords`);
+            await logActivity(null, `${user.name} (${user.email}) was locked out for 15 minutes after ${LOCK_AFTER} wrong passwords`);
             await notifyAdmins(`${user.name} is locked out after ${LOCK_AFTER} wrong passwords. You can unlock the account or send a reset link from Members.`, '#/users');
-            if (user.managerId) await notify([{ userId: user.managerId, text: `${user.name}, who reports to you, is locked out for 4 hours after ${LOCK_AFTER} wrong passwords. They can reset their password, or an admin can unlock them.`, link: '#/' }]);
-            await notify([{ userId: user.id, text: `Your account was locked for 4 hours after ${LOCK_AFTER} wrong passwords. Reset your password to unlock it now.`, link: '#/profile' }]);
+            if (user.managerId) await notify([{ userId: user.managerId, text: `${user.name}, who reports to you, is locked out for 15 minutes after ${LOCK_AFTER} wrong passwords. They can reset their password, or an admin can unlock them.`, link: '#/' }]);
+            await notify([{ userId: user.id, text: `Your account was locked for 15 minutes after ${LOCK_AFTER} wrong passwords. Reset your password to unlock it now.`, link: '#/profile' }]);
             mail(user.email, 'Your Concretio Academy account is locked', {
-              heading: 'Your account is locked for 4 hours',
-              lines: [`Someone typed a wrong password ${LOCK_AFTER} times in a row for your account, so sign in with a password is locked for 4 hours.`, 'If it was you, reset your password from the sign in page (Forgot password) to unlock it now. If it was not you, reset your password and tell an admin.'],
+              heading: 'Your account is locked for 15 minutes',
+              lines: [`Someone typed a wrong password ${LOCK_AFTER} times in a row for your account, so sign in with a password is locked for 15 minutes.`, 'If it was you, reset your password from the sign in page (Forgot password) to unlock it now. If it was not you, reset your password and tell an admin.'],
             });
           }
           return res.status(423).json({ error: lockedMsg(r.lockedUntil), locked: true });
@@ -309,23 +429,24 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // Forgot password. The answer is the same whether or not the account exists, and comes before any work is done,
   // so neither the words nor the timing tell anyone which emails have accounts.
   app.post('/api/auth/forgot', wrap(async (req, res) => {
-    if (limited(`forgot:${req.ip}`, 10, 15 * 60_000)) return res.status(429).json({ error: 'Too many requests. Try again later.' });
+    if (limited(`forgot:${ipOf(req)}`, 10, 15 * 60_000)) return res.status(429).json({ error: 'Too many requests. Try again later.' });
     const email = String(req.body?.email ?? '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return res.status(400).json({ error: 'Enter a valid email address' });
     res.json({ ok: true, message: 'If an account exists for this email, we have sent a link to set a new password. Check your inbox and spam folder. The link works for 1 hour.' });
     try {
-      if (limited(`forgot:${email}`, 3, 60 * 60_000)) return; // at most 3 emails an hour to one address
+      if (over(`forgotsent:${email}`, 3)) return; // at most 3 emails an hour to one address
       const u = await (await getStore()).findByEmail(email);
-      if (u && !u.disabled) await sendReset(req, u, null);
+      // Only a mail that really goes out counts, so requests for an address cannot use up its owner's three.
+      if (u && !u.disabled && (await sendReset(req, u, null))) limited(`forgotsent:${email}`, 3, 60 * 60_000);
     } catch (e) { console.error('[forgot]', e); }
   }));
 
   // Set a new password with a reset link. The link works once; using it unlocks the account and ends other sessions.
   app.post('/api/auth/reset', wrap(async (req, res) => {
-    if (limited(`reset:${req.ip}`, 20, 15 * 60_000)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+    if (limited(`reset:${ipOf(req)}`, 20, 15 * 60_000)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
     const token = String(req.body?.token ?? '');
     const password = String(req.body?.password ?? '');
-    if (password.length < 8 || password.length > 128) return res.status(400).json({ error: 'Password must be 8 to 128 characters' });
+    if (password.length < 8 || Buffer.byteLength(password) > PASSWORD_MAX_BYTES) return res.status(400).json({ error: `Password must be 8 to ${PASSWORD_MAX_BYTES} characters` });
     const gone = 'This link does not work any more: it was used already or it expired. Ask for a new one from the sign in page.';
     if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return res.status(400).json({ error: gone });
     const store = await getStore();
@@ -348,7 +469,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // Authorization code flow with PKCE, state and nonce.
   app.get('/api/auth/google', (req, res) => {
     if (!googleConfigured() && !opts.google) return res.status(503).json({ error: 'Google sign in is not configured' });
-    if (limited(`g:${req.ip}`, 30, 15 * 60_000)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+    if (limited(`g:${ipOf(req)}`, 30, 15 * 60_000)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
     const state = randomToken(), nonce = randomToken(), { verifier, challenge } = newPkce();
     const token = jwt.sign({ state, nonce, verifier }, secret(), { expiresIn: 600 });
     res.cookie(OAUTH_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: isProd(), maxAge: 600_000, path: '/api/auth/google' });
@@ -374,23 +495,39 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     let user = await store.findByEmail(id.email);
     if (!user) {
       user = { id: randomUUID(), email: id.email, name: id.name.slice(0, 80), passwordHash: null, googleSub: id.sub, createdAt: Date.now() };
+      const inv = await takeInvite(user);
       await store.createUser(user);
-      await afterJoin(user);
+      await afterJoin(user, inv);
+      await welcomeMail(req, user);
     } else {
       if (user.disabled) return fail(DISABLED);
       // Same email, same account: someone who signed up with a password can also use Google, and keeps their progress.
       // Their password keeps working. Once linked, the account only accepts that one Google identity.
       if (user.googleSub && user.googleSub !== id.sub) return fail('This email is linked to a different Google account');
-      if (!user.googleSub) await store.setGoogleSub(user.id, id.sub);
+      if (!user.googleSub) {
+        await store.setGoogleSub(user.id, id.sub);
+        // The password may have been set by someone who never proved the address (a sign up made before its owner came). Google has
+        // now proved it, so the old password stops working; the owner can set a new one with Forgot password.
+        if (user.passwordHash) {
+          await store.setPassword(user.id, null);
+          await store.dropResetTokens(user.id);
+          user.passwordHash = null;
+        }
+      }
     }
     setSession(res, user);
     res.redirect(`${root}/#/`);
   }));
 
-  app.post('/api/auth/logout', (_req, res) => {
+  app.post('/api/auth/logout', wrap(async (req, res) => {
+    // A copied cookie must not outlive the sign out, so the person's earlier sessions are ended on the server, on every device.
+    try {
+      const p = jwt.verify(readCookie(req, COOKIE) ?? '', secret()) as { sub?: string };
+      if (p.sub) await (await getStore()).setSessionsValidFrom(p.sub, Date.now());
+    } catch { /* no valid session: nothing to end */ }
     res.clearCookie(COOKIE, { path: '/', sameSite: 'lax', secure: isProd(), httpOnly: true });
     res.json({ ok: true });
-  });
+  }));
 
   app.get('/api/auth/me', requireUser, wrap(async (req, res) => {
     const user = await (await getStore()).findById(req.userId!);
@@ -419,7 +556,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // the same module: finished steps, passed quizzes and accepted hand-ins are copied over. Only into courses they started
   // or were assigned. Returns true when something was added.
   const carryOver = async (store: Store, userId: string, data: ProgressData) => {
-    const courses = (await store.listCourses()).filter((c) => !c.builtin && c.body?.lessons.some((l) => l.moduleId));
+    const courses = (await store.listCourses()).filter((c) => c.body?.lessons.some((l) => l.moduleId));
     if (courses.length < 2) return false;
     const assigned = new Set((await store.listEnrollments({ userIds: [userId] })).map((e) => e.courseId));
     const subs = await store.listSubmissions({ userId });
@@ -436,7 +573,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
           const op = data.courses[o.id];
           if (!cp.lessons[l.id] && op?.lessons[l.id]) { cp.lessons[l.id] = op.lessons[l.id]!; touched = true; }
           const q = op?.quizzes?.[l.id];
-          if (kindOf(l) === 'quiz' && q?.passed && !cp.quizzes?.[l.id]?.passed) { cp.quizzes = { ...cp.quizzes, [l.id]: q }; touched = true; }
+          if (kindOf(l) === 'quiz' && q?.passed && !cp.quizzes?.[l.id]?.passed && (q.best / (q.total || 1)) * 100 >= Math.max(1, l.passMark ?? 70)) { cp.quizzes = { ...cp.quizzes, [l.id]: q }; touched = true; }
           const sub = kindOf(l) === 'assignment' ? subs.find((x) => x.courseId === o.id && x.lessonId === l.id && x.status === 'reviewed') : undefined;
           if (sub && !subs.some((x) => x.courseId === c.id && x.lessonId === l.id)) {
             const copy = { ...sub, courseId: c.id };
@@ -457,31 +594,56 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   }));
 
   // The server merges the incoming progress with what it has, so two devices never overwrite each other.
+  // An assignment step counts as done only when the server saw the hand-in (putHandIn sets it), like a quiz pass. Whatever the browser
+  // says about those steps is dropped, so nobody can finish a course, open its final or earn a certificate without handing in.
+  const keepServerHandIns = async (store: Store, incoming: ProgressData, stored: ProgressData | null) => {
+    const ids = Object.keys(incoming.courses);
+    if (!ids.length) return;
+    const courses = (await store.listCourses()).filter((c) => ids.includes(c.id));
+    for (const c of courses) {
+      const cp = incoming.courses[c.id];
+      if (!cp || !c.body) continue;
+      for (const l of c.body.lessons) {
+        if (kindOf(l) !== 'assignment') continue;
+        const kept = stored?.courses[c.id]?.lessons[l.id];
+        if (kept) cp.lessons[l.id] = kept; else delete cp.lessons[l.id];
+      }
+    }
+  };
   app.put('/api/progress', requireUser, wrap(async (req, res) => {
     const store = await getStore();
     const existing = await store.getProgress(req.userId!);
     const incoming = keepServerQuizzes(sanitize(req.body?.data), existing?.data ?? null);
+    await keepServerHandIns(store, incoming, existing?.data ?? null);
     const merged = existing ? mergeProgress(existing.data, incoming) : incoming;
     const updatedAt = await store.saveProgress(req.userId!, merged);
     res.json({ data: merged, updatedAt });
   }));
 
   app.delete('/api/progress', requireUser, wrap(async (req, res) => {
-    await (await getStore()).saveProgress(req.userId!, sanitize(null));
+    const store = await getStore();
+    const fresh = sanitize(null);
+    // A reviewed hand-in is the reviewer's decision, not the learner's progress: it stays counted after a reset.
+    for (const x of await store.listSubmissions({ userId: req.userId! })) {
+      if (x.status !== 'reviewed') continue;
+      const cp = fresh.courses[x.courseId] ?? { lessons: {}, quiz: null };
+      if (x.lessonId === FINAL_STEP) cp.finalApproved = x.reviewedAt ?? x.submittedAt; else cp.lessons[x.lessonId] = x.reviewedAt ?? x.submittedAt;
+      fresh.courses[x.courseId] = cp;
+    }
+    await store.saveProgress(req.userId!, fresh);
     res.json({ ok: true });
   }));
 
   // Cohort view. Admins see everyone; managers see only their direct reports. Password hashes never leave the server.
   app.get('/api/admin/cohort', requireUser, requireRole('admin', 'manager'), wrap(async (req, res) => {
     const rows = (await (await getStore()).listAll()).filter((r) => req.role === 'admin' || r.user.managerId === req.me!.id);
-    res.json({ scope: req.role === 'admin' ? 'all' : 'team', learners: rows.map((r) => ({ id: r.user.id, name: r.user.name, email: r.user.email, role: roleOf(r.user), managerId: r.user.managerId ?? null, disabled: !!r.user.disabled, joined: r.user.createdAt, updatedAt: r.progress?.updatedAt ?? 0, data: r.progress ? withoutAnswers(r.progress.data) : null })) });
+    res.json({ scope: req.role === 'admin' ? 'all' : 'team', learners: rows.map((r) => ({ id: r.user.id, name: r.user.name, email: r.user.email, role: roleOf(r.user), managerId: r.user.managerId ?? null, disabled: !!r.user.disabled, joined: r.user.createdAt, updatedAt: r.progress?.updatedAt ?? 0, data: r.progress ? (req.role === 'admin' ? withoutAnswers(r.progress.data) : managerView(r.progress.data)) : null })) });
   }));
 
   // Admin dashboard: the health of the whole platform in one call. Counts only, never a password, hash or Google id.
-  // FDE Program progress is worked out in the browser from the cohort, because its content lives in the app bundle.
   app.get('/api/admin/overview', requireUser, requireRole('admin'), wrap(async (_req, res) => {
     const store = await getStore();
-    const [rows, courses, activity] = await Promise.all([store.listAll(), store.listCourses(), store.listActivity(6)]);
+    const [rows, courses, activity] = await Promise.all([store.listAll(), store.listCourses(), store.listActivity(30)]);
     const now = Date.now();
     const live = rows.filter((r) => !r.user.disabled);
     const roles: Record<Role, number> = { admin: 0, manager: 0, learner: 0 };
@@ -526,18 +688,90 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.json({ users: rows.map(({ user: u, progress }) => ({ id: u.id, name: u.name, email: u.email, joined: u.createdAt, lastActive: progress?.updatedAt ?? 0, role: roleOf(u), managerId: u.managerId ?? null, disabled: !!u.disabled, lockedUntil: u.lockedUntil && u.lockedUntil > Date.now() ? u.lockedUntil : null, password: !!u.passwordHash })) });
   }));
 
+  // Invites: an admin emails people a link to join, with their role and manager set in advance. Nothing is created
+  // until the person signs up (password or Google) with that email; then the invite gives the account its role and
+  // manager and is removed. Inviting the same email again updates the invite and sends the email again.
+  const INVITE_MAX = 50;
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  app.get('/api/admin/invites', requireUser, requireRole('admin'), wrap(async (_req, res) => {
+    const store = await getStore();
+    const [list, rows] = await Promise.all([store.listInvites(), store.listAll()]);
+    const names = new Map(rows.map((r) => [r.user.id, r.user.name]));
+    const taken = new Set(rows.map((r) => r.user.email));
+    res.json({ invites: list.filter((i) => !taken.has(i.email)).map((i) => ({ email: i.email, role: i.role, managerId: i.managerId, manager: i.managerId ? names.get(i.managerId) ?? null : null, invitedBy: i.invitedBy ? names.get(i.invitedBy) ?? null : null, at: i.at })) });
+  }));
+
+  app.post('/api/admin/invites', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const me = req.me!;
+    const raw: unknown = req.body?.emails;
+    const list = (Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[\s,;]+/) : []).filter((e): e is string => typeof e === 'string').map((e) => e.trim().toLowerCase()).filter(Boolean);
+    const emails = [...new Set(list)];
+    if (!emails.length) return res.status(400).json({ error: 'Type at least one email address' });
+    if (emails.length > INVITE_MAX) return res.status(400).json({ error: `Invite at most ${INVITE_MAX} people at a time` });
+    const role = req.body?.role ?? 'learner';
+    if (!isRole(role)) return res.status(400).json({ error: 'Role must be admin, manager or learner' });
+    const managerId = req.body?.managerId ?? null;
+    if (managerId !== null && typeof managerId !== 'string') return res.status(400).json({ error: 'managerId must be a user id or null' });
+    const store = await getStore();
+    let mgr: UserRecord | null = null;
+    if (managerId) {
+      mgr = await store.findById(managerId);
+      if (!mgr || mgr.disabled) return res.status(404).json({ error: 'Manager not found' });
+      if (roleOf(mgr) === 'learner') return res.status(400).json({ error: 'Make this person a manager first' });
+    }
+    const base = linkBase(req);
+    if (!base) return res.status(503).json({ error: 'Invite emails are not set up on this server (APP_URL is missing).' });
+    if (limited(`invites:${me.id}`, 300, 60 * 60_000)) return res.status(429).json({ error: 'You sent many invites in the last hour. Wait a while before sending more.' });
+    const domains = allowedDomains();
+    const invited: string[] = [];
+    const skipped: { email: string; why: string }[] = [];
+    for (const email of emails) {
+      if (!EMAIL_RE.test(email) || email.length > 200) { skipped.push({ email, why: 'Not a valid email address' }); continue; }
+      if (domains.length && !domains.includes(email.split('@')[1]!)) { skipped.push({ email, why: `Only ${domains.map((d) => '@' + d).join(', ')} can join` }); continue; }
+      if (await store.findByEmail(email)) { skipped.push({ email, why: 'Already a member' }); continue; }
+      if (limited(`invite:${email}`, 3, 60 * 60_000)) { skipped.push({ email, why: 'Invited 3 times in the last hour already' }); continue; }
+      const at = Date.now();
+      await store.putInvite({ email, role, managerId: mgr?.id ?? null, invitedBy: me.id, at });
+      mail(email, `${me.name} invited you to Concretio Academy`, {
+        heading: 'You are invited to Concretio Academy',
+        lines: [
+          `${me.name} invited you to join Concretio Academy as a ${ROLE_NAME[role].toLowerCase()}${mgr ? `, reporting to ${mgr.name}` : ''}.`,
+          `Create your account with this email address (${email}), or use Continue with Google with the same address. Your role is set the moment you join.`,
+        ],
+        button: { label: 'Join Concretio Academy', url: `${base}/#/?invite=${encodeURIComponent(email)}&t=${inviteToken({ email, at })}` },
+      });
+      invited.push(email);
+    }
+    if (invited.length) await logActivity(me.id, `${me.name} invited ${invited.length === 1 ? invited[0] : `${invited.length} people`} as ${ROLE_NAME[role]}${mgr ? `, reporting to ${mgr.name}` : ''}`);
+    res.status(invited.length ? 201 : 200).json({ invited, skipped, emailed: emailConfigured() });
+  }));
+
+  app.delete('/api/admin/invites/:email', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const email = String(req.params.email ?? '').trim().toLowerCase();
+    const store = await getStore();
+    if (!(await store.getInvite(email))) return res.status(404).json({ error: 'Invite not found' });
+    await store.deleteInvite(email);
+    await logActivity(req.me!.id, `${req.me!.name} cancelled the invite for ${email}`);
+    res.json({ ok: true });
+  }));
+
   // Disable or enable an account. A disabled person is signed out on their next request and cannot sign in.
   app.patch('/api/admin/users/:id/status', requireUser, requireRole('admin'), wrap(async (req, res) => {
     const disabled = req.body?.disabled;
     if (typeof disabled !== 'boolean') return res.status(400).json({ error: 'disabled must be true or false' });
+    const reason = reasonOf(req.body?.reason);
+    if (disabled && !reason) return res.status(400).json({ error: 'Give a reason for disabling this account.' });
     const store = await getStore();
     const target = await store.findById(req.params.id);
     if (!target) return res.status(404).json({ error: 'User not found' });
     if (disabled && target.id === req.me!.id) return res.status(409).json({ error: 'You cannot disable your own account.' });
     if (!!target.disabled !== disabled) {
       await store.setDisabled(target.id, disabled);
-      await logActivity(req.me!.id, `${req.me!.name} ${disabled ? 'disabled' : 'enabled'} the account of ${target.name} (${target.email})`);
+      await logActivity(req.me!.id, `${req.me!.name} ${disabled ? 'disabled' : 'enabled'} the account of ${target.name} (${target.email})${disabled ? `. Reason: ${reason}` : ''}`);
       if (!disabled) await notify([{ userId: target.id, text: `${req.me!.name} enabled your account again. Welcome back.`, link: '#/' }]);
+      const base = linkBase(req);
+      if (disabled) await mailCandidateAndManager(req, target, 'account', target.email, reason!);
+      else await mail(target.email, 'Your Concretio Academy account is active again', { heading: 'Your account is active again', preheader: 'You can sign in to Concretio Academy again.', lines: [`${req.me!.name}, an admin of Concretio Academy, enabled your account again. Welcome back: your progress and certificates are all there.`], facts: [['Account', target.email]], ...(base ? { base, button: { label: 'Sign in', url: `${base}/#/` } } : {}) });
       if (roleOf(target) === 'admin') {
         const others = (await store.listAll()).filter((r) => roleOf(r.user) === 'admin' && r.user.id !== req.me!.id && r.user.id !== target.id && !r.user.disabled);
         await notify(others.map((r) => ({ userId: r.user.id, text: `${req.me!.name} ${disabled ? 'disabled' : 'enabled'} the admin account of ${target.name}.`, link: '#/users' })));
@@ -589,9 +823,17 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const target = await store.findById(req.params.id);
     if (!target) return res.status(404).json({ error: 'User not found' });
     if (target.id === req.me!.id && role !== 'admin') return res.status(409).json({ error: 'You cannot remove your own admin role. Ask another admin.' });
+    // An ADMIN_EMAILS account that has not signed in again is still "pending": claim it first, so the role set here is the one that stays.
+    if (envAdminPending(target)) await claimEnvAdmin(target);
     const from = roleOf(target); // read before the update: the file store changes the same object
     if (from !== role) {
       await store.setRole(target.id, role);
+      // Someone who is no longer a manager keeps no team: their reports would otherwise stay linked, and come back with a later promotion.
+      if (role === 'learner') {
+        const reports = (await store.listAll()).filter((r) => r.user.managerId === target.id);
+        for (const r of reports) await store.setManager(r.user.id, null);
+        if (reports.length) await logActivity(req.me!.id, `${target.name} no longer manages anyone: ${reports.length} ${reports.length === 1 ? 'person has' : 'people have'} no manager now`);
+      }
       await logActivity(req.me!.id, `${req.me!.name} changed the role of ${target.name} from ${ROLE_NAME[from]} to ${ROLE_NAME[role]}`);
       await notify([{ userId: target.id, text: `${req.me!.name} changed your role to ${ROLE_NAME[role]}. ${ROLE_GAIN[role]}`, link: '#/' }]);
       // Who can manage the academy is everyone's business among admins.
@@ -632,10 +874,10 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.json({ user: publicUser({ ...target, managerId: raw }) });
   }));
 
-  /* ---------------- Courses. The FDE Program is built in (course 1); the rest are made by admins ---------------- */
+  /* ---------------- Courses, made by admins ---------------- */
   // Catalog card: never the lesson text or the quiz, just enough to list the course.
   const card = (c: Course, author?: string | null) => ({
-    id: c.id, slug: c.slug, title: c.title, summary: c.summary, status: c.status, builtin: !!c.builtin, access: accessOf(c),
+    id: c.id, slug: c.slug, title: c.title, summary: c.summary, status: c.status, access: accessOf(c),
     lessons: c.body?.lessons.length ?? null, questions: c.body?.quiz.length ?? null, final: !!c.body?.final,
     quizzes: c.body?.lessons.filter((l) => kindOf(l) === 'quiz').length ?? 0, assignments: c.body?.lessons.filter((l) => kindOf(l) === 'assignment').length ?? 0,
     updatedAt: c.updatedAt, publishedAt: c.publishedAt,
@@ -671,22 +913,35 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     }
     const counts = new Map<string, number>();
     if (admin) for (const e of await store.listEnrollments()) counts.set(e.courseId, (counts.get(e.courseId) ?? 0) + 1);
+    // Admins also see how many people started and finished each course, for the course list.
+    const reach = new Map<string, { started: number; completed: number }>();
+    if (admin) {
+      const rows = (await store.listAll()).filter((r) => !r.user.disabled);
+      for (const c of all) {
+        let started = 0, completed = 0;
+        for (const r of rows) {
+          const cp = r.progress?.data.courses[c.id];
+          if (!cp || !(Object.keys(cp.lessons).length || cp.quiz || Object.keys(cp.quizzes ?? {}).length)) continue;
+          started++;
+          if (completion(c, cp).complete) completed++;
+        }
+        reach.set(c.id, { started, completed });
+      }
+    }
     const out = [];
     const authorOf = await authorNames(all);
-    // Once the FDE programs exist as courses, they replace the old built-in FDE Program card.
-    const asCourses = all.some((c) => c.slug === PROGRAM_SLUGS.claude);
-    for (const c of asCourses ? all : [FDE_COURSE, ...all]) {
+    for (const c of all) {
       const open = mayOpen(c, admin, mine) && (admin || c.status === 'published');
       const forTeam = !open && c.status === 'published' && team.has(c.id);
       if (!open && !forTeam) continue;
-      out.push({ ...card(c, c.builtin ? null : authorOf(c)), assigned: mine.has(c.id), open, ...(admin ? { members: counts.get(c.id) ?? 0 } : {}) });
+      out.push({ ...card(c, authorOf(c)), assigned: mine.has(c.id), open, ...(admin ? { members: counts.get(c.id) ?? 0, started: reach.get(c.id)?.started ?? 0, completed: reach.get(c.id)?.completed ?? 0 } : {}) });
     }
     res.json({ courses: out });
   }));
 
   // Text for Ctrl+K search: the courses this person may open, with each lesson as plain text (no markup, no media
-  // lines, no quiz answers). Admins also find drafts. The FDE Program is indexed in the app from its own content.
-  const plain = (s: string) => s.replace(/^!(video|audio|file)?\[[^\]]*\]\([^)]*\)\s*$/gm, ' ').replace(/```[^\n]*/g, ' ')
+  // lines, no quiz answers). Admins also find drafts.
+  const plain = (s: string) => s.replace(/^!(video|audio|file|pdf)?\[[^\]]*\]\([^)]*\)\s*$/gm, ' ').replace(/```[^\n]*/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#*`>_-]+/g, ' ').replace(/\s+/g, ' ').trim();
   app.get('/api/search/courses', requireUser, wrap(async (req, res) => {
     const admin = await isAdmin(req);
@@ -702,7 +957,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // One course with its lessons. Drafts are admins only; a course for assigned people only is for its list.
   // Learners never receive the right answers.
   app.get('/api/courses/:slug', requireUser, wrap(async (req, res) => {
-    if (req.params.slug === FDE_COURSE.slug) return res.json({ course: FDE_COURSE });
     const c = await (await getStore()).getCourseBySlug(req.params.slug);
     const admin = await isAdmin(req);
     if (!c || !mayOpen(c, admin, await assignedTo(req.userId!))) return res.status(404).json({ error: 'Course not found' });
@@ -719,7 +973,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const step = lessonId ? c.body.lessons.find((l) => l.id === lessonId && kindOf(l) === 'quiz') : null;
     if (lessonId && !step) return res.status(404).json({ error: 'Quiz not found' });
     const quiz = step ? step.questions ?? [] : c.body.quiz;
-    const passMark = step ? step.passMark ?? 70 : c.body.passMark;
+    const passMark = Math.max(1, step ? step.passMark ?? 70 : c.body.passMark); // 0% would pass with no right answer
     if (!quiz.length) return res.status(400).json({ error: step ? 'This quiz has no questions yet' : 'This course has no quiz' });
     if (limited(`quiz:${req.userId}`, 30, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
     const answers = req.body?.answers;
@@ -746,7 +1000,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     }
     // Once passed, the learner sees the right answer to each question, so a miss can be learned from. Not before, so a
     // failed attempt cannot be used to collect the answers.
-    res.json({ score, total: quiz.length, passMark, passed, results, key: passed ? quiz.map(rightOf) : null, progress: data.courses[c.id] });
+    // Which questions were right is shown only after a pass too, because on a failed attempt it would let someone find the answers one try at a time.
+    res.json({ score, total: quiz.length, passMark, passed, results: passed ? results : null, key: passed ? quiz.map(rightOf) : null, progress: data.courses[c.id] });
   };
   app.post('/api/courses/:slug/quiz', requireUser, wrap((req, res) => gradeQuiz(req, res, null)));
   app.post('/api/courses/:slug/lessons/:lessonId/quiz', requireUser, wrap((req, res) => gradeQuiz(req, res, req.params.lessonId!)));
@@ -756,9 +1011,23 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // own hand-in. Approving the final assessment is what completes the course for the learner.
   const canReview = (c: Course, req: AuthedRequest, admin: boolean) => admin || (!!c.reviewerId && c.reviewerId === req.userId);
   /** Tell the course's reviewer about a hand-in; with no reviewer set, tell the admins. */
-  const tellReviewer = async (c: Course, text: string, exceptId: string) => {
+  const tellReviewer = async (c: Course, text: string, exceptId: string, mailing?: { learner: string; step: string; again: boolean; base: string | null }) => {
     if (c.reviewerId && c.reviewerId !== exceptId) await notify([{ userId: c.reviewerId, text, link: '#/reviews' }]);
     else if (!c.reviewerId) await notifyAdmins(text, '#/reviews', exceptId);
+    // One email per learner and step an hour; the bell still tells the reviewer about every hand-in.
+    if (!mailing || limited(`handinmail:${c.id}:${mailing.step}:${exceptId}`, 1, 3600000)) return;
+    const store = await getStore();
+    const to = c.reviewerId
+      ? (c.reviewerId !== exceptId ? [await store.findById(c.reviewerId)] : [])
+      : (await store.listAll()).filter((r) => roleOf(r.user) === 'admin' && r.user.id !== exceptId).map((r) => r.user);
+    const { base } = mailing;
+    await Promise.all(to.filter((u): u is UserRecord => !!u && !u.disabled).map((u) => mail(u.email, `Hand-in waiting for your review: ${c.title}`, {
+      heading: 'A hand-in is waiting for your review',
+      preheader: `${mailing.learner} handed in ${mailing.step} of ${c.title}.`,
+      lines: [text],
+      facts: [['Learner', mailing.learner], ['Course', c.title], [mailing.again ? 'Handed in again' : 'Handed in', mailing.step]],
+      ...(base ? { base, button: { label: 'Review the hand-in', url: `${base}/#/reviews` } } : {}),
+    })));
   };
   // The step being handed in: an assignment step, or (final) the course's final assessment.
   const handInTarget = async (req: AuthedRequest, final: boolean) => {
@@ -785,6 +1054,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const r = readSubmission(req.body);
     if (!r.ok) return res.status(400).json({ error: r.error });
     const { store, c } = at;
+    // The course's own reviewer cannot approve their own work, so nobody would be asked to review it.
+    if (at.isFinal && c.reviewerId === req.userId) return res.status(409).json({ error: 'You review this course, so you cannot hand in its final assessment. Ask an admin.' });
     const rec = await store.getProgress(req.userId!);
     const data = rec?.data ?? sanitize(null);
     const prev = data.courses[c.id] ?? { lessons: {}, quiz: null };
@@ -805,13 +1076,33 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     // Handing in an assignment step counts the step as done; a review that asks for changes does not undo it.
     if (!at.isFinal && !prev.lessons[at.id]) { data.courses[c.id] = { ...prev, lessons: { ...prev.lessons, [at.id]: now } }; await store.saveProgress(req.userId!, data); }
     const me = await store.findById(req.userId!);
-    await tellReviewer(c, `${me?.name ?? 'A learner'} handed in ${at.isFinal ? 'the final assessment' : `"${at.title}"`} of ${c.title}${old ? ' again' : ''}. It is waiting for your review.`, req.userId!);
+    await tellReviewer(c, `${me?.name ?? 'A learner'} handed in ${at.isFinal ? 'the final assessment' : `"${at.title}"`} of ${c.title}${old ? ' again' : ''}. It is waiting for your review.`, req.userId!,
+      { learner: me?.name ?? 'A learner', step: at.isFinal ? 'the final assessment' : `"${at.title}"`, again: !!old, base: linkBase(req) });
     res.json({ submission: { ...sub, reviewer: null }, progress: data.courses[c.id] ?? prev });
   });
   app.get('/api/courses/:slug/lessons/:lessonId/submission', requireUser, getHandIn(false));
   app.post('/api/courses/:slug/lessons/:lessonId/submission', requireUser, putHandIn(false));
   app.get('/api/courses/:slug/final/submission', requireUser, getHandIn(true));
   app.post('/api/courses/:slug/final/submission', requireUser, putHandIn(true));
+  // The caller's own hand-ins that a reviewer sent back for changes, newest first, for the learner Home. Only their own, and only
+  // in courses they can still open and hand in to (a course that is not published takes no hand-ins).
+  app.get('/api/handins/needs-changes', requireUser, wrap(async (req, res) => {
+    const store = await getStore();
+    const admin = await isAdmin(req);
+    const assigned = await assignedTo(req.userId!);
+    const courses = new Map((await store.listCourses()).map((c) => [c.id, c]));
+    const handins = [];
+    for (const x of await store.listSubmissions({ userId: req.userId! })) {
+      const c = courses.get(x.courseId);
+      if (x.status !== 'redo' || !c?.body || c.status !== 'published' || !mayOpen(c, admin, assigned)) continue;
+      const isFinal = x.lessonId === FINAL_STEP;
+      const title = isFinal ? c.body.final?.title : c.body.lessons.find((l) => l.id === x.lessonId && kindOf(l) === 'assignment')?.title;
+      if (!title) continue;
+      handins.push({ slug: c.slug, courseTitle: c.title, lessonId: x.lessonId, title, isFinal, feedback: x.feedback, reviewedAt: x.reviewedAt });
+    }
+    handins.sort((a, b) => (b.reviewedAt ?? 0) - (a.reviewedAt ?? 0));
+    res.json({ handins });
+  }));
 
   // What a reviewer sees of one hand-in: the learner, the task, the answer and the decision so far.
   const reviewRow = (c: Course, x: SubmissionRecord, people: Map<string, UserRecord>, meId: string) => {
@@ -894,7 +1185,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
 
   // Who reviews this course. Any active member can be picked; they then see the hand-ins of this course under Reviews.
   app.patch('/api/admin/courses/:id/reviewer', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The built-in FDE Program has no reviewer' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id!);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -908,33 +1198,24 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     await store.putCourse(next);
     await logActivity(req.me!.id, who ? `${req.me!.name} made ${who.name} the reviewer of ${c.title}` : `${req.me!.name} removed the reviewer of ${c.title}`);
     if (who && who.id !== req.me!.id && who.id !== c.reviewerId) await notify([{ userId: who.id, text: `${req.me!.name} made you the reviewer of ${c.title}. Hand-ins and final assessments of this course reach you under Reviews.`, link: '#/reviews' }]);
-    res.json({ course: next, reviewerName: who?.name ?? null });
-  }));
-
-  // The FDE Program final exam, marked here so a pass (and the certificate it earns) cannot be forged in the browser.
-  app.post('/api/fde/final', requireUser, wrap(async (req, res) => {
-    if (limited(`final:${req.userId}`, 20, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
-    const g = gradeFinal(req.body?.answers, fdeFinal.questions, fdeFinal.passMark);
-    if (!g.ok) return res.status(400).json({ error: g.error });
-    const store = await getStore();
-    const rec = await store.getProgress(req.userId!);
-    const data = rec?.data ?? sanitize(null);
-    const had = !!(data.final?.server && data.final.passed);
-    data.final = nextFinal(data.final, g, Date.now());
-    await store.saveProgress(req.userId!, data);
-    if (g.passed && !had) {
-      const me = req.me!;
-      await logActivity(me.id, `${me.name} passed the FDE final assessment (${g.score} of ${g.total})`);
-      if (me.managerId) await notify([{ userId: me.managerId, text: `${me.name} passed the FDE final assessment (${g.pct}%).`, link: '#/' }]);
+    if (who && who.id !== req.me!.id && who.id !== c.reviewerId) {
+      const base = linkBase(req);
+      await mail(who.email, `You are now the reviewer of ${c.title}`, {
+        heading: 'You are now a reviewer',
+        preheader: `Hand-ins of ${c.title} will reach you under Reviews.`,
+        lines: [`${req.me!.name} made you the reviewer of ${c.title}. Hand-ins and final assessments of this course reach you under Reviews, and you will get an email when one is waiting.`],
+        facts: [['Course', c.title]],
+        ...(base ? { base, button: { label: 'Open Reviews', url: `${base}/#/reviews` } } : {}),
+      });
     }
-    res.json({ score: g.score, total: g.total, pct: g.pct, passMark: fdeFinal.passMark, passed: g.passed, modules: g.modules, results: g.results, final: data.final });
+    res.json({ course: next, reviewerName: who?.name ?? null });
   }));
 
   // ---- Course due dates ----
   // Admins set dates for a person, a manager's team or everyone; managers for their own direct reports only.
   // A team or everyone becomes one row per person at that moment.
-  const courseLink = (c: Course) => (c.id === FDE_COURSE.id ? '#/fde' : `#/courses/${c.slug}`);
-  const courseName = (c: Course) => (c.id === FDE_COURSE.id ? 'the FDE Program' : c.title);
+  const courseLink = (c: Course) => `#/courses/${c.slug}`;
+  const courseName = (c: Course) => c.title;
   /**
    * Who a course action is for: one person, several, a manager's team or everyone (learners and managers). Admins may
    * pick anyone; a manager only their own direct reports. Disabled accounts are left out.
@@ -978,19 +1259,18 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   }
 
   const findCourse = async (id: unknown): Promise<Course | null> => {
-    if (id === FDE_COURSE.id) return FDE_COURSE;
     return typeof id === 'string' ? (await (await getStore()).getCourse(id)) : null;
   };
-  /** Finished, so no more reminders: the FDE final passed, or every lesson done and the quiz passed. */
-  const doneWith = (c: Course, data: ProgressData | undefined) =>
-    c.id === FDE_COURSE.id ? !!data?.final?.passed : completion(c, data?.courses[c.id]).complete;
+  /** Finished, so no more reminders: every lesson done and the quiz passed. */
+  const doneWith = (c: Course, data: ProgressData | undefined) => completion(c, data?.courses[c.id]).complete;
 
   app.post('/api/due', requireUser, requireRole('admin', 'manager'), wrap(async (req, res) => {
     const me = req.me!, role = req.role!;
     const store = await getStore();
     const c = await findCourse(req.body?.courseId);
-    if (!c || (c.id !== FDE_COURSE.id && c.status !== 'published')) return res.status(400).json({ error: 'Pick a published course' });
     const due = req.body?.due ?? null;
+    // Setting a date needs a published course; removing one must always work, even if the course was unpublished since.
+    if (!c || (due !== null && c.status !== 'published')) return res.status(400).json({ error: 'Pick a published course' });
     const today = utcDay(Date.now());
     if (due !== null) { const p = dueProblem(due, today); if (p) return res.status(400).json({ error: p }); }
     const tg = await resolveTarget(req.body?.target, role, me.id);
@@ -999,12 +1279,15 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const { what } = tg;
     if (!people.length) return res.status(400).json({ error: `Nobody to set a date for: ${req.body?.target?.kind === 'group' ? 'this group' : 'this team'} has no members yet` });
     // A course for assigned people only: a date applies to the people on its list. Assign it first to add someone.
-    if (accessOf(c) === 'assigned') {
+    // Removing a date is never blocked by the assignment list: a person who was unassigned later must still be cleanable.
+    if (due !== null && accessOf(c) === 'assigned') {
+      // Managers cannot open the course builder, so they are sent to an admin instead.
+      const assignHow = role === 'admin' ? 'Assign the course to them first, from the course builder.' : 'Ask an admin to assign the course to them first.';
       const on = new Set((await store.listEnrollments({ courseId: c.id })).map((e) => e.userId));
       const off = people.filter((u) => !on.has(u.id));
-      if (due !== null && off.length && req.body?.target?.kind === 'user') return res.status(400).json({ error: `${off[0]!.name} is not assigned ${c.title}. Assign the course to them first, from the course builder.` });
+      if (due !== null && off.length && req.body?.target?.kind === 'user') return res.status(400).json({ error: `${off[0]!.name} is not assigned ${c.title}. ${assignHow}` });
       people = people.filter((u) => on.has(u.id));
-      if (!people.length) return res.status(400).json({ error: `Nobody here is assigned ${c.title} yet. Assign the course first, from the course builder.` });
+      if (!people.length) return res.status(400).json({ error: `Nobody here is assigned ${c.title} yet. ${assignHow}` });
     }
 
     const had = new Map((await store.listDue({ courseId: c.id, userIds: people.map((u) => u.id) })).map((d) => [d.userId, d]));
@@ -1078,12 +1361,12 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       if (!r || r.user.disabled) continue;
       if (!courses.has(d.courseId)) courses.set(d.courseId, await findCourse(d.courseId));
       const c = courses.get(d.courseId);
-      if (!c || (c.id !== FDE_COURSE.id && c.status !== 'published') || doneWith(c, r.progress?.data)) continue;
+      if (!c || c.status !== 'published' || doneWith(c, r.progress?.data)) continue;
       const stage = stageOf(d.due, today);
       if (!stage || d.reminded.includes(stage)) continue;
       if (!(await store.markReminded(d.userId, d.courseId, d.due, stage))) continue;
       sent++;
-      const title = c.id === FDE_COURSE.id ? 'The FDE Program' : c.title;
+      const title = c.title;
       const text = REMIND[stage](title, d.due, today);
       await notify([{ userId: r.user.id, text, link: courseLink(c) }]);
       if (stage === 'over' && r.user.managerId) await notify([{ userId: r.user.managerId, text: `${r.user.name}, who reports to you, has not finished ${courseName(c)}, due on ${longDay(d.due)}.`, link: '#/' }]);
@@ -1102,7 +1385,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // course for assigned people only, the list decides who can see it; on an open course it marks it as theirs to do.
   const tellAssigned = async (c: Course, people: UserRecord[], by: string, due: string | null) => {
     if (!people.length) return;
-    const title = c.id === FDE_COURSE.id ? 'The FDE Program' : c.title;
+    const title = c.title;
     const text = `${by} assigned you ${courseName(c)}${due ? `. Finish it by ${longDay(due)}` : ''}.`;
     await notify(people.map((u) => ({ userId: u.id, text, link: courseLink(c) })));
     const base = (process.env.APP_URL || '').replace(/\/$/, '');
@@ -1113,6 +1396,23 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
         ...(base ? { button: { label: 'Open the course', url: `${base}/${courseLink(c)}` } } : {}),
       });
     }
+  };
+
+  /** Everyone on a course (assigned, with a due date, or started) hears that its content changed. Not the admin who saved it, not disabled accounts. */
+  const tellCourseUpdated = async (c: Course, changes: string[], req: AuthedRequest) => {
+    const store = await getStore();
+    const ids = new Set<string>([...(await store.listEnrollments({ courseId: c.id })).map((e) => e.userId), ...(await store.listDue({ courseId: c.id })).map((d) => d.userId)]);
+    const rows = await store.listAll();
+    const people = rows.filter((r) => r.user.id !== req.me!.id && !r.user.disabled && (ids.has(r.user.id) || (roleOf(r.user) !== 'admin' && r.progress?.data.courses[c.id])));
+    if (!people.length) return;
+    await notify(people.map((r) => ({ userId: r.user.id, text: `${c.title} was updated.`, link: courseLink(c) })));
+    const base = linkBase(req);
+    await Promise.all(people.map((r) => mail(r.user.email, `Updated: ${c.title}`, {
+      heading: `${c.title} was updated`,
+      preheader: changes[0],
+      lines: [`${req.me!.name} updated this course. Your progress is kept; have a look at what changed.`, ...changes],
+      ...(base ? { base, button: { label: 'Open the course', url: `${base}/${courseLink(c)}` } } : {}),
+    })));
   };
 
   app.get('/api/admin/courses/:id/members', requireUser, requireRole('admin'), wrap(async (req, res) => {
@@ -1127,7 +1427,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       const r = rows.get(e.userId);
       if (!r) continue;
       const cp = r.progress?.data.courses[c.id];
-      const started = c.id === FDE_COURSE.id ? !!r.progress?.data.profile.done : !!cp && (Object.keys(cp.lessons).length > 0 || !!cp.quiz);
+      const started = !!cp && (Object.keys(cp.lessons).length > 0 || !!cp.quiz);
       out.push({
         userId: r.user.id, name: r.user.name, email: r.user.email, role: roleOf(r.user), disabled: !!r.user.disabled,
         manager: r.user.managerId ? rows.get(r.user.managerId)?.user.name ?? null : null,
@@ -1186,7 +1486,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.patch('/api/admin/courses/:id/access', requireUser, requireRole('admin'), wrap(async (req, res) => {
     const access = req.body?.access as CourseAccess;
     if (!COURSE_ACCESS.includes(access)) return res.status(400).json({ error: 'Access must be everyone or assigned' });
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is open to everyone' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1361,18 +1660,20 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const c = m ? await store.getCourse(m.courseId) : null;
     if (!m || m.status !== 'ready' || !c || !mayOpen(c, await isAdmin(req), await assignedTo(req.userId!))) return res.status(404).json({ error: 'File not found' });
     if (!storage) return res.status(503).json({ error: NO_STORAGE });
-    const url = await storage.readUrl(m.key, { type: m.type, download: m.kind === 'file' ? m.name : undefined });
+    // ?view=1 on a PDF is the lesson's inline viewer: shown in the page, not saved. Any other document downloads.
+    const inline = req.query.view === '1' && m.type === 'application/pdf';
+    const url = await storage.readUrl(m.key, { type: m.type, download: m.kind === 'file' && !inline ? m.name : undefined });
     res.set('Cache-Control', 'private, max-age=600');
     res.redirect(302, url);
   }));
 
-  // Admin authoring. The FDE course is built in and cannot be changed here.
+  // Admin authoring.
   const uniqueSlug = async (title: string) => {
     const store = await getStore();
     const base = slugify(title) || 'course';
     for (let n = 1; ; n++) {
       const s = n === 1 ? base : `${base}-${n}`;
-      if (s !== FDE_COURSE.slug && !(await store.getCourseBySlug(s))) return s;
+      if (!(await store.getCourseBySlug(s))) return s;
     }
   };
   const shortId = () => randomUUID().slice(0, 8);
@@ -1426,7 +1727,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.get('/api/admin/modules', requireUser, requireRole('admin'), wrap(async (_req, res) => {
     const store = await getStore();
     const records = new Map((await store.listModules()).map((m) => [m.id, m]));
-    const courses = (await store.listCourses()).filter((c) => !c.builtin && c.body);
+    const courses = (await store.listCourses()).filter((c) => c.body);
     const items = new Map<string, any>();
     for (const c of courses) {
       for (const b of blocksOf(c.body!.lessons)) {
@@ -1491,24 +1792,32 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
 
   // Saves new content. The link (slug) never changes, so shared links keep working after a rename.
   app.put('/api/admin/courses/:id', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is built in and cannot be edited here' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
     const v = validateCourseInput(req.body, shortId);
     if (!v.ok) return res.status(400).json({ error: v.error });
     const next: Course = { ...c, ...v.value, updatedAt: Date.now() };
+    // Templates are only changed when the request carries them; a field left out keeps what the course has.
+    const sent = (k: string) => typeof req.body === 'object' && req.body !== null && k in req.body;
+    if (sent('certTemplateId') || sent('badgeTemplateId')) {
+      const t = validateCourseTemplates({ certTemplateId: sent('certTemplateId') ? req.body.certTemplateId : c.certTemplateId, badgeTemplateId: sent('badgeTemplateId') ? req.body.badgeTemplateId : c.badgeTemplateId });
+      if (!t.ok) return res.status(400).json({ error: t.error });
+      next.certTemplateId = t.value.certTemplateId; next.badgeTemplateId = t.value.badgeTemplateId;
+    }
     if (next.status === 'published') { const p = publishProblem(next); if (p) return res.status(400).json({ error: next.body?.lessons.length ? `${p}. Fix it before saving a published course.` : `${p}. A published course must keep at least one lesson.` }); }
     await syncModules(store, next.body?.lessons ?? [], req.me!.id);
     await store.putCourse(next);
     await dropUnusedModules(store);
     await logActivity(req.me!.id, `${req.me!.name} edited the course ${next.title}`);
+    // People on a published course hear about real content changes, at most once an hour per course (several saves in a row make one email).
+    const changes = c.status === 'published' && next.status === 'published' ? courseChanges(c.body, next.body) : [];
+    if (changes.length && !limited(`courseupd:${c.id}`, 1, 60 * 60_000)) await tellCourseUpdated(next, changes, req);
     res.json({ course: next });
   }));
 
   // The picture on a course's card: an image already uploaded to this course, or null to show the plain card.
   app.put('/api/admin/courses/:id/cover', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is built in and cannot be edited here' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1527,7 +1836,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   app.patch('/api/admin/courses/:id/status', requireUser, requireRole('admin'), wrap(async (req, res) => {
     const status = req.body?.status as CourseStatus;
     if (!COURSE_STATUSES.includes(status)) return res.status(400).json({ error: 'Status must be draft, published or archived' });
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is always published' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1561,7 +1869,6 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // title to confirm. Certificates already earned stay valid (they keep their own copy of the title); progress records
   // stay too but no longer show anywhere. Files go from storage first, so a failure there leaves the course intact.
   app.delete('/api/admin/courses/:id', requireUser, requireRole('admin'), wrap(async (req, res) => {
-    if (req.params.id === FDE_COURSE.id) return res.status(409).json({ error: 'The FDE Program is built in and cannot be deleted' });
     const store = await getStore();
     const c = await store.getCourse(req.params.id);
     if (!c) return res.status(404).json({ error: 'Course not found' });
@@ -1584,31 +1891,20 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // Issued only from stored progress: lessons marked done and a quiz graded here. Claiming again returns the same one.
   const credentialId = () => 'CIO-' + Array.from({ length: 10 }, () => CREDENTIAL_ALPHABET[randomInt(CREDENTIAL_ALPHABET.length)]).join('');
   const mineView = (c: CertificateRecord, slug: string | null) => ({ ...toPublic(c), courseId: c.courseId, slug });
+  // What a learner's page needs to draw a certificate: the template it was issued with (the default when none) and the
+  // course's badge, each with the admin's tweaks. Resolved on every read, so editing the tweaks restyles old certificates.
+  const learnerView = (c: CertificateRecord, slug: string | null, settings: CertSettings, course: Pick<Course, 'badgeTemplateId'> | null | undefined) => {
+    const tid = pickTemplate(settings, 'certificate', c.templateId);
+    const bid = pickTemplate(settings, 'badge', course?.badgeTemplateId);
+    return { ...mineView(c, slug), template: { id: tid, tweaks: resolveTweaks(settings, tid), shape: templateById(tid)!.shape }, badge: { id: bid, tweaks: resolveTweaks(settings, bid) } };
+  };
 
   app.post('/api/courses/:slug/certificate', requireUser, wrap(async (req, res) => {
     const store = await getStore();
-    if (req.params.slug === FDE_COURSE.slug) {
-      // The FDE Program certificate: earned by passing the final exam as marked by the server.
-      const had = (await store.listCertificates({ userId: req.userId! })).find((x) => x.courseId === FDE_COURSE.id);
-      if (had) return res.json({ certificate: mineView(had, FDE_COURSE.slug), created: false });
-      const f = (await store.getProgress(req.userId!))?.data.final;
-      if (!f?.passed) return res.status(400).json({ error: 'Not complete yet: pass the final assessment first.' });
-      if (!f.server) return res.status(400).json({ error: 'Your pass was saved before exams were marked by the server. Retake the final assessment to get a certificate anyone can verify.', retake: true });
-      if (limited(`cert:${req.userId}`, 10, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
-      const me = req.me!;
-      const title = finalTitle(f.modules);
-      const { cert, created } = await store.issueCertificate({ id: credentialId(), userId: me.id, courseId: FDE_COURSE.id, name: me.name, courseTitle: title, issuedAt: Date.now(), revokedAt: null, revokedBy: null });
-      if (created) {
-        await logActivity(me.id, `${me.name} earned the certificate for ${title} (${cert.id})`);
-        await notify([{ userId: me.id, text: `Your FDE Program certificate is ready. Credential ID ${cert.id}: anyone can check it on the verify page.`, link: '#/certificate/final' },
-          ...(me.managerId ? [{ userId: me.managerId, text: `${me.name} earned the FDE Program certificate.`, link: '#/' }] : [])]);
-      }
-      return res.status(created ? 201 : 200).json({ certificate: mineView(cert, FDE_COURSE.slug), created });
-    }
     const c = await store.getCourseBySlug(req.params.slug);
     if (!c || c.status === 'draft' || !c.body) return res.status(404).json({ error: 'Course not found' });
     const had = (await store.listCertificates({ userId: req.userId! })).find((x) => x.courseId === c.id);
-    if (had) return res.json({ certificate: mineView(had, c.slug), created: false });
+    if (had) return res.json({ certificate: learnerView(had, c.slug, await store.getCertSettings(), c), created: false });
     if (!mayOpen(c, await isAdmin(req), await assignedTo(req.userId!))) return res.status(404).json({ error: 'Course not found' });
     if (c.status !== 'published') return res.status(400).json({ error: 'This course is archived, so it no longer issues certificates' });
     const done = completion(c, (await store.getProgress(req.userId!))?.data.courses[c.id]);
@@ -1618,52 +1914,112 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     }
     if (limited(`cert:${req.userId}`, 10, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
     const me = req.me!;
-    const { cert, created } = await store.issueCertificate({ id: credentialId(), userId: me.id, courseId: c.id, name: me.name, courseTitle: c.title, issuedAt: Date.now(), revokedAt: null, revokedBy: null });
+    const settings = await store.getCertSettings();
+    const { cert, created } = await store.issueCertificate({ id: credentialId(), userId: me.id, courseId: c.id, name: me.name, courseTitle: c.title, issuedAt: Date.now(), revokedAt: null, revokedBy: null, templateId: pickTemplate(settings, 'certificate', c.certTemplateId) });
     if (created) {
       await logActivity(me.id, `${me.name} earned the certificate for ${c.title} (${cert.id})`);
       if (me.managerId) await notify([{ userId: me.managerId, text: `${me.name} completed ${c.title} and earned a certificate.`, link: '#/' }]);
       await notify([{ userId: me.id, text: `Your certificate for ${c.title} is ready. Credential ID ${cert.id}: anyone can check it on the verify page.`, link: `#/courses/${c.slug}/certificate` }]);
+      const base = linkBase(req);
+      await mail(me.email, `Congratulations: you completed ${c.title}`, {
+        heading: `You completed ${c.title}`,
+        preheader: `Your certificate is ready. Credential ID ${cert.id}.`,
+        lines: [`Well done, ${me.name.split(' ')[0] || 'there'}. You finished every step of ${c.title}, and your certificate is ready.`, 'Open it to print it or save it as a PDF. Anyone can check that it is genuine with the verify link, so you can share it with a client or add it to your profile.'],
+        facts: [['Course', c.title], ['Credential ID', cert.id], ['Issued', longDay(new Date(cert.issuedAt).toISOString().slice(0, 10))]],
+        ...(base ? { base, button: { label: 'View your certificate', url: `${base}/#/courses/${c.slug}/certificate` } } : {}),
+        footer: base ? `Verify it at ${base}/verify/${cert.id}` : undefined,
+      });
     }
-    res.status(created ? 201 : 200).json({ certificate: mineView(cert, c.slug), created });
+    res.status(created ? 201 : 200).json({ certificate: learnerView(cert, c.slug, settings, c), created });
   }));
 
   app.get('/api/certificates/mine', requireUser, wrap(async (req, res) => {
     const store = await getStore();
-    const slugs = new Map([[FDE_COURSE.id, FDE_COURSE.slug], ...(await store.listCourses()).map((c) => [c.id, c.slug] as [string, string])]);
-    res.json({ certificates: (await store.listCertificates({ userId: req.userId! })).map((c) => mineView(c, slugs.get(c.courseId) ?? null)) });
+    const courses = new Map((await store.listCourses()).map((c) => [c.id, c] as [string, Course]));
+    const settings = await store.getCertSettings();
+    res.json({ certificates: (await store.listCertificates({ userId: req.userId! })).map((c) => learnerView(c, courses.get(c.courseId)?.slug ?? null, settings, courses.get(c.courseId))) });
   }));
 
   // Public: anyone with the credential id can check it. Name, course, date and status only.
   app.get('/api/verify/:id', wrap(async (req, res) => {
-    if (limited(`verify:${req.ip}`, 60, 60_000)) return res.status(429).json({ error: 'Too many checks. Wait a minute and try again.' });
+    if (limited(`verify:${ipOf(req)}`, 60, 60_000)) return res.status(429).json({ error: 'Too many checks. Wait a minute and try again.' });
     const id = normalizeCredential(String(req.params.id));
-    const c = CREDENTIAL_ID.test(id) ? await (await getStore()).getCertificate(id) : null;
+    const store = await getStore();
+    const c = CREDENTIAL_ID.test(id) ? await store.getCertificate(id) : null;
     if (!c) return res.status(404).json({ error: 'No certificate has this credential id' });
-    res.json({ certificate: toPublic(c) });
+    const settings = await store.getCertSettings();
+    const tid = pickTemplate(settings, 'certificate', c.templateId); // so the page can draw it the way it was issued
+    res.json({ certificate: toPublic(c), template: { id: tid, tweaks: resolveTweaks(settings, tid) } });
   }));
 
   app.get('/api/admin/certificates', requireUser, requireRole('admin'), wrap(async (_req, res) => {
     const store = await getStore();
     const users = new Map((await store.listAll()).map((r) => [r.user.id, r.user]));
-    const slugs = new Map([[FDE_COURSE.id, FDE_COURSE.slug], ...(await store.listCourses()).map((c) => [c.id, c.slug] as [string, string])]);
-    res.json({ certificates: (await store.listCertificates()).map((c) => ({ ...mineView(c, slugs.get(c.courseId) ?? null), email: users.get(c.userId)?.email ?? null, revokedBy: c.revokedBy ? users.get(c.revokedBy)?.name ?? null : null })) });
+    const slugs = new Map((await store.listCourses()).map((c) => [c.id, c.slug] as [string, string]));
+    res.json({ certificates: (await store.listCertificates()).map((c) => ({ ...mineView(c, slugs.get(c.courseId) ?? null), userId: c.userId, email: users.get(c.userId)?.email ?? null, revokedBy: c.revokedBy ? users.get(c.revokedBy)?.name ?? null : null, revokeReason: c.revokeReason ?? null })) });
   }));
 
   // Revoke (revoked: true) or reinstate (revoked: false). The verify page shows the change at once.
   app.patch('/api/admin/certificates/:id', requireUser, requireRole('admin'), wrap(async (req, res) => {
     const revoked = req.body?.revoked;
     if (typeof revoked !== 'boolean') return res.status(400).json({ error: 'Send revoked: true or false' });
+    const reason = reasonOf(req.body?.reason);
+    if (revoked && !reason) return res.status(400).json({ error: 'Give a reason for revoking this certificate.' });
     const store = await getStore();
     const c = await store.getCertificate(String(req.params.id));
     if (!c) return res.status(404).json({ error: 'Certificate not found' });
     if (!!c.revokedAt === revoked) return res.json({ certificate: toPublic(c) });
     const at = revoked ? Date.now() : null;
-    await store.setCertificateRevoked(c.id, at, revoked ? req.me!.id : null);
-    await logActivity(req.me!.id, `${req.me!.name} ${revoked ? 'revoked' : 'reinstated'} the certificate ${c.id} of ${c.name} for ${c.courseTitle}`);
+    await store.setCertificateRevoked(c.id, at, revoked ? req.me!.id : null, revoked ? reason : null);
+    await logActivity(req.me!.id, `${req.me!.name} ${revoked ? 'revoked' : 'reinstated'} the certificate ${c.id} of ${c.name} for ${c.courseTitle}${revoked ? `. Reason: ${reason}` : ''}`);
+    if (revoked) { const owner = await store.findById(c.userId); if (owner) await mailCandidateAndManager(req, owner, 'certificate', c.courseTitle, reason!); }
     await notify([{ userId: c.userId, text: revoked ? `Your certificate for ${c.courseTitle} was revoked by an admin.` : `Your certificate for ${c.courseTitle} is valid again.`, link: '#/profile' }]);
     const admins = (await store.listAll()).filter((r) => roleOf(r.user) === 'admin' && r.user.id !== req.me!.id && !r.user.disabled);
     await notify(admins.map((r) => ({ userId: r.user.id, text: `${req.me!.name} ${revoked ? 'revoked' : 'reinstated'} the certificate of ${c.name} for ${c.courseTitle} (${c.id}).`, link: '#/certificates' })));
     res.json({ certificate: toPublic({ ...c, revokedAt: at, revokedBy: revoked ? req.me!.id : null }) });
+  }));
+
+  // ---- Certificate templates (admin) ----
+  // The six templates live in code. Admins choose the defaults, tweak the look of each and assign them to courses.
+  app.get('/api/admin/cert-settings', requireUser, requireRole('admin'), wrap(async (_req, res) => {
+    const store = await getStore();
+    // Courses that chose a template. Courses on the default are not listed.
+    const usage = Object.fromEntries(TEMPLATES.map((t) => [t.id, [] as { id: string; title: string }[]])) as Record<TemplateId, { id: string; title: string }[]>;
+    for (const c of await store.listCourses()) for (const id of [c.certTemplateId, c.badgeTemplateId]) { const t = templateById(id); if (t) usage[t.id].push({ id: c.id, title: c.title }); }
+    res.json({ settings: await store.getCertSettings(), templates: TEMPLATES, usage });
+  }));
+
+  app.put('/api/admin/cert-settings', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const v = validateSettings(req.body);
+    if (!v.ok) return res.status(400).json({ error: v.error });
+    await (await getStore()).saveCertSettings(v.value);
+    await logActivity(req.me!.id, `${req.me!.name} changed the certificate templates`);
+    res.json({ settings: v.value });
+  }));
+
+  // Makes exactly these courses use this template: sets it on the listed ones and clears it on any other course that had it.
+  app.put('/api/admin/cert-templates/:id/courses', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const t = templateById(req.params.id);
+    if (!t) return res.status(404).json({ error: 'Template not found' });
+    const ids = req.body?.courseIds;
+    if (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string')) return res.status(400).json({ error: 'Send courseIds as a list of course ids' });
+    const store = await getStore();
+    const all = await store.listCourses();
+    const known = new Set(all.map((c) => c.id));
+    if (ids.some((x) => !known.has(x))) return res.status(400).json({ error: 'One of those courses does not exist. Reload the list.' });
+    const want = new Set<string>(ids);
+    const field = t.shape === 'certificate' ? 'certTemplateId' : 'badgeTemplateId';
+    let changed = 0;
+    const out: { id: string; title: string }[] = [];
+    for (const c of all) {
+      const has = c[field] === t.id, should = want.has(c.id);
+      if (should) out.push({ id: c.id, title: c.title });
+      if (has === should) continue;
+      await store.putCourse({ ...c, [field]: should ? t.id : null, updatedAt: Date.now() });
+      changed++;
+    }
+    if (changed) await logActivity(req.me!.id, `${req.me!.name} set the ${t.name} ${t.shape} template on ${out.length} course${out.length === 1 ? '' : 's'}`);
+    res.json({ courses: out });
   }));
 
   // ---- Learner insights ----
@@ -1673,12 +2029,22 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const store = await getStore();
     const ids = new Set((await store.listCourses()).map((c) => c.id));
     const now = Date.now();
-    const v = validateEvents(req.body, (id) => id === FDE_COURSE.id || ids.has(id), now);
+    const v = validateEvents(req.body, (id) => ids.has(id), now);
     if (!v.ok) return res.status(400).json({ error: v.error });
     await store.addEvents(v.events.map((e) => ({ ...e, id: randomUUID(), userId: req.userId!, at: now })));
     res.json({ ok: true, saved: v.events.length });
   }));
   const todayOf = (req: Request) => (plausibleDay(req.query.today, Date.now()) ? (req.query.today as string) : utcDay(Date.now()));
+
+  // The leaderboard: everyone signed in sees every active member's name and how many valid certificates they hold. Nothing
+  // else: no email, no course, no progress. A revoked certificate does not count. Ranking happens in the browser.
+  app.get('/api/leaderboard', requireUser, wrap(async (req, res) => {
+    const store = await getStore();
+    const held = new Map<string, number>();
+    for (const c of await store.listCertificates()) if (!c.revokedAt) held.set(c.userId, (held.get(c.userId) ?? 0) + 1);
+    const people = (await store.listAll()).filter((r) => !r.user.disabled).map((r) => ({ id: r.user.id, name: r.user.name, certificates: held.get(r.user.id) ?? 0 }));
+    res.json({ people, me: req.userId });
+  }));
 
   app.get('/api/insights/me', requireUser, wrap(async (req, res) => {
     const store = await getStore();
@@ -1693,23 +2059,65 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.json({ scope: req.role === 'admin' ? 'all' : 'team', people: timeByPerson(ids, await store.listEvents({ userIds: ids }), todayOf(req)) });
   }));
 
-  // The program wall: only learners who opted in, and only a name, their level and their milestones. Never an email or any other progress.
-  app.get('/api/wall', requireUser, wrap(async (req, res) => {
-    const rows = await (await getStore()).listAll();
-    const learners = rows.flatMap((r) => {
-      if (!r.progress) return [];
-      const p = sanitize(r.progress.data);
-      if (!p.profile.share) return [];
-      const earned = earnedMilestones(p);
-      return [{
-        id: r.user.id, name: r.user.name, me: r.user.id === req.userId, program: p.profile.sf ? 'sf' : 'academy',
-        academy: { final: !!p.final?.passed, day1: !!p.assignments[DAY1_ASSIGNMENT]?.done, assignments: Object.values(p.assignments).filter((a) => a.done).length, exercises: Object.values(p.exercises).filter((e) => e.done).length },
-        level: reachedLevel(p), pct: { associate: levelPct(p, 'associate'), fde: levelPct(p, 'fde'), senior: levelPct(p, 'senior') },
-        recent: earned.slice(-3).reverse().map((e) => ({ id: e.def.id, title: e.def.title, at: e.at })),
-        count: earned.length, at: earned.length ? earned[earned.length - 1].at : (p.final?.at ?? 0),
-      }];
-    });
+  // The learner profile: one person's whole story (courses, journey timeline, time, quizzes, hand-ins, certificates).
+  // Admins open anyone; managers only their direct reports.
+  app.get('/api/people/:id/profile', requireUser, requireRole('admin', 'manager'), wrap(async (req, res) => {
+    const r = await buildProfile(await getStore(), req.params.id!, { id: req.userId!, role: req.role! }, roleOf, todayOf(req));
+    if ('error' in r) return res.status(r.error === 'forbidden' ? 403 : 404).json({ error: r.error === 'forbidden' ? 'You can open only your own direct reports' : 'Person not found' });
+    res.json(r);
+  }));
+
+  // Everyone on one course with how far they are: people assigned to it and people who started it. Admins only.
+  app.get('/api/admin/courses/:id/learners', requireUser, requireRole('admin'), wrap(async (req, res) => {
+    const store = await getStore();
+    const c = await store.getCourse(req.params.id!);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    const [all, enr, dues] = await Promise.all([store.listAll(), store.listEnrollments({ courseId: c.id }), store.listDue({ courseId: c.id })]);
+    const names = new Map(all.map((r) => [r.user.id, r.user.name]));
+    const on = new Set(enr.map((e) => e.userId)), dueBy = new Map(dues.map((d) => [d.userId, d.due]));
+    const today = utcDay(Date.now());
+    const learners = [];
+    for (const r of all) {
+      const cp = r.progress?.data.courses[c.id];
+      const started = !!cp && (Object.keys(cp.lessons).length > 0 || !!cp.quiz || Object.keys(cp.quizzes ?? {}).length > 0);
+      if (!started && !on.has(r.user.id)) continue;
+      const k = completion(c, cp);
+      const pct = k.complete ? 100 : k.lessonsTotal ? Math.min(99, Math.round((k.lessonsDone / k.lessonsTotal) * 100)) : 0;
+      const stamps = [...Object.values(cp?.lessons ?? {}), cp?.quiz?.at ?? 0].filter((x) => x > 1);
+      const due = dueBy.get(r.user.id) ?? null;
+      learners.push({ userId: r.user.id, name: r.user.name, email: r.user.email, manager: r.user.managerId ? names.get(r.user.managerId) ?? null : null, disabled: !!r.user.disabled,
+        assigned: on.has(r.user.id), status: k.complete ? 'Completed' : started ? 'In progress' : 'Not started', pct, stepsDone: k.lessonsDone, stepsTotal: k.lessonsTotal,
+        due, overdue: !!due && !k.complete && due < today, lastAt: stamps.length ? Math.max(...stamps) : 0 });
+    }
+    learners.sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
     res.json({ learners });
+  }));
+
+  // Report exports (CSV). The list says what this role may download; the download is built on the server, so the scope
+  // is enforced here: admins get everyone, managers their direct reports only. Every download is written to the activity log.
+  app.get('/api/exports', requireUser, requireRole('admin', 'manager'), wrap(async (req, res) => {
+    res.json({ scope: req.role === 'admin' ? 'all' : 'team', exports: EXPORTS.filter((e) => e.roles.includes(req.role!)).map(({ roles: _r, ...e }) => e) });
+  }));
+  app.get('/api/exports/:kind', requireUser, requireRole('admin', 'manager'), wrap(async (req, res) => {
+    const info = EXPORTS.find((e) => e.kind === req.params.kind);
+    if (!info) return res.status(404).json({ error: 'Unknown export' });
+    if (!info.roles.includes(req.role!)) return res.status(403).json({ error: 'Not allowed for your role' });
+    if (limited(`export:${req.userId}`, 30, 60_000)) return res.status(429).json({ error: 'Too many exports. Try again in a minute.' });
+    const store = await getStore();
+    let courseId: string | undefined;
+    if (typeof req.query.course === 'string' && req.query.course) {
+      if (!info.byCourse) return res.status(400).json({ error: 'This export cannot be narrowed to one course' });
+      const c = await store.getCourse(req.query.course);
+      if (!c) return res.status(404).json({ error: 'Course not found' });
+      courseId = c.id;
+    }
+    const table = await buildExport(info.kind as ExportKind, store, { role: req.role!, meId: req.userId!, today: todayOf(req), courseId }, roleOf);
+    if (!table) return res.status(403).json({ error: 'Not allowed for your role' });
+    await logActivity(req.userId!, `${req.me!.name} exported ${info.label.toLowerCase()}${courseId ? ' for one course' : ''}${req.role === 'manager' ? ' (their team)' : ''}: ${Math.max(0, table.rows.length - 1)} rows`);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${table.filename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send('\uFEFF' + toCsv(table.rows));
   }));
 
   // Everyone's own notifications. Nobody can read or mark another person's.
