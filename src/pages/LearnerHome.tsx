@@ -10,6 +10,7 @@ import type { CourseProgress } from '../../shared/progress';
 import { useApi } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { coursePct, shortTitle, courseContents, type CourseCard } from '../lib/people';
+import { CoverImg } from '../ui/CoverImg';
 import { splitLeaders, type LeaderInput } from '../lib/leaderboard';
 import { href } from '../lib/router';
 import { useProgress } from '../lib/store';
@@ -89,7 +90,8 @@ export function LearnerHome() {
     const total = cont.lessons ?? 0;
     const done = Math.min(total, Object.keys(cp?.lessons ?? {}).length + Object.values(cp?.quizzes ?? {}).filter((q) => q.passed).length);
     return (
-      <a className="continuecard lc-continue" href={step?.to ?? href('courses', cont.slug)}>
+      <a className={`continuecard lc-continue${cont.cover ? ' has-cover' : ''}`} href={step?.to ?? href('courses', cont.slug)}>
+        <CoverImg src={cont.cover} className="cc-thumb" />
         <span className="cc-eyebrow">Continue where you left off</span>
         <span className="cc-title">{shortTitle(cont.title)}</span>
         {step && <span className="cc-step"><b>{step.what}:</b> {step.title}</span>}
@@ -103,7 +105,8 @@ export function LearnerHome() {
     );
   })();
   const nextCard = nextUp && (
-    <a className="continuecard lc-continue" href={href('courses', nextUp.slug)}>
+    <a className={`continuecard lc-continue${nextUp.cover ? ' has-cover' : ''}`} href={href('courses', nextUp.slug)}>
+      <CoverImg src={nextUp.cover} className="cc-thumb" />
       <span className="cc-eyebrow">Next up</span>
       <span className="cc-title">{shortTitle(nextUp.title)}</span>
       <span className="cc-step">{nextUp.summary || courseContents(nextUp)}</span>
