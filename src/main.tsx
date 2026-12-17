@@ -13,6 +13,7 @@ import './styles/admin-members.css';
 import './styles/admin-insights.css';
 import './styles/dark-theme.css';
 import './styles/card-hover.css';
+import './revamp.css'; // last: page motion and wide-screen width
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

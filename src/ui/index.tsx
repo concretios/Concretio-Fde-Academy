@@ -171,7 +171,7 @@ export function ConceptDrawer() {
 }
 
 /* ---------- rich text renderer ---------- */
-const TOKEN = /(\*\*[^*]+\*\*|`[^`]+`|\[\[[^\]]+\]\]|\[[^\]\n]+\]\((?:https?:\/\/|#\/)[^)\s]+\))/g;
+const TOKEN = /(\*\*[^*]+\*\*|\*[^\s*](?:[^*\n]*[^\s*])?\*|`[^`]+`|\[\[[^\]]+\]\]|\[[^\]\n]+\]\((?:https?:\/\/|#\/)[^)\s]+\))/g;
 const LINK = /^\[([^\]\n]+)\]\(((?:https?:\/\/|#\/)[^)\s]+)\)$/;
 
 function Inline({ s }: { s: string }) {
@@ -180,6 +180,7 @@ function Inline({ s }: { s: string }) {
     <>
       {parts.map((p, i) => {
         if (p.startsWith('**') && p.endsWith('**') && p.length > 4) return <strong key={i}>{p.slice(2, -2)}</strong>;
+        if (p.length > 2 && p.startsWith('*') && p.endsWith('*') && !p.startsWith('**')) return <em key={i}>{p.slice(1, -1)}</em>;
         // [text](https://...) or [text](#/route). Only web and in-app links, so lesson text can never run script.
         const link = LINK.exec(p);
         if (link) return link[2]!.startsWith('#/')
@@ -231,7 +232,10 @@ function Table({ rows }: { rows: string[] }) {
 
 /** A list, nested by indent: two spaces per level. Each item is "- text" or "1. text". */
 const LIST_ITEM = /^(\s*)(-|\d+\.)\s+(.*)$/;
+const QUOTE = /^\s*>/;
+const HRULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 type Item = { ordered: boolean; text: string; kids: Item[] };
+const TASK = /^\[([ xX])\]\s+/;
 function List({ lines }: { lines: string[] }) {
   const root: Item[] = [];
   const stack: { depth: number; items: Item[] }[] = [{ depth: -1, items: root }];
@@ -249,7 +253,15 @@ function List({ lines }: { lines: string[] }) {
     const runs: Item[][] = [];
     for (const it of items) { const last = runs[runs.length - 1]; if (last && last[0]!.ordered === it.ordered) last.push(it); else runs.push([it]); }
     return runs.map((run, r) => {
-      const lis = run.map((it, j) => <li key={j}><Inline s={it.text} />{it.kids.length > 0 && render(it.kids, j)}</li>);
+      const lis = run.map((it, j) => {
+        const task = TASK.exec(it.text);
+        return (
+          <li key={j} className={task ? 'rich-task' : undefined}>
+            {task && <span className={`rich-check${task[1] !== ' ' ? ' on' : ''}`} role="img" aria-label={task[1] !== ' ' ? 'Done' : 'Not done'} />}
+            <Inline s={task ? it.text.slice(task[0].length) : it.text} />{it.kids.length > 0 && render(it.kids, j)}
+          </li>
+        );
+      });
       return run[0]!.ordered ? <ol key={`${key}-${r}`}>{lis}</ol> : <ul key={`${key}-${r}`}>{lis}</ul>;
     });
   };
@@ -307,26 +319,29 @@ export function Rich({ md }: { md: string }) {
     const lines = para.split('\n');
     let k = 0;
     const heading = /^#{1,4}\s+/;
-    const kindOf = (l: string) => (MEDIA_LINE.test(l.trim()) ? 'm' : heading.test(l) ? 'h' : TABLE_ROW.test(l) ? 't' : LIST_ITEM.test(l) ? 'list' : 'p');
+    const kindOf = (l: string) => (MEDIA_LINE.test(l.trim()) ? 'm' : HRULE.test(l) ? 'hr' : QUOTE.test(l) ? 'q' : heading.test(l) ? 'h' : TABLE_ROW.test(l) ? 't' : LIST_ITEM.test(l) ? 'list' : 'p');
     while (k < lines.length) {
       const kind = kindOf(lines[k]);
       if (kind === 'm') {
         out.push(<Media key={out.length} line={lines[k++].trim()} />);
         continue;
       }
+      if (kind === 'hr') { out.push(<hr key={out.length} className="rich-hr" />); k++; continue; }
       if (kind === 'h') {
         // Markdown style heading inside lesson text, for example "## What an LLM really is"
         const level = (/^#+/.exec(lines[k]) as RegExpExecArray)[0].length;
         const text = lines[k++].replace(heading, '');
-        out.push(level >= 3 ? <h4 key={out.length} className="rich-h">{text}</h4> : <h3 key={out.length} className="rich-h">{text}</h3>);
+        out.push(level >= 3 ? <h4 key={out.length} className="rich-h"><Inline s={text} /></h4> : <h3 key={out.length} className={`rich-h l${level}`}><Inline s={text} /></h3>);
         continue;
       }
       const grp: string[] = [];
       while (k < lines.length && kindOf(lines[k]) === kind) grp.push(lines[k++]);
       const key = out.length;
-      // In a paragraph, a line ending in two spaces keeps its line break; other lines run on.
-      if (kind === 'p') out.push(<p key={key}>{grp.map((l, j) => <Fragment key={j}>{j > 0 && (/\s{2}$/.test(grp[j - 1]!) ? <br /> : ' ')}<Inline s={l.trim()} /></Fragment>)}</p>);
+      // In a paragraph, a line ending in two spaces, or a line that is only a bold label, keeps its line break; other lines run on.
+      if (kind === 'p') out.push(<p key={key}>{grp.map((l, j) => <Fragment key={j}>{j > 0 && (/\s{2}$/.test(grp[j - 1]!) || /^\*\*[^*]+\*\*:?\s*$/.test(grp[j - 1]!) ? <br /> : ' ')}<Inline s={l.trim()} /></Fragment>)}</p>);
       else if (kind === 't') out.push(<Table key={key} rows={grp} />);
+      // A quote: the lines without their ">" are read again as text, so a heading, a list or a table can sit inside the box.
+      else if (kind === 'q') out.push(<blockquote key={key} className="rich-quote"><Rich md={grp.map((l) => l.replace(/^\s*>\s?/, '')).join('\n')} /></blockquote>);
       else out.push(<List key={key} lines={grp} />);
     }
   }

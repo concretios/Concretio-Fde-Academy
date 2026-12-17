@@ -344,13 +344,14 @@ const answered = (a: Picked) => (Array.isArray(a) ? a.length > 0 : a >= 0);
  */
 function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, extra }: {
   questions: CourseQuestion[]; passMark: number; url: string; open: boolean; closedText: string; best?: CourseQuizResult | null;
-  onGraded: (g: Graded) => void; extra?: (g: Graded) => ReactNode;
+  onGraded: (g: Graded) => void; extra?: (passed: boolean) => ReactNode;
 }) {
   const blank = () => questions.map((q): Picked => (q.multi ? [] : -1));
   const [answers, setAnswers] = useState<Picked[]>(blank);
   const [result, setResult] = useState<Graded | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [retaking, setRetaking] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   if (!questions.length) return <div className="card notice">This quiz has no questions yet.</div>;
   const left = answers.filter((a) => !answered(a)).length;
@@ -375,19 +376,29 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
     finally { setBusy(false); }
   };
   const retry = () => { setResult(null); setAnswers(blank()); };
+  // A quiz the learner has already passed opens as a finished one. The questions come back only when they choose to retake it.
+  const done = !!best?.passed && !result && !retaking;
+  const bestPct = best && best.total ? Math.round((best.best / best.total) * 100) : 0;
 
   return (
     <div className="stack quizbox" ref={top}>
-      <p className="muted">{questions.length} question{questions.length === 1 ? '' : 's'}. You pass with {passMark}% or more. Your answers are marked by the server.{best && !result ? ` Your best so far: ${best.best} of ${best.total}${best.passed ? ' (passed)' : ''}, ${best.attempts} attempt${best.attempts === 1 ? '' : 's'}.` : ''}</p>
+      <p className="muted">{questions.length} question{questions.length === 1 ? '' : 's'}. You pass with {passMark}% or more. Your answers are marked by the server.{best && !result && !done ? ` Your best so far: ${best.best} of ${best.total}${best.passed ? ' (passed)' : ''}, ${best.attempts} attempt${best.attempts === 1 ? '' : 's'}.` : ''}</p>
       {!open && <div className="card notice">{closedText}</div>}
+      {done && (
+        <div className="card quizresult pass" role="status">
+          <b>Quiz completed: passed with {best!.best} of {best!.total} ({bestPct}%)</b>
+          <span className="muted">{best!.attempts} attempt{best!.attempts === 1 ? '' : 's'}. {open ? 'You can retake it to practise. Your pass stays on record whatever you score.' : 'Your pass is on record.'}</span>
+          <div className="row">{extra?.(true)}{open && <Button onClick={() => { setRetaking(true); setAnswers(blank()); }}>Retake the quiz</Button>}</div>
+        </div>
+      )}
       {result && (
         <div className={`card quizresult ${result.passed ? 'pass' : 'fail'}`} role="status">
           <b>{result.passed ? 'Passed' : 'Not passed yet'}: {result.score} of {result.total} ({Math.round((result.score / result.total) * 100)}%)</b>
-          <span className="muted">{result.passed ? 'Well done. Your result is saved.' : `You need ${result.passMark}%. Read the lessons again and retry. Which answers were right shows once you pass.`}</span>
-          <div className="row">{extra?.(result)}<Button onClick={retry}>Try again</Button></div>
+          <span className="muted">{result.passed ? 'Well done. Your result is saved.' : best?.passed ? `This attempt is under ${result.passMark}%, but your earlier pass stays on record.` : `You need ${result.passMark}%. Read the lessons again and retry. Which answers were right shows once you pass.`}</span>
+          <div className="row">{extra?.(result.passed || !!best?.passed)}<Button onClick={retry}>Try again</Button></div>
         </div>
       )}
-      {questions.map((q, qi) => (
+      {!done && questions.map((q, qi) => (
         <div key={q.id} role="group" aria-labelledby={`q-${q.id}`} className="card quizq">
           <p id={`q-${q.id}`} className="quizqh"><b>{qi + 1}. {q.q}</b>{result?.results && <span className={result.results[qi] ? 'qok' : 'qbad'}>{result.results[qi] ? 'Right' : 'Wrong'}</span>}</p>
           {q.multi && <span className="muted small quizmulti">Select all that apply</span>}
@@ -403,7 +414,7 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
           })}
         </div>
       ))}
-      {!result && open && (
+      {!result && !done && open && (
         <div className="row">
           <Button variant="primary" disabled={busy || left > 0} onClick={() => void submit()}>{busy ? 'Marking...' : 'Submit answers'}</Button>
           {left > 0 && <span className="muted">{left} question{left === 1 ? '' : 's'} left to answer</span>}
@@ -427,9 +438,9 @@ function QuizView({ c }: { c: Course }) {
       <QuizBox questions={quiz} passMark={c.body!.passMark} open={c.status === 'published'} closedText={`This course is ${c.status}, so the quiz is closed.`}
         url={`/api/courses/${encodeURIComponent(c.slug)}/quiz`} best={p.courses[c.id]?.quiz}
         onGraded={(j) => { if (j.progress?.quiz) actions.setCourseQuiz(c.id, j.progress.quiz, c.title, j.score, j.total); }}
-        extra={(r) => (
+        extra={(passed) => (
           <>
-            {r.passed && completion(c, p.courses[c.id]).complete && <LinkButton variant="primary" href={href('courses', c.slug, 'certificate')}><Icon name="award" size={16} />Get your certificate</LinkButton>}
+            {passed && completion(c, p.courses[c.id]).complete && <LinkButton variant="primary" href={href('courses', c.slug, 'certificate')}><Icon name="award" size={16} />Get your certificate</LinkButton>}
             <LinkButton href={href('courses', c.slug)}>Course home</LinkButton>
           </>
         )} />
