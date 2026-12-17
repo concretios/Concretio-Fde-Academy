@@ -12,6 +12,7 @@ import { href } from '../lib/router';
 import { actions, useProgress } from '../lib/store';
 import { Badge, Button, EmptyState, LinkButton, LoadError, PageHead, Progress, Rich, Skeleton } from '../ui';
 import { Icon } from '../ui/icons';
+import { CoverImg } from '../ui/CoverImg';
 import { CourseCertificate, type MyCertificate } from './Certificates';
 import { YouTubePlayer } from '../components/YouTubePlayer';
 import { completion } from '../../shared/certificates';
@@ -69,6 +70,7 @@ function CourseTile({ c, pct, started, due, today }: { c: CourseCard; pct: numbe
   return (
     <li>
       <a className="tcard lc-course" href={href('courses', c.slug)}>
+        <CoverImg src={c.cover} className="tcard-cover" />
         <div className="tcard-top">
           <span className="tcard-ic tone-navy" aria-hidden="true"><Icon name="book" /></span>
           <span className="lc-badges">
@@ -118,14 +120,14 @@ export function CatalogPage() {
 
   // The one thing to do next: the course touched last, else the first one not started.
   const pick = inProgress[0] ?? fresh.find((c) => c.status === 'published');
-  let hero: { title: string; step: string; href: string; pct: number; cta: string } | null = null;
+  let hero: { title: string; step: string; href: string; pct: number; cta: string; cover?: string | null } | null = null;
   if (pick && !n) {
     const pct = mine(pick);
     const cp = p.courses[pick.id];
     const lessonsDone = cp ? Object.keys(cp.lessons).length : 0;
     const total = pick.lessons ?? 0;
     hero = {
-      title: shortTitle(pick.title), href: href('courses', pick.slug), pct,
+      title: shortTitle(pick.title), href: href('courses', pick.slug), pct, cover: pick.cover,
       step: lessonsDone >= total && pick.questions ? (cp?.quiz ? `Quiz: best ${cp.quiz.best} of ${cp.quiz.total}, not passed yet` : 'All lessons done. Take the quiz.') : `${lessonsDone} of ${total} lesson${total === 1 ? '' : 's'} done`,
       cta: lessonsDone ? 'Continue' : 'Start',
     };
@@ -146,7 +148,8 @@ export function CatalogPage() {
   const started = (c: CourseCard) => inProgress.includes(c);
 
   const continueCard = hero && (
-    <a className="continuecard lc-continue" href={hero.href}>
+    <a className={`continuecard lc-continue${hero.cover ? ' has-cover' : ''}`} href={hero.href}>
+      <CoverImg src={hero.cover} className="cc-thumb" />
       <span className="cc-eyebrow">{inProgress.length ? 'Continue where you left off' : 'Suggested first course'}</span>
       <span className="cc-title">{hero.title}</span>
       <span className="cc-step">{hero.step}</span>
@@ -227,6 +230,7 @@ function CourseHome({ c }: { c: Course }) {
     <div className="stack page-gap">
       <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title} trail={courseTrail(c, false)}
         actions={admin && <LinkButton size="sm" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit course</LinkButton>}>{c.summary}</PageHead>
+      <CoverImg src={c.cover ? `/api/media/${c.cover}` : null} className="lc-banner" />
       {(c.status === 'archived' || c.status === 'draft') && (
         <div className="lc-notices">
           {c.status === 'archived' && <div className="card notice">This course is archived. You can still read it, but the quiz is closed.</div>}
