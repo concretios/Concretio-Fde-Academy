@@ -2,8 +2,8 @@
 //
 // Free: short courses on Anthropic's own Academy that end in a completion badge. Each one sits next to the lesson it
 // supports, as a step the learner can take or skip.
-// Paid: the proctored Claude Certified exams. They are open to Claude Partner Network members only, so they get one closing
-// module that explains the path instead of a graded step.
+// Paid: the proctored Claude Certified exams. They are open to Claude Partner Network members only, so they get a closing
+// module of two assignments: the learner asks the reviewer to match them to a credential, then hands in the result.
 //
 // Facts here come from Anthropic's own pages: academy.claude.com/courses (course list and "Completion badge" labels)
 // and claude.com/resources/articles/four-role-based-claude-certifications (the four exams, dated 2026-07-23).
@@ -34,56 +34,95 @@ function freeStep(c: FreeCourse): CourseLesson {
   return {
     id: c.id,
     title: `Optional: ${c.title}, free course and badge from Anthropic`,
+    optional: true,
     body: [
       `**Optional. Free. It earns a completion badge from Anthropic.**`,
       `Take [${c.title}](${ACADEMY}/${c.slug}) on Anthropic's own Academy.`,
       `**Why here:** ${c.why}`,
-      `**How this step works:**\n\n- Open the course, work through it, and keep the badge it gives you.\n- It is not marked by your reviewer and does not count towards the final quiz or the assessment.\n- Mark this step done when you have taken the course, or when you have decided to skip it.`,
+      `**How this step works:**\n\n- Open the course, work through it, and keep the badge it gives you.\n- Nothing here is marked by your reviewer, and the course does not wait for it: you can finish without it.\n- Mark it done if you want it to show in your progress.`,
     ].join('\n\n'),
   };
 }
 
 export const CERT_SECTION = 'Module 10: Claude certifications (optional)';
-export const CERT_PATH_ID = 'cert-path-overview';
+export const CERT_REQUEST_ID = 'cert-path-request';
+export const CERT_PROOF_ID = 'cert-path-proof';
+/** Steps an earlier version of this module had. They are removed when the module is brought up to date. */
+export const RETIRED_IDS = ['cert-path-overview'];
 
-/** The closing module: the paid exams, explained, with no graded work. */
-export function certPathStep(): CourseLesson {
+const CREDENTIALS = `| Credential | For | What Anthropic says it covers |
+| --- | --- | --- |
+| Claude Certified Associate: Foundations | Anyone working on Claude-related projects: consultants, project leads, business and technical roles | Practical, everyday use of Claude |
+| Claude Certified Developer: Foundations | Engineers building applications with Claude | Training on the Claude API, tool use and agent development |
+| Claude Certified Architect: Foundations | Solution architects who design and build agent systems with Claude | Designing and building agent systems |
+| Claude Certified Architect: Professional | The advanced credential, built for the scale of large enterprises | Integration architecture, governance and evaluation |`;
+
+/** Step 1: the learner asks their reviewer to match them to a credential. Approving it means the reviewer has chosen one with them. */
+export function certRequestStep(): CourseLesson {
   return {
-    id: CERT_PATH_ID,
-    title: 'The Claude certification path',
+    id: CERT_REQUEST_ID,
+    title: 'Assignment: Ask your reviewer to match you to a Claude certification',
+    kind: 'assignment',
+    optional: true,
     section: CERT_SECTION,
     body: [
-      `**This module is optional. Nothing in it is graded, and your certificate for this course does not depend on it.**`,
-      `Anthropic offers proctored exams that lead to the Claude Certified credentials. They are separate from this course and from the free badges above.`,
-      `## The four credentials\n\n| Credential | For | What Anthropic says it covers |\n| --- | --- | --- |\n| Claude Certified Associate: Foundations | Anyone working on Claude-related projects: consultants, project leads, business and technical roles | Practical, everyday use of Claude |\n| Claude Certified Developer: Foundations | Engineers building applications with Claude | Training on the Claude API, tool use and agent development |\n| Claude Certified Architect: Foundations | Solution architects who design and build agent systems with Claude | Designing and building agent systems |\n| Claude Certified Architect: Professional | The advanced credential, built for the scale of large enterprises | Integration architecture, governance and evaluation |\n\nAnthropic describes the path as starting at a foundation level and moving up to the professional level.`,
-      `## Who can sit the exams\n\n- Exams are available to **members of the Claude Partner Network**. They are not open to the general public.\n- Anthropic says membership is free. A firm registers its people at [claude.com/partners](https://claude.com/partners).\n- If your company is not a member, ask your manager whether it plans to join. You cannot book an exam on your own.`,
-      `## How the exams work\n\n- Every exam is proctored, through Pearson Professional Assessments, and you must verify your identity first.\n- Passing earns a digital badge, issued through Credly.\n- Anthropic's prep courses for the exams are in its **Partner Academy**.`,
-      `## What this course does and does not cover\n\n- This course teaches Claude Code and client delivery. It is not a preparation course for any of the four exams.\n- The Developer exam covers the Claude API, tool use and agents. The free courses *Building with the Claude API* and *Tool use with the Messages API* on the [Anthropic Academy](${ACADEMY}) are the closest free reading, but check the Partner Academy for the official prep.`,
-      `## Check before you plan\n\nThe public Anthropic pages we read do not state the exam price, number of questions or pass mark, and they may change. Get these from the Partner Academy before you book. Mark this step done once you know which credential, if any, you want to aim for.`,
+      `**Optional. Nothing here holds up your course or your certificate.** This is for you if you want to earn one of Anthropic's paid, proctored credentials. Your reviewer helps you pick the one that fits and what to do next.`,
+      `## The four credentials\n\n${CREDENTIALS}\n\nAnthropic describes the path as starting at a foundation level and moving up to the professional level.`,
+      `## How you start, step by step\n\n1. **Read the table** and note the one or two credentials that match your work today.\n2. **Check your company.** The exams are open to members of the Claude Partner Network only. Anthropic says membership is free, and a firm registers its people at [claude.com/partners](https://claude.com/partners). You cannot book an exam on your own. If you do not know whether your company is a member, ask your manager.\n3. **Hand in this assignment** with the details below.\n4. **Wait for your reviewer's reply.** When they accept your request, their feedback names the credential they matched you to and what to do next. Read it before you book anything.\n5. **Prepare and sit the exam.** Anthropic's prep courses are in its Partner Academy. Every exam is proctored through Pearson Professional Assessments and you must verify your identity first.\n6. **Come back to the next step** and hand in your result.`,
+      `## What to write in your hand-in\n\n- **Your role** and what you work on with Claude today.\n- **The credential you think fits you, and why.** Name a second choice if you are unsure.\n- **Your company:** is it a Claude Partner Network member? If you do not know, say so and who you will ask.\n- **When you would like to sit the exam**, roughly.\n- A **link** is optional here. Use it if you have a profile or page that shows your work.`,
+      `## What your reviewer does\n\n- They read your request and check that the credential fits your role.\n- They **accept** it once you and they agree on one credential and a first step. Their feedback tells you which credential and what to do next.\n- If something is missing, for example the company question, they reply with what to add and you hand in again.\n- Accepting the request does not book anything and does not promise a seat. Booking goes through your company's Partner Network contact.`,
+      `## What this course does and does not cover\n\n- This course teaches Claude Code and client delivery. It is not a preparation course for any of the four exams.\n- The Developer exam covers the Claude API, tool use and agents. The free courses *Building with the Claude API* and *Tool use with the Messages API* on the [Anthropic Academy](${ACADEMY}) are the closest free reading, but check the Partner Academy for the official prep.\n- The public Anthropic pages we read do not state an exam price, number of questions or pass mark, and they may change. Get these from the Partner Academy before you book.`,
+    ].join('\n\n'),
+  };
+}
+
+/** Step 2: the learner hands in the result. Accepting it marks the certification done. */
+export function certProofStep(): CourseLesson {
+  return {
+    id: CERT_PROOF_ID,
+    title: 'Assignment: Hand in your Claude certification',
+    kind: 'assignment',
+    optional: true,
+    section: CERT_SECTION,
+    body: [
+      `**Optional. Do this after your reviewer has accepted your request** in the step before this one, and after you have sat the exam.`,
+      `## What to hand in\n\n- **Which credential you earned**, by its full name.\n- **Proof**, either or both:\n  - the link to your digital badge (Anthropic issues badges through Credly), or\n  - your credential or badge ID, and the date you passed.\n- If you did not pass, say so and what you plan to do next. Your reviewer can accept that as an honest update, or ask you to hand in again once you have a result.`,
+      `## What your reviewer does\n\n- They open the badge link or check the details you gave.\n- When it is right, they **accept** the hand-in. The certification then shows as done for you.\n- If the link does not open or does not match your name, they reply with what to fix and you hand in again.`,
     ].join('\n\n'),
   };
 }
 
 /** Where each new step goes, in order: the free ones inside their module, then the closing module at the end. */
 export function certificationSteps(): { step: CourseLesson; after: string | null }[] {
-  return [...FREE_COURSES.map((c) => ({ step: freeStep(c), after: c.after as string | null })), { step: certPathStep(), after: null }];
+  return [...FREE_COURSES.map((c) => ({ step: freeStep(c), after: c.after as string | null })), { step: certRequestStep(), after: null }, { step: certProofStep(), after: null }];
 }
 
+/** Same text for the same content whatever the key order (a database may reorder keys). */
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : x));
+
 /**
- * Adds the certification steps to a lesson list: each free course straight after its anchor step, in that step's module,
- * and the closing module at the end. Steps that are already there (same id) are left exactly as they are.
- * Returns a new list and the ids it added.
+ * Brings the certification steps of a lesson list up to date: each free course straight after its anchor step, in that step's
+ * module, and the closing module at the end. A step that is missing is added, one that differs from this file is rewritten in
+ * place (so edits made to these steps in the course builder are replaced), retired steps are removed. Every other step is left as it is.
+ * Returns a new list and what happened to which ids.
  */
-export function withCertifications(lessons: CourseLesson[]): { lessons: CourseLesson[]; added: string[] } {
-  const out = lessons.slice();
-  const added: string[] = [];
+export function withCertifications(lessons: CourseLesson[]): { lessons: CourseLesson[]; added: string[]; updated: string[]; removed: string[] } {
+  let out = lessons.slice();
+  const added: string[] = [], updated: string[] = [], removed: string[] = [];
+  const gone = out.filter((l) => RETIRED_IDS.includes(l.id)).map((l) => l.id);
+  out = out.filter((l) => !RETIRED_IDS.includes(l.id)); removed.push(...gone);
   for (const { step, after } of certificationSteps()) {
-    if (out.some((l) => l.id === step.id)) continue;
+    const have = out.findIndex((l) => l.id === step.id);
+    if (have >= 0) {
+      const next = { ...step, section: step.section ?? out[have].section };
+      if (canon(out[have]) !== canon(next)) { out[have] = next; updated.push(step.id); }
+      continue;
+    }
     if (after === null) { out.push(step); added.push(step.id); continue; }
     const at = out.findIndex((l) => l.id === after);
     if (at < 0) throw new Error(`Cannot place "${step.title}": the step ${after} is not in this course.`);
     out.splice(at + 1, 0, { ...step, section: out[at].section });
     added.push(step.id);
   }
-  return { lessons: out, added };
+  return { lessons: out, added, updated, removed };
 }

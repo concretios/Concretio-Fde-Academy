@@ -2,8 +2,9 @@
 //   npx tsx scripts/add-certifications.ts            show what would be added (changes nothing)
 //   npx tsx scripts/add-certifications.ts --apply    add it (saves a backup of the course first)
 //   --slug <slug>                                    another course, default claude-ai-fde
-// Safe to run twice: a step that is already in the course (same id) is skipped. Existing steps, quizzes, the final
-// assessment, the reviewer, cover and access are not changed, so edits made in the course builder are kept.
+// Safe to run twice: when the certification steps are already up to date it changes nothing. It adds missing steps, rewrites the
+// ones whose id starts with cert- to match server/certifications.ts (so edits made to those in the course builder are replaced),
+// and removes retired ones. Every other step, the quizzes, the final assessment, reviewer, cover and access are not touched.
 // Uses the same storage as the server (DATABASE_URL, else .data/db.json).
 import '../server/env.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -19,15 +20,16 @@ const store = await getStore();
 const course = await store.getCourseBySlug(slug);
 if (!course?.body) { console.error(`No course with the slug "${slug}" here.`); process.exit(1); }
 
-const { lessons, added } = withCertifications(course.body.lessons);
-if (!added.length) { console.log(`${slug}: the certification steps are already there (${course.body.lessons.length} steps). Nothing to do.`); process.exit(0); }
+const { lessons, added, updated, removed } = withCertifications(course.body.lessons);
+if (!added.length && !updated.length && !removed.length) { console.log(`${slug}: the certification steps are already up to date (${course.body.lessons.length} steps). Nothing to do.`); process.exit(0); }
 const next = { ...course, body: { ...course.body, lessons }, updatedAt: Date.now() };
 let n = 0;
 const v = validateCourseInput({ title: next.title, summary: next.summary, body: next.body }, () => `x${++n}`);
 if (!v.ok) { console.error(`${slug}: the result is not valid: ${v.error}`); process.exit(1); }
 const was = course.status === 'published' ? null : publishProblem(course);
-console.log(`${slug}: ${course.body.lessons.length} steps now, ${lessons.length} after. Adding ${added.length}:`);
-for (const id of added) { const i = lessons.findIndex((l) => l.id === id); console.log(`  ${String(i + 1).padStart(3)}  ${id.padEnd(40)} ${lessons[i].section ?? ''}`); }
+console.log(`${slug}: ${course.body.lessons.length} steps now, ${lessons.length} after. Adding ${added.length}, updating ${updated.length}, removing ${removed.length}.`);
+for (const [what, ids] of [['add', added], ['update', updated]] as const) for (const id of ids) { const i = lessons.findIndex((l) => l.id === id); console.log(`  ${what.padEnd(6)} ${String(i + 1).padStart(3)}  ${id.padEnd(40)} ${lessons[i].section ?? ''}`); }
+for (const id of removed) console.log(`  remove      ${id}`);
 if (was) console.log(`Note: the course is ${course.status} (${was}).`);
 if (!apply) { console.log('Dry run. Add --apply to save it.'); process.exit(0); }
 
