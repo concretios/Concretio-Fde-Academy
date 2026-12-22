@@ -270,11 +270,13 @@ a.lh-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; 
 @media (max-width: 480px) { .lh-row { grid-template-columns: auto minmax(0, 1fr); } .lh-row > .badge { grid-column: 2; justify-self: start; } }
 
 /* ---------- Course cover pictures, shown to learners: catalog cards, the course page banner, the Home cards ---------- */
-.tcard-cover { margin: -20px -20px 0; aspect-ratio: 4 / 1; overflow: hidden; border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; background: var(--surface2); }
-.tcard-cover img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform var(--slow) var(--ease); }
+.tcard-cover { margin: -20px -20px 0; overflow: hidden; /* height follows the picture, so the whole banner shows (no crop) */ border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; background: var(--surface2); }
+.tcard-cover img { display: block; width: 100%; height: auto; transition: transform var(--slow) var(--ease); }
 a.tcard:hover .tcard-cover img { transform: scale(1.03); }
 .lc-banner { width: 100%; overflow: hidden; border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--surface2); }
-.lc-banner img { display: block; width: 100%; height: auto; }
+/* The box hugs the picture: whole banner, its own shape, no side bars. Capped at 480 px tall so a tall picture leaves the course in view. */
+.lc-banner { width: fit-content; max-width: 100%; margin-inline: auto; }
+.lc-banner img { display: block; width: auto; max-width: 100%; height: auto; max-height: 480px; }
 .continuecard.has-cover { grid-template-columns: minmax(0, 1fr) minmax(120px, 190px); column-gap: var(--space-5); align-items: center; }
 .continuecard.has-cover > :not(.cc-thumb) { grid-column: 1; }
 .cc-thumb { grid-column: 2; grid-row: 1 / span 6; aspect-ratio: 5 / 3; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface2); }

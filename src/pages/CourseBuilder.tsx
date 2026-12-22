@@ -190,6 +190,13 @@ function CourseEditor({ slug }: { slug: string | null }) {
 
   const check = useMemo(() => validateCourseInput(toInput(d), newId), [d]);
   const errRef = useRef<HTMLDivElement>(null);
+  // Ctrl+S (Cmd+S on a Mac) saves, instead of the browser saving the page. Set below, once onSave exists.
+  const saveKey = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); saveKey.current(); } };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
   const say = (tone: 'err' | 'ok', text: string) => { setMsg({ tone, text }); if (tone === 'err') requestAnimationFrame(() => errRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); };
 
   if (slug && res.state === 'loading') return <div className="stack page-gap"><PageHead kicker="Manage" title="Course builder" /><Skeleton className="adm-skel" lines={6} /></div>;
@@ -221,6 +228,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
     if (!slug) { flash = text; window.location.replace(href('build', c.slug)); } else say(tone, text);
   };
   const onSave = act(async () => { const c = await save(); if (c) { if (c.status === 'published') refreshMenuCourses(); settle(c, 'ok', c.status === 'published' ? 'Saved. Learners see the change on their next refresh.' : 'Draft saved.'); } });
+  saveKey.current = () => { if (!busy && (dirty || !course)) void onSave(); };
   const runStatus = (to: CourseStatus) => act(async () => {
     const c = dirty || !course ? await save() : course;
     if (!c) return;
@@ -344,10 +352,10 @@ function CourseEditor({ slug }: { slug: string | null }) {
   const full = d.lessons.length >= LIMITS.lessons;
   const stepRows = (g: StepGroup) => (
     <>
-      {g.items.map(({ l, i }) => (
+      {g.items.map(({ l, i }, pos) => (
         <Fragment key={l.id}>
           <InsertGap disabled={full} onAdd={(k) => addAt(i, k)} />
-          <LessonEditor l={l} i={i} n={d.lessons.length} open={open === l.id} onOpen={() => setOpen(open === l.id ? null : l.id)}
+          <LessonEditor l={l} i={i} n={d.lessons.length} first={pos === 0} last={pos === g.items.length - 1} open={open === l.id} onOpen={() => setOpen(open === l.id ? null : l.id)}
             courseId={course?.id ?? null} storage={media.state === 'ok' ? media.data.enabled : null} onUploaded={() => setFilesTick((t) => t + 1)}
             sections={grouped ? sectionOptions : null} sectionValue={String(groups.indexOf(g))} onMoveToSection={(v) => moveToGroup(l.id, Number(v))}
             onChange={(patch) => editLesson(l.id, patch)} onMove={(by) => set({ lessons: move(d.lessons, i, by) })} onRemove={() => removeLesson(l)} />
@@ -371,7 +379,7 @@ function CourseEditor({ slug }: { slug: string | null }) {
         {status !== 'archived' && course && status === 'published' && <Button size="sm" disabled={busy} onClick={() => void setStatus('draft')()}>Unpublish</Button>}
         {course && status !== 'archived' && <Button size="sm" disabled={busy} onClick={() => void setStatus('archived')()}>Archive</Button>}
         {status === 'archived' && <Button size="sm" disabled={busy} onClick={() => void setStatus('draft')()}>Restore as draft</Button>}
-        <Button size="sm" variant={status === 'published' ? 'primary' : undefined} disabled={busy || (!dirty && !!course)} onClick={() => void onSave()}>{busy ? 'Saving...' : status === 'published' ? 'Save changes' : 'Save draft'}</Button>
+        <Button size="sm" variant={status === 'published' ? 'primary' : undefined} disabled={busy || (!dirty && !!course)} title="Ctrl+S" onClick={() => void onSave()}>{busy ? 'Saving...' : status === 'published' ? 'Save changes' : 'Save draft'}</Button>
         {status === 'draft' && <Button size="sm" variant="primary" disabled={busy || d.lessons.length === 0} title={d.lessons.length === 0 ? 'Add at least one lesson first' : undefined} onClick={() => void setStatus('published')()}>Publish</Button>}
       </div>
 
@@ -674,11 +682,12 @@ function ModulePicker({ items, error, inCourse, thisCourse, message, onTake, onC
   );
 }
 
-function MoveButtons({ i, n, what, onMove, onRemove }: { i: number; n: number; what: string; onMove: (by: number) => void; onRemove: () => void }) {
+/** first/last: where this item sits in its own section, so a step never moves across a section (use the Section select for that). */
+function MoveButtons({ i, n, what, onMove, onRemove, first = i === 0, last = i === n - 1 }: { i: number; n: number; what: string; onMove: (by: number) => void; onRemove: () => void; first?: boolean; last?: boolean }) {
   return (
     <span className="bld-move">
-      <button type="button" className="iconbtn" disabled={i === 0} onClick={() => onMove(-1)} aria-label={`Move ${what} ${i + 1} up`} title="Move up"><Icon name="up" size={16} /></button>
-      <button type="button" className="iconbtn" disabled={i === n - 1} onClick={() => onMove(1)} aria-label={`Move ${what} ${i + 1} down`} title="Move down"><Icon name="down" size={16} /></button>
+      <button type="button" className="iconbtn" disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${what} ${i + 1} up`} title="Move up"><Icon name="up" size={16} /></button>
+      <button type="button" className="iconbtn" disabled={last} onClick={() => onMove(1)} aria-label={`Move ${what} ${i + 1} down`} title="Move down"><Icon name="down" size={16} /></button>
       <button type="button" className="iconbtn bld-del" onClick={onRemove} aria-label={`Delete ${what} ${i + 1}`} title="Delete"><Icon name="trash" size={16} /></button>
     </span>
   );
@@ -686,8 +695,8 @@ function MoveButtons({ i, n, what, onMove, onRemove }: { i: number; n: number; w
 
 /** Adds files to a text field of the course: each one is uploaded, then a media line goes into the text at the cursor.
  *  Used by lesson text and by the final assessment's brief, so both take pictures, videos, audio and documents the same way. */
-function useMediaInsert({ value, limit, noun, courseId, onText, onUploaded, onStart }: {
-  value: string; limit: number; noun: string; courseId: string | null; onText: (next: string) => void; onUploaded: () => void; onStart?: () => void;
+function useMediaInsert({ value, limit, noun, courseId, storage, onText, onUploaded, onStart }: {
+  value: string; limit: number; noun: string; courseId: string | null; storage: boolean | null; onText: (next: string) => void; onUploaded: () => void; onStart?: () => void;
 }) {
   const text = useRef<HTMLTextAreaElement>(null);
   const pick = useRef<HTMLInputElement>(null);
@@ -721,7 +730,19 @@ function useMediaInsert({ value, limit, noun, courseId, onText, onUploaded, onSt
     setUp(null); cancel.current = null;
     if (pick.current) pick.current.value = '';
   };
-  return { text, pick, up, upErr, cancel, onFiles };
+  // Pasting or dropping a file (a screenshot, say) uploads it like the button does. Plain text pastes as usual,
+  // and without a saved course or file storage the browser default is left alone, as the button is disabled then.
+  const take = (e: React.SyntheticEvent, files: FileList | undefined) => {
+    if (!files?.length || !courseId || !storage || up) return;
+    e.preventDefault();
+    void onFiles(files);
+  };
+  const drop = {
+    onPaste: (e: React.ClipboardEvent) => take(e, e.clipboardData?.files),
+    onDrop: (e: React.DragEvent) => take(e, e.dataTransfer?.files),
+    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer?.types.includes('Files') && courseId && storage) e.preventDefault(); },
+  };
+  return { text, pick, up, upErr, cancel, onFiles, drop };
 }
 
 /** The progress bar, the error and the "storage is not set up" note under a text field that takes files. */
@@ -741,15 +762,30 @@ function MediaStatus({ up, upErr, cancel, storage, hint }: { up: { name: string;
   );
 }
 
-function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, courseId, storage, onUploaded, sections, sectionValue, onMoveToSection }: {
-  l: CourseLesson; i: number; n: number; open: boolean; onOpen: () => void;
+/** A closed lesson's one-line preview: the text without its markdown (no fences, table pipes, # or media lines), 140 characters. */
+function plainSnippet(md: string) {
+  let fence = false;
+  const lines: string[] = [];
+  for (const raw of md.split('\n')) {
+    if (/^\s*```/.test(raw)) { fence = !fence; continue; }
+    if (fence || /^\s*!\[/.test(raw) || /^\s*\|?(\s*:?-{3,}:?\s*\|)+/.test(raw)) continue;
+    const l = raw.replace(/^\s*(#{1,6}|>|-|\d+\.)\s+/, '');
+    // A table row: its non-empty cells, joined by a dot.
+    lines.push(/^\s*\|.*\|\s*$/.test(l) ? l.trim().slice(1, -1).split(/(?<!\\)\|/).map((c) => c.trim()).filter(Boolean).join(' · ') : l);
+  }
+  const t = lines.join(' ').replace(/\\\|/g, '|').replace(/\*\*|`|(?<!\w)\*|\*(?!\w)/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').trim();
+  return t.length > 140 ? `${t.slice(0, 140).trimEnd()}...` : t;
+}
+
+function LessonEditor({ l, i, n, first, last, open, onOpen, onChange, onMove, onRemove, courseId, storage, onUploaded, sections, sectionValue, onMoveToSection }: {
+  l: CourseLesson; i: number; n: number; first: boolean; last: boolean; open: boolean; onOpen: () => void;
   onChange: (p: Partial<CourseLesson>) => void; onMove: (by: number) => void; onRemove: () => void;
   /** The sections of the course to move this step to (value is the position of the section); null while the course has none. */
   sections: { value: string; label: string }[] | null; sectionValue: string; onMoveToSection: (value: string) => void;
   courseId: string | null; storage: boolean | null; onUploaded: () => void;
 }) {
   const [preview, setPreview] = useState(false);
-  const { text, pick, up, upErr, cancel, onFiles } = useMediaInsert({ value: l.body, limit: LIMITS.lessonBody, noun: 'lesson text', courseId, onText: (body) => onChange({ body }), onUploaded, onStart: () => setPreview(false) });
+  const { text, pick, up, upErr, cancel, onFiles, drop } = useMediaInsert({ value: l.body, limit: LIMITS.lessonBody, noun: 'lesson text', courseId, storage, onText: (body) => onChange({ body }), onUploaded, onStart: () => setPreview(false) });
   const k = kindOf(l);
   const videoBad = !!l.video?.trim() && !parseYouTube(l.video);
   const qs = l.questions ?? [];
@@ -765,7 +801,7 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
         <span className={`bld-n${k !== 'lesson' ? ` k-${k}` : ''}`} aria-hidden="true">{k === 'quiz' ? <Icon name="help" size={15} /> : k === 'assignment' ? <Icon name="pencil" size={14} /> : i + 1}</span>
         <input type="text" value={l.title} maxLength={LIMITS.lessonTitle} onChange={(e) => onChange({ title: e.target.value })} placeholder={`${what} ${i + 1} title`} aria-label={`${what} ${i + 1} title`} />
         <button type="button" className="btn sm ghost" onClick={onOpen} aria-expanded={open}>{open ? 'Close' : k === 'quiz' ? 'Edit questions' : k === 'assignment' ? 'Edit task' : l.body.trim() ? 'Edit text' : 'Write'}</button>
-        <MoveButtons i={i} n={n} what={what.toLowerCase()} onMove={onMove} onRemove={onRemove} />
+        <MoveButtons i={i} n={n} first={first} last={last} what={what.toLowerCase()} onMove={onMove} onRemove={onRemove} />
       </div>
       {open && sections && sections.length > 1 && (
         <div className="bld-field bld-section">
@@ -780,7 +816,7 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
         <label className="row small bld-optional"><input type="checkbox" checked={!!l.optional} onChange={(e) => onChange({ optional: e.target.checked ? true : undefined })} /> Optional: learners can finish the course without this step</label>
       )}
       {!open && k === 'quiz' && <p className="muted small bld-snip">Quiz, {qs.length} question{qs.length === 1 ? '' : 's'}, pass with {l.passMark ?? 70}%.{qMissing > 0 && <> <span className="warnText">{qMissing} without a right answer.</span></>}</p>}
-      {!open && k !== 'quiz' && (l.body.trim() || l.video) && <p className="muted small bld-snip">{l.optional ? 'Optional. ' : ''}{k === 'assignment' ? 'Assignment. ' : ''}{l.video ? 'Has a video. ' : ''}{l.body.trim().slice(0, 140)}{l.body.trim().length > 140 ? '...' : ''}</p>}
+      {!open && k !== 'quiz' && (l.body.trim() || l.video) && <p className="muted small bld-snip">{l.optional ? 'Optional. ' : ''}{k === 'assignment' ? 'Assignment. ' : ''}{l.video ? 'Has a video. ' : ''}{plainSnippet(l.body)}</p>}
       {open && k === 'quiz' && (
         <div className="stack bld-body">
           <label className="stack"><span className="small"><b>Intro</b> <span className="muted">(optional) shown above the questions</span></span>
@@ -825,9 +861,9 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
           <MediaStatus up={up} upErr={upErr} cancel={cancel} storage={storage} hint="A YouTube video above works without it." />
           {preview
             ? <div className="bld-preview stack">{l.video && !videoBad && <YouTubePlayer url={l.video} title={l.title || `Lesson ${i + 1}`} />}{l.body.trim() ? <Rich md={l.body} /> : !l.video && <p className="muted">Nothing to preview yet.</p>}</div>
-            : <textarea ref={text} className="bld-text" value={l.body} maxLength={LIMITS.lessonBody} rows={10} onChange={(e) => onChange({ body: e.target.value })} aria-label={`${what} ${i + 1} text`}
+            : <textarea ref={text} className="bld-text" value={l.body} maxLength={LIMITS.lessonBody} rows={10} onChange={(e) => onChange({ body: e.target.value })} {...drop} aria-label={`${what} ${i + 1} text`}
                 placeholder={k === 'assignment' ? 'Describe the task: what to do, what to hand in, and how it will be reviewed.' : 'Write the lesson. A blank line starts a new paragraph.\n\n## A heading\n- a list item\n**bold**, `code` and [a link](https://example.com)\n\n```\na block of code\n```'} />}
-          <p className="muted small">Formatting: <code>## heading</code>, <code>- list</code>, <code>1. steps</code>, <code>**bold**</code>, <code>`code`</code>, <code>[text](https://...)</code>, and <code>```</code> lines around a block of code. A file you add shows as a line like <code>![caption](media:...)</code>: edit the caption between the brackets, or move the line.</p>
+          <p className="muted small">Formatting: <code>## heading</code>, <code>- list</code>, <code>1. steps</code>, <code>**bold**</code>, <code>`code`</code>, <code>[text](https://...)</code>, and <code>```</code> lines around a block of code. A file you add shows as a line like <code>![caption](media:...)</code>: edit the caption between the brackets, or move the line. You can also paste or drop a picture into the text.</p>
         </div>
       )}
     </li>
@@ -989,7 +1025,7 @@ function FinalBrief({ brief, title, onChange, courseId, storage, onUploaded }: {
   brief: string; title: string; onChange: (brief: string) => void; courseId: string | null; storage: boolean | null; onUploaded: () => void;
 }) {
   const [preview, setPreview] = useState(false);
-  const { text, pick, up, upErr, cancel, onFiles } = useMediaInsert({ value: brief, limit: LIMITS.finalBrief, noun: 'brief', courseId, onText: onChange, onUploaded, onStart: () => setPreview(false) });
+  const { text, pick, up, upErr, cancel, onFiles, drop } = useMediaInsert({ value: brief, limit: LIMITS.finalBrief, noun: 'brief', courseId, storage, onText: onChange, onUploaded, onStart: () => setPreview(false) });
   const addTitle = !courseId ? 'Save the draft first, then add files' : storage === false ? 'File storage is not set up yet' : 'Add a picture, video, audio or document';
   return (
     <div className="stack">
@@ -1006,9 +1042,9 @@ function FinalBrief({ brief, title, onChange, courseId, storage, onUploaded }: {
       <MediaStatus up={up} upErr={upErr} cancel={cancel} storage={storage} />
       {preview
         ? <div className="bld-preview stack">{brief.trim() ? <Rich md={brief} /> : <p className="muted">Nothing to preview yet.</p>}</div>
-        : <textarea ref={text} className="bld-text" rows={10} value={brief} maxLength={LIMITS.finalBrief} onChange={(e) => onChange(e.target.value)} aria-label={`${title || 'Final assessment'}: what to hand in`}
+        : <textarea ref={text} className="bld-text" rows={10} value={brief} maxLength={LIMITS.finalBrief} onChange={(e) => onChange(e.target.value)} {...drop} aria-label={`${title || 'Final assessment'}: what to hand in`}
             placeholder={'The task, what the work must show, and what to send (a written answer, a link to a repository or recording).\n\n## A heading\n- a list item\n> a note shown in a box'} />}
-      <p className="muted small">Same formatting as a lesson: <code>## heading</code>, <code>- list</code>, <code>- [ ] checklist</code>, <code>&gt; note</code>, <code>---</code>, <code>**bold**</code>, <code>*italic*</code>, tables and <code>[text](https://...)</code>. A file you add shows as a line like <code>![caption](media:...)</code>.</p>
+      <p className="muted small">Same formatting as a lesson: <code>## heading</code>, <code>- list</code>, <code>- [ ] checklist</code>, <code>&gt; note</code>, <code>---</code>, <code>**bold**</code>, <code>*italic*</code>, tables and <code>[text](https://...)</code>. A file you add shows as a line like <code>![caption](media:...)</code>. You can also paste or drop a picture into the text.</p>
     </div>
   );
 }

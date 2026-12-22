@@ -258,7 +258,7 @@ export function validateCourseInput(input: unknown, makeId: () => string): Resul
       const qs = readQuestions(Array.isArray(o.questions) ? o.questions : [], `Quiz "${t}"`, false);
       if (!qs.ok) return qs;
       const pm = readPassMark(o.passMark);
-      if (pm === null) return { ok: false, error: `Quiz "${t}": the pass mark must be a percentage from 0 to 100` };
+      if (pm === null) return { ok: false, error: `Quiz "${t}": the pass mark must be a percentage from 1 to 100` };
       lessons.push({ id: idOf(o.id), title: t, body, kind, questions: qs.list, passMark: pm, ...extra });
     } else lessons.push({ id: idOf(o.id), title: t, body, ...(kind === 'assignment' ? { kind } : {}), ...extra });
   }
