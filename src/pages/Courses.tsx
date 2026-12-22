@@ -519,7 +519,7 @@ function AssignmentBox({ c, l, final = false, locked = null }: { c: Course; l: {
       {sub?.status === 'submitted' && (
         <div className="asg-waiting" role="status">
           <span className="asg-pulse" aria-hidden="true" />
-          <div><b>Waiting for {who} to review</b><p>Handed in {new Date(sub.submittedAt).toLocaleString()}. You get a notification when there is a decision. Until then you can still change your answer.</p></div>
+          <div><b>Waiting for {c.reviewerName ?? 'a reviewer'} to review</b><p>Handed in {new Date(sub.submittedAt).toLocaleString()}. You get a notification when there is a decision. Until then you can still change your answer.</p></div>
         </div>
       )}
       {sub?.status === 'rejected' && <p className="asg-feedback rejected"><b>Rejected.</b> You cannot hand this in again unless the reviewer or an admin reopens it.</p>}
