@@ -878,7 +878,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // Catalog card: never the lesson text or the quiz, just enough to list the course.
   const card = (c: Course, author?: string | null) => ({
     id: c.id, slug: c.slug, title: c.title, summary: c.summary, status: c.status, access: accessOf(c),
-    lessons: c.body?.lessons.length ?? null, questions: c.body?.quiz.length ?? null, final: !!c.body?.final,
+    lessons: c.body ? c.body.lessons.filter((l) => !l.optional).length : null, optional: c.body?.lessons.filter((l) => l.optional).map((l) => l.id) ?? [], questions: c.body?.quiz.length ?? null, final: !!c.body?.final,
     quizzes: c.body?.lessons.filter((l) => kindOf(l) === 'quiz').length ?? 0, assignments: c.body?.lessons.filter((l) => kindOf(l) === 'assignment').length ?? 0,
     updatedAt: c.updatedAt, publishedAt: c.publishedAt,
     cover: c.cover ? `/api/media/${c.cover}` : null, ...(author !== undefined ? { author } : {}),
