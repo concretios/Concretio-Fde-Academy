@@ -41,5 +41,14 @@ must('checklist', html.includes('rich-task') && html.includes('rich-check on') &
 must('spaced stars stay text', html.includes('5 * 3 * 2 stays text.') && !html.includes('<em> 3 </em>'));
 must('bold label keeps its own line', /<strong>Purpose<\/strong><br\/>/.test(html));
 must('two trailing spaces keep a break', /<strong>Final milestone assignment brief<\/strong><br\/>/.test(html));
+// The certification steps of the Claude course: the credentials table and the links must render, and every link must be an Anthropic address.
+const { certificationSteps } = (await vite.ssrLoadModule('/server/certifications.ts')) as { certificationSteps: () => { step: { id: string; body: string } }[] };
+const certHtml = certificationSteps().map(({ step }) => renderToStaticMarkup(createElement(Rich as never, { md: step.body })));
+const certAll = certHtml.join('\n');
+must('every free course has a link', certHtml.slice(0, -1).every((h) => /<a [^>]*href="https:\/\/academy\.claude\.com\/courses\//.test(h)));
+must('credentials table has all four rows', (certHtml[certHtml.length - 1].match(/<td><span>Claude Certified [^<]*<\/span><\/td>/g) ?? []).length === 4);
+must('no raw markdown left in certification steps', !/\*\*|\]\(https/.test(certAll));
+const hosts = [...certAll.matchAll(/href="https?:\/\/([^\/"]+)/g)].map((m) => m[1]);
+must('only Anthropic addresses are linked', hosts.length > 0 && hosts.every((h) => h === 'academy.claude.com' || h === 'claude.com'));
 await vite.close();
 process.exit(bad ? 1 : 0);
