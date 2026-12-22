@@ -573,7 +573,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
         for (const o of courses) {
           if (o.id === c.id || !o.body!.lessons.some((x) => x.id === l.id && x.moduleId === l.moduleId)) continue;
           const op = data.courses[o.id];
-          if (!cp.lessons[l.id] && op?.lessons[l.id]) { cp.lessons[l.id] = op.lessons[l.id]!; touched = true; }
+          const rejectedHere = kindOf(l) === 'assignment' && subs.some((x) => x.courseId === c.id && x.lessonId === l.id && x.status === 'rejected');
+          if (!cp.lessons[l.id] && op?.lessons[l.id] && !rejectedHere) { cp.lessons[l.id] = op.lessons[l.id]!; touched = true; }
           const q = op?.quizzes?.[l.id];
           if (kindOf(l) === 'quiz' && q?.passed && !cp.quizzes?.[l.id]?.passed && (q.best / (q.total || 1)) * 100 >= Math.max(1, l.passMark ?? 70)) { cp.quizzes = { ...cp.quizzes, [l.id]: q }; touched = true; }
           const sub = kindOf(l) === 'assignment' ? subs.find((x) => x.courseId === o.id && x.lessonId === l.id && x.status === 'reviewed') : undefined;
@@ -598,7 +599,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // The server merges the incoming progress with what it has, so two devices never overwrite each other.
   // An assignment step counts as done only when the server saw the hand-in (putHandIn sets it), like a quiz pass. Whatever the browser
   // says about those steps is dropped, so nobody can finish a course, open its final or earn a certificate without handing in.
-  const keepServerHandIns = async (store: Store, incoming: ProgressData, stored: ProgressData | null) => {
+  const keepServerHandIns = async (store: Store, incoming: ProgressData, stored: ProgressData | null, userId: string) => {
+    const rejected = (await store.listSubmissions({ userId })).filter((x) => x.status === 'rejected');
     const ids = Object.keys(incoming.courses);
     if (!ids.length) return;
     const courses = (await store.listCourses()).filter((c) => ids.includes(c.id));
@@ -608,7 +610,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       for (const l of c.body.lessons) {
         if (kindOf(l) !== 'assignment') continue;
         const kept = stored?.courses[c.id]?.lessons[l.id];
-        if (kept) cp.lessons[l.id] = kept; else delete cp.lessons[l.id];
+        if (kept && !rejected.some((x) => x.courseId === c.id && x.lessonId === l.id)) cp.lessons[l.id] = kept; else delete cp.lessons[l.id];
       }
     }
   };
@@ -616,7 +618,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const store = await getStore();
     const existing = await store.getProgress(req.userId!);
     const incoming = keepServerQuizzes(sanitize(req.body?.data), existing?.data ?? null);
-    await keepServerHandIns(store, incoming, existing?.data ?? null);
+    await keepServerHandIns(store, incoming, existing?.data ?? null, req.userId!);
     const merged = existing ? mergeProgress(existing.data, incoming) : incoming;
     const updatedAt = await store.saveProgress(req.userId!, merged);
     res.json({ data: merged, updatedAt });
@@ -1972,6 +1974,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       const left = [done.lessonsDone < done.lessonsTotal && `${done.lessonsTotal - done.lessonsDone} lesson${done.lessonsTotal - done.lessonsDone === 1 ? '' : 's'} to finish`, done.quizNeeded && !done.quizPassed && 'the quiz to pass', done.finalNeeded && !done.finalApproved && 'the final assessment to be approved by the reviewer'].filter(Boolean).join(' and ');
       return res.status(400).json({ error: `Not complete yet: ${left}.`, completion: done });
     }
+    const rejectedHandIn = (await store.listSubmissions({ userId: req.userId! })).some((x) => x.courseId === c.id && x.status === 'rejected' && (x.lessonId === FINAL_STEP || c.body!.lessons.some((l) => l.id === x.lessonId && kindOf(l) === 'assignment')));
+    if (rejectedHandIn) return res.status(400).json({ error: 'A hand-in of this course was rejected. The reviewer or an admin has to reopen it first.' });
     if (limited(`cert:${req.userId}`, 10, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
     const me = req.me!;
     const settings = await store.getCertSettings();

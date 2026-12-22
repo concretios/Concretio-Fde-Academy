@@ -466,7 +466,7 @@ try {
   check('accepting is saved', (await boss.call('PUT', revUrl, { status: 'reviewed', feedback: 'Good.' })).j?.submission?.status === 'reviewed');
   check('an accepted hand-in cannot be changed', (await pw.call('POST', subUrl(), { text: 'changed' })).s === 409);
   check('rejecting needs a reason', (await boss.call('PUT', revUrl, { status: 'rejected', feedback: '' })).s === 400);
-  check('feedback cannot embed external media or a picture of another course', (await boss.call('PUT', revUrl, { status: 'redo', feedback: '!video[x](https://evil.example/v.mp4)' })).s === 400 && (await boss.call('PUT', revUrl, { status: 'redo', feedback: '![x](media:not-a-real-id)' })).s === 400);
+  check('feedback cannot embed external media or a picture of another course', (await boss.call('PUT', revUrl, { status: 'redo', feedback: '!video[x](https://evil.example/v.mp4)' })).s === 400 && (await boss.call('PUT', revUrl, { status: 'redo', feedback: '> !pdf[x](https://evil.example/)' })).s === 400 && (await boss.call('PUT', revUrl, { status: 'redo', feedback: '![x](media:not-a-real-id)' })).s === 400);
   check('a rejection is saved', (await boss.call('PUT', revUrl, { status: 'rejected', feedback: 'Not the brief.' })).j?.submission?.status === 'rejected');
   check('a rejected step no longer counts as done', !(await pw.call('GET', '/api/progress')).j?.data?.courses?.[cq?.id]?.lessons?.task);
   check('a rejected hand-in cannot be handed in again', (await pw.call('POST', subUrl(), { text: 'again' })).s === 409);
