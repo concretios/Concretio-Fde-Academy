@@ -1169,7 +1169,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     // Pictures in feedback must be images uploaded for this course.
     for (const id of mediaIdsIn(r.feedback ?? '')) {
       const pic = await store.getMedia(id);
-      if (!pic || pic.courseId !== c.id || pic.kind !== 'image' || pic.status !== 'ready') return res.status(400).json({ error: 'A picture in the feedback was not uploaded for this course. Add it again with Add picture.' });
+      if (!pic || pic.courseId !== c.id || pic.kind !== 'image' || pic.status !== 'ready') return res.status(400).json({ error: 'A picture in the feedback was not uploaded for this course. Remove that line.' });
     }
     const now = Date.now();
     const next = { ...old, status: r.status, feedback: r.feedback, reviewedBy: req.userId!, reviewedAt: now };
@@ -1661,24 +1661,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.status(201).json({ media: mediaView(m), uploadUrl: await storage.uploadUrl(m.key, m.type) });
   }));
 
-  // A reviewer attaches a picture to their feedback: images only, and only on a course they review (an admin: any).
-  app.post('/api/courses/:id/feedback-image', requireUser, wrap(async (req, res) => {
-    if (!storage) return res.status(503).json({ error: NO_STORAGE });
-    const store = await getStore();
-    const c = await store.getCourse(req.params.id);
-    if (!c) return res.status(404).json({ error: 'Course not found' });
-    if (!canReview(c, req, await isAdmin(req))) return res.status(403).json({ error: 'Only the reviewer of this course or an admin can attach pictures to feedback' });
-    const { name, type, size } = req.body ?? {};
-    const p = mediaProblem(name, type, size) ?? (MEDIA_TYPES[type] === 'image' ? null : 'Feedback can include pictures only (PNG, JPEG, GIF or WebP)');
-    if (p) return res.status(400).json({ error: p });
-    if (limited(`media:${req.userId}`, 60, 60_000)) return res.status(429).json({ error: 'Too many uploads at once. Wait a minute and try again.' });
-    const id = randomUUID();
-    const m: MediaRecord = { id, courseId: c.id, key: `courses/${c.id}/${id}/${safeFileName(name)}`, name: name.trim(), type, size, kind: 'image', status: 'pending', by: req.me!.id, at: Date.now() };
-    await store.putMedia(m);
-    res.status(201).json({ media: mediaView(m), uploadUrl: await storage.uploadUrl(m.key, m.type) });
-  }));
-
-  // Admins complete any upload; a reviewer completes only their own feedback picture.
+  // Admins complete any upload; anyone else only their own.
   app.post('/api/admin/media/:id/complete', requireUser, wrap(async (req, res) => {
     if (!storage) return res.status(503).json({ error: NO_STORAGE });
     const store = await getStore();
