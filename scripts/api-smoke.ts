@@ -28,6 +28,7 @@ const people: Record<string, { sub: string; email: string; emailVerified: boolea
   lea: { sub: 'g-lea', email: 'lea@concret.io', emailVerified: true, name: 'Lea Learner' },
   boss: { sub: 'g-boss', email: 'boss@concret.io', emailVerified: true, name: 'Boss' },
   riya: { sub: 'g-riya', email: 'riya@concret.io', emailVerified: true, name: 'Riya Reviewer' },
+  ola: { sub: 'g-ola', email: 'ola@concret.io', emailVerified: true, name: 'Ola Optional' },
   old: { sub: 'g-old', email: 'old@concret.io', emailVerified: true, name: 'Old Timer' },
   oldImpostor: { sub: 'g-impostor', email: 'old@concret.io', emailVerified: true, name: 'Someone Else' },
   outsider: { sub: 'g-out', email: 'x@gmail.com', emailVerified: true, name: 'Outsider' },
@@ -465,6 +466,19 @@ try {
   check('home: handing in again clears it from the list', ((await pw.call('GET', nc)).j?.handins ?? []).length === 0);
   check('accepting is saved', (await boss.call('PUT', revUrl, { status: 'reviewed', feedback: 'Good.' })).j?.submission?.status === 'reviewed');
   check('an accepted hand-in cannot be changed', (await pw.call('POST', subUrl(), { text: 'changed' })).s === 409);
+  check('rejecting needs a reason', (await boss.call('PUT', revUrl, { status: 'rejected', feedback: '' })).s === 400);
+  check('feedback cannot embed external media or a picture of another course', (await boss.call('PUT', revUrl, { status: 'redo', feedback: '!video[x](https://evil.example/v.mp4)' })).s === 400 && (await boss.call('PUT', revUrl, { status: 'redo', feedback: '> !pdf[x](https://evil.example/)' })).s === 400 && (await boss.call('PUT', revUrl, { status: 'redo', feedback: '![x](media:not-a-real-id)' })).s === 400);
+  check('a rejection is saved', (await boss.call('PUT', revUrl, { status: 'rejected', feedback: 'Not the brief.' })).j?.submission?.status === 'rejected');
+  check('a rejected step no longer counts as done', !(await pw.call('GET', '/api/progress')).j?.data?.courses?.[cq?.id]?.lessons?.task);
+  check('a rejected hand-in cannot be handed in again', (await pw.call('POST', subUrl(), { text: 'again' })).s === 409);
+  check('the reviewer can reopen a rejection by accepting', (await boss.call('PUT', revUrl, { status: 'reviewed', feedback: 'On second look, fine.' })).j?.submission?.status === 'reviewed');
+  check('accepting after a rejection counts the step again', !!(await pw.call('GET', '/api/progress')).j?.data?.courses?.[cq?.id]?.lessons?.task);
+  await boss.call('POST', subUrl(), { text: 'The admin own work.' });
+  const ownRow = ((await boss.call('GET', `/api/admin/courses/${cq?.id}/submissions`)).j?.submissions ?? []).find((x: { own: boolean }) => x.own === false && x.userId !== pwId);
+  check('an admin can accept and ask for changes on their own hand-in', !!ownRow && (await boss.call('PUT', `/api/admin/courses/${cq?.id}/submissions/${ownRow.userId}/task`, { status: 'redo', feedback: 'Self check.' })).s === 200, JSON.stringify(ownRow));
+  const fb = await boss.call('POST', `/api/courses/${cq?.id}/feedback-image`, { name: 'a.png', type: 'image/png', size: 10 });
+  const fbUrl = `/api/courses/${cq?.id}/feedback-image`;
+  check('a reviewer can add a picture to feedback; a learner and a non-image cannot', fb.s === 201 && (await pw.call('POST', fbUrl, { name: 'a.png', type: 'image/png', size: 10 })).s === 403 && (await boss.call('POST', fbUrl, { name: 'a.pdf', type: 'application/pdf', size: 10 })).s === 400, JSON.stringify(fb));
 
   // ---- A course reviewer and a final assessment: approval is what completes the course ----
   const riya = new Client(); await riya.google('riya');
@@ -530,6 +544,27 @@ try {
   check('review: the reviewer also decides on an assignment step', (await riya.call('PUT', `/api/courses/${rc?.id}/submissions/${hwRow?.userId}/hw`, { status: 'reviewed', feedback: 'Good.' })).j?.submission?.status === 'reviewed');
   const rv = await boss.call('PATCH', `/api/admin/courses/${rc?.id}/reviewer`, { reviewerId: null });
   check('review: an admin can remove the reviewer', rv.j?.reviewerName === null && rv.j?.course?.reviewerId === null);
+
+  // ---- an optional step never holds a course back, even when its hand-in is rejected ----
+  {
+    const oc = (await boss.call('POST', '/api/admin/courses', { title: 'Optional step course', summary: 'One required lesson and an optional assignment.',
+      body: { lessons: [{ id: 'req', title: 'The required lesson', body: 'Read it.' }, { id: 'opt', title: 'Optional assignment', body: 'Hand in if you like.', kind: 'assignment', optional: true }], quiz: [], passMark: 70 } })).j?.course;
+    check('optional: the course keeps the optional flag', oc?.body?.lessons?.[1]?.optional === true && oc?.body?.lessons?.[0]?.optional === undefined, JSON.stringify(oc?.body?.lessons));
+    await boss.call('PATCH', `/api/admin/courses/${oc?.id}/status`, { status: 'published' });
+    const card = ((await boss.call('GET', '/api/courses')).j?.courses ?? []).find((x: { slug: string }) => x.slug === 'optional-step-course');
+    check('optional: the catalog counts only the required step and lists the optional one', card?.lessons === 1 && JSON.stringify(card?.optional) === '["opt"]', JSON.stringify(card));
+    const ola = new Client(); await ola.google('ola');
+    const oUrl = '/api/courses/optional-step-course/lessons/opt/submission';
+    const oHand = await ola.call('POST', oUrl, { text: 'Please match me to Developer: Foundations.' });
+    check('optional: a learner hands in the optional assignment', oHand.s === 200, JSON.stringify(oHand));
+    await settle();
+    const olaId: string = (await ola.call('GET', '/api/auth/me')).j?.user?.id;
+    check('optional: the admin rejects it', (await boss.call('PUT', `/api/admin/courses/${oc?.id}/submissions/${olaId}/opt`, { status: 'rejected', feedback: 'Not now.' })).j?.submission?.status === 'rejected');
+    const od = (await ola.call('GET', '/api/progress')).j?.data;
+    await ola.call('PUT', '/api/progress', { data: { ...od, courses: { ...od.courses, [oc?.id]: { lessons: { req: Date.now() }, quiz: null } } } });
+    const oCert = await ola.call('POST', '/api/courses/optional-step-course/certificate', {});
+    check('optional: finishing the required step earns the certificate, rejected optional hand-in or not', oCert.s === 201, JSON.stringify(oCert.j));
+  }
 
   // ---- IN3-T557: certificates with a public verify page ----
   const claim = (c: Client, slug = 'expense-policy') => c.call('POST', `/api/courses/${slug}/certificate`, {});

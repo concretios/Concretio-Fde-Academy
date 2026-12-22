@@ -1,6 +1,6 @@
 // Uploads one file for a course: ask the server for a signed link, send the file straight to storage with progress,
 // then tell the server it arrived. Returns the stored file, or an error a person can act on.
-import { MEDIA_TYPES, mediaProblem, type MediaKind } from '../../shared/media';
+import { MEDIA_TYPES, mediaMarkup, mediaProblem, type MediaKind } from '../../shared/media';
 
 export interface StoredMedia { id: string; name: string; type: string; size: number; kind: MediaKind; status: 'pending' | 'ready'; at: number; used?: boolean }
 
@@ -34,12 +34,18 @@ function put(url: string, file: File, type: string, onProgress: (pct: number) =>
   });
 }
 
-export async function uploadMedia(courseId: string, file: File, onProgress: (pct: number) => void, signal?: AbortSignal): Promise<StoredMedia> {
+export async function uploadMedia(courseId: string, file: File, onProgress: (pct: number) => void, signal?: AbortSignal, startUrl = `/api/admin/courses/${courseId}/media`): Promise<StoredMedia> {
   const type = typeOf(file);
   const p = mediaProblem(file.name, type, file.size);
   if (p) throw new Error(`${file.name}: ${p}`);
-  const start = await json('POST', `/api/admin/courses/${courseId}/media`, { name: file.name, type, size: file.size });
+  const start = await json('POST', startUrl, { name: file.name, type, size: file.size });
   await put(start.uploadUrl as string, file, type, onProgress, signal);
   const done = await json('POST', `/api/admin/media/${(start.media as StoredMedia).id}/complete`);
   return done.media as StoredMedia;
+}
+
+/** A picture a reviewer adds to their feedback. Returns the Markdown line that shows it. */
+export async function uploadFeedbackImage(courseId: string, file: File): Promise<string> {
+  const m = await uploadMedia(courseId, file, () => undefined, undefined, `/api/courses/${encodeURIComponent(courseId)}/feedback-image`);
+  return mediaMarkup(m);
 }

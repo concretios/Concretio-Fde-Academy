@@ -89,7 +89,7 @@
 .lf-lmain > .insight, .lf-lmain > .callout, .lf-lmain > .card { margin: 0; }
 .lf-objectives ul { margin: var(--space-2) 0 0; padding-left: 20px; }
 .lf-lbody > .block:first-child { margin-top: 0; }
-.lf-lbody .rich p, .lf-lbody .rich ul, .lf-lbody .rich ol, .lf-lbody > p { max-width: 72ch; }
+.lf-lbody .rich p, .lf-lbody .rich ul, .lf-lbody .rich ol, .lf-lbody > p { max-width: none; } /* fill the column; the reading width was leaving the right side empty */
 .lf-h2 { font-size: 1.1875rem; }
 .lf-quiz { display: grid; gap: var(--space-2); scroll-margin-top: var(--space-4); }
 .lf-quiz > p { margin: 0 0 var(--space-2); }

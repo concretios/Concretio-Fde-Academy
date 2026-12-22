@@ -335,7 +335,7 @@ async function createPgStore(url: string): Promise<Store> {
   });
   const submission = (r: any): SubmissionRecord => ({
     userId: r.user_id, courseId: r.course_id, lessonId: r.lesson_id, text: r.text ?? '', link: r.link ?? null,
-    status: r.status === 'reviewed' || r.status === 'redo' ? r.status : 'submitted', feedback: r.feedback ?? null, reviewedBy: r.reviewed_by ?? null,
+    status: r.status === 'reviewed' || r.status === 'redo' || r.status === 'rejected' ? r.status : 'submitted', feedback: r.feedback ?? null, reviewedBy: r.reviewed_by ?? null,
     submittedAt: Number(r.submitted_at), reviewedAt: r.reviewed_at == null ? null : Number(r.reviewed_at), attempts: Number(r.attempts ?? 1),
   });
   const invite = (r: any): InviteRecord => ({ email: r.email, role: isRole(r.role) ? r.role : 'learner', managerId: r.manager_id ?? null, invitedBy: r.invited_by ?? null, at: Number(r.at) });
