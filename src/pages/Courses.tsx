@@ -12,10 +12,11 @@ import { href } from '../lib/router';
 import { actions, useProgress } from '../lib/store';
 import { Badge, Button, EmptyState, LinkButton, LoadError, PageHead, Progress, Rich, Skeleton } from '../ui';
 import { Icon } from '../ui/icons';
+import { CoverImg } from '../ui/CoverImg';
 import { CourseCertificate, type MyCertificate } from './Certificates';
 import { YouTubePlayer } from '../components/YouTubePlayer';
 import { completion } from '../../shared/certificates';
-import { SUBMISSION_LABEL, SUBMISSION_LIMITS, type SubmissionRecord } from '../../shared/submissions';
+import { SUBMISSION_LABEL, SUBMISSION_LIMITS, SUBMISSION_TONE, type SubmissionRecord } from '../../shared/submissions';
 
 export { coursePct };
 export type { CourseCard };
@@ -69,6 +70,7 @@ function CourseTile({ c, pct, started, due, today }: { c: CourseCard; pct: numbe
   return (
     <li>
       <a className="tcard lc-course" href={href('courses', c.slug)}>
+        <CoverImg src={c.cover} className="tcard-cover" />
         <div className="tcard-top">
           <span className="tcard-ic tone-navy" aria-hidden="true"><Icon name="book" /></span>
           <span className="lc-badges">
@@ -118,14 +120,14 @@ export function CatalogPage() {
 
   // The one thing to do next: the course touched last, else the first one not started.
   const pick = inProgress[0] ?? fresh.find((c) => c.status === 'published');
-  let hero: { title: string; step: string; href: string; pct: number; cta: string } | null = null;
+  let hero: { title: string; step: string; href: string; pct: number; cta: string; cover?: string | null } | null = null;
   if (pick && !n) {
     const pct = mine(pick);
     const cp = p.courses[pick.id];
     const lessonsDone = cp ? Object.keys(cp.lessons).length : 0;
     const total = pick.lessons ?? 0;
     hero = {
-      title: shortTitle(pick.title), href: href('courses', pick.slug), pct,
+      title: shortTitle(pick.title), href: href('courses', pick.slug), pct, cover: pick.cover,
       step: lessonsDone >= total && pick.questions ? (cp?.quiz ? `Quiz: best ${cp.quiz.best} of ${cp.quiz.total}, not passed yet` : 'All lessons done. Take the quiz.') : `${lessonsDone} of ${total} lesson${total === 1 ? '' : 's'} done`,
       cta: lessonsDone ? 'Continue' : 'Start',
     };
@@ -146,7 +148,8 @@ export function CatalogPage() {
   const started = (c: CourseCard) => inProgress.includes(c);
 
   const continueCard = hero && (
-    <a className="continuecard lc-continue" href={hero.href}>
+    <a className={`continuecard lc-continue${hero.cover ? ' has-cover' : ''}`} href={hero.href}>
+      <CoverImg src={hero.cover} className="cc-thumb" />
       <span className="cc-eyebrow">{inProgress.length ? 'Continue where you left off' : 'Suggested first course'}</span>
       <span className="cc-title">{hero.title}</span>
       <span className="cc-step">{hero.step}</span>
@@ -227,6 +230,7 @@ function CourseHome({ c }: { c: Course }) {
     <div className="stack page-gap">
       <PageHead kicker={c.status === 'published' ? 'Course' : STATUS_LABEL[c.status]} title={c.title} trail={courseTrail(c, false)}
         actions={admin && <LinkButton size="sm" href={href('build', c.slug)}><Icon name="pencil" size={15} />Edit course</LinkButton>}>{c.summary}</PageHead>
+      <CoverImg src={c.cover ? `/api/media/${c.cover}` : null} className="lc-banner" />
       {(c.status === 'archived' || c.status === 'draft') && (
         <div className="lc-notices">
           {c.status === 'archived' && <div className="card notice">This course is archived. You can still read it, but the quiz is closed.</div>}
@@ -344,13 +348,14 @@ const answered = (a: Picked) => (Array.isArray(a) ? a.length > 0 : a >= 0);
  */
 function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, extra }: {
   questions: CourseQuestion[]; passMark: number; url: string; open: boolean; closedText: string; best?: CourseQuizResult | null;
-  onGraded: (g: Graded) => void; extra?: (g: Graded) => ReactNode;
+  onGraded: (g: Graded) => void; extra?: (passed: boolean) => ReactNode;
 }) {
   const blank = () => questions.map((q): Picked => (q.multi ? [] : -1));
   const [answers, setAnswers] = useState<Picked[]>(blank);
   const [result, setResult] = useState<Graded | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [retaking, setRetaking] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   if (!questions.length) return <div className="card notice">This quiz has no questions yet.</div>;
   const left = answers.filter((a) => !answered(a)).length;
@@ -375,19 +380,29 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
     finally { setBusy(false); }
   };
   const retry = () => { setResult(null); setAnswers(blank()); };
+  // A quiz the learner has already passed opens as a finished one. The questions come back only when they choose to retake it.
+  const done = !!best?.passed && !result && !retaking;
+  const bestPct = best && best.total ? Math.round((best.best / best.total) * 100) : 0;
 
   return (
     <div className="stack quizbox" ref={top}>
-      <p className="muted">{questions.length} question{questions.length === 1 ? '' : 's'}. You pass with {passMark}% or more. Your answers are marked by the server.{best && !result ? ` Your best so far: ${best.best} of ${best.total}${best.passed ? ' (passed)' : ''}, ${best.attempts} attempt${best.attempts === 1 ? '' : 's'}.` : ''}</p>
+      <p className="muted">{questions.length} question{questions.length === 1 ? '' : 's'}. You pass with {passMark}% or more. Your answers are marked by the server.{best && !result && !done ? ` Your best so far: ${best.best} of ${best.total}${best.passed ? ' (passed)' : ''}, ${best.attempts} attempt${best.attempts === 1 ? '' : 's'}.` : ''}</p>
       {!open && <div className="card notice">{closedText}</div>}
+      {done && (
+        <div className="card quizresult pass" role="status">
+          <b>Quiz completed: passed with {best!.best} of {best!.total} ({bestPct}%)</b>
+          <span className="muted">{best!.attempts} attempt{best!.attempts === 1 ? '' : 's'}. {open ? 'You can retake it to practise. Your pass stays on record whatever you score.' : 'Your pass is on record.'}</span>
+          <div className="row">{extra?.(true)}{open && <Button onClick={() => { setRetaking(true); setAnswers(blank()); }}>Retake the quiz</Button>}</div>
+        </div>
+      )}
       {result && (
         <div className={`card quizresult ${result.passed ? 'pass' : 'fail'}`} role="status">
           <b>{result.passed ? 'Passed' : 'Not passed yet'}: {result.score} of {result.total} ({Math.round((result.score / result.total) * 100)}%)</b>
-          <span className="muted">{result.passed ? 'Well done. Your result is saved.' : `You need ${result.passMark}%. Read the lessons again and retry. Which answers were right shows once you pass.`}</span>
-          <div className="row">{extra?.(result)}<Button onClick={retry}>Try again</Button></div>
+          <span className="muted">{result.passed ? 'Well done. Your result is saved.' : best?.passed ? `This attempt is under ${result.passMark}%, but your earlier pass stays on record.` : `You need ${result.passMark}%. Read the lessons again and retry. Which answers were right shows once you pass.`}</span>
+          <div className="row">{extra?.(result.passed || !!best?.passed)}<Button onClick={retry}>Try again</Button></div>
         </div>
       )}
-      {questions.map((q, qi) => (
+      {!done && questions.map((q, qi) => (
         <div key={q.id} role="group" aria-labelledby={`q-${q.id}`} className="card quizq">
           <p id={`q-${q.id}`} className="quizqh"><b>{qi + 1}. {q.q}</b>{result?.results && <span className={result.results[qi] ? 'qok' : 'qbad'}>{result.results[qi] ? 'Right' : 'Wrong'}</span>}</p>
           {q.multi && <span className="muted small quizmulti">Select all that apply</span>}
@@ -403,7 +418,7 @@ function QuizBox({ questions, passMark, url, open, closedText, best, onGraded, e
           })}
         </div>
       ))}
-      {!result && open && (
+      {!result && !done && open && (
         <div className="row">
           <Button variant="primary" disabled={busy || left > 0} onClick={() => void submit()}>{busy ? 'Marking...' : 'Submit answers'}</Button>
           {left > 0 && <span className="muted">{left} question{left === 1 ? '' : 's'} left to answer</span>}
@@ -427,9 +442,9 @@ function QuizView({ c }: { c: Course }) {
       <QuizBox questions={quiz} passMark={c.body!.passMark} open={c.status === 'published'} closedText={`This course is ${c.status}, so the quiz is closed.`}
         url={`/api/courses/${encodeURIComponent(c.slug)}/quiz`} best={p.courses[c.id]?.quiz}
         onGraded={(j) => { if (j.progress?.quiz) actions.setCourseQuiz(c.id, j.progress.quiz, c.title, j.score, j.total); }}
-        extra={(r) => (
+        extra={(passed) => (
           <>
-            {r.passed && completion(c, p.courses[c.id]).complete && <LinkButton variant="primary" href={href('courses', c.slug, 'certificate')}><Icon name="award" size={16} />Get your certificate</LinkButton>}
+            {passed && completion(c, p.courses[c.id]).complete && <LinkButton variant="primary" href={href('courses', c.slug, 'certificate')}><Icon name="award" size={16} />Get your certificate</LinkButton>}
             <LinkButton href={href('courses', c.slug)}>Course home</LinkButton>
           </>
         )} />
@@ -481,7 +496,7 @@ function AssignmentBox({ c, l, final = false, locked = null }: { c: Course; l: {
   if (mine.state === 'loading') return <div className="card" role="status" aria-label="Loading your hand-in"><Skeleton lines={3} /></div>;
   if (mine.state === 'error') return <LoadError error={mine.error} onRetry={mine.reload} />;
   const open = c.status === 'published' && !locked;
-  const showForm = open && (!sub || editing) && sub?.status !== 'reviewed';
+  const showForm = open && (!sub || editing) && sub?.status !== 'reviewed' && sub?.status !== 'rejected';
   const who = c.reviewerName ? c.reviewerName : 'A reviewer';
 
   const send = async () => {
@@ -498,13 +513,20 @@ function AssignmentBox({ c, l, final = false, locked = null }: { c: Course; l: {
 
   return (
     <section className="card stack asg" aria-labelledby={`asg-${l.id}`}>
-      <div className="row"><h2 id={`asg-${l.id}`} className="grow">Your hand-in</h2>{sub && <Badge tone={sub.status === 'reviewed' ? 'ok' : sub.status === 'redo' ? 'warn' : undefined}>{final && sub.status === 'reviewed' ? 'Approved' : SUBMISSION_LABEL[sub.status]}</Badge>}</div>
+      <div className="row"><h2 id={`asg-${l.id}`} className="grow">Your hand-in</h2>{sub && <Badge tone={SUBMISSION_TONE[sub.status]}>{final && sub.status === 'reviewed' ? 'Approved' : SUBMISSION_LABEL[sub.status]}</Badge>}</div>
       {final && sub?.status === 'reviewed' && <p className="asg-feedback reviewed"><b>Approved.</b> This course is complete.</p>}
       {locked && !sub && <p className="muted">{locked}</p>}
+      {sub?.status === 'submitted' && (
+        <div className="asg-waiting" role="status">
+          <span className="asg-pulse" aria-hidden="true" />
+          <div><b>Waiting for {who} to review</b><p>Handed in {new Date(sub.submittedAt).toLocaleString()}. You get a notification when there is a decision. Until then you can still change your answer.</p></div>
+        </div>
+      )}
+      {sub?.status === 'rejected' && <p className="asg-feedback rejected"><b>Rejected.</b> You cannot hand this in again unless the reviewer or an admin reopens it.</p>}
       {sub?.feedback && (
         <div className={`asg-feedback ${sub.status}`}>
-          <b>{sub.status === 'redo' ? 'What to change' : 'Feedback'}{sub.reviewer ? ` from ${sub.reviewer}` : ''}</b>
-          <p>{sub.feedback}</p>
+          <b>{sub.status === 'redo' ? 'What to change' : sub.status === 'rejected' ? 'Why it was rejected' : 'Feedback'}{sub.reviewer ? ` from ${sub.reviewer}` : ''}</b>
+          <Rich md={sub.feedback} />
         </div>
       )}
       {sub && !showForm && (
@@ -512,7 +534,7 @@ function AssignmentBox({ c, l, final = false, locked = null }: { c: Course; l: {
           {sub.text && <p className="asg-text">{sub.text}</p>}
           {sub.link && <a href={sub.link} target="_blank" rel="noreferrer">{sub.link}</a>}
           <span className="muted small">Handed in {new Date(sub.submittedAt).toLocaleString()}{sub.attempts > 1 ? `, attempt ${sub.attempts}` : ''}.</span>
-          {open && sub.status !== 'reviewed' && <div><Button variant={sub.status === 'redo' ? 'primary' : undefined} onClick={() => setEditing(true)}>{sub.status === 'redo' ? 'Hand in again' : 'Change my answer'}</Button></div>}
+          {open && sub.status !== 'reviewed' && sub.status !== 'rejected' && <div><Button variant={sub.status === 'redo' ? 'primary' : undefined} onClick={() => setEditing(true)}>{sub.status === 'redo' ? 'Hand in again' : 'Change my answer'}</Button></div>}
         </div>
       )}
       {c.status !== 'published' && !sub && <p className="muted">This course is {c.status}, so hand-ins are closed.</p>}

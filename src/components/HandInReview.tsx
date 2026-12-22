@@ -1,9 +1,10 @@
 // One hand-in waiting for (or already given) a review: shown to a course's reviewer in the Reviews page and to admins
 // in the course builder. The reviewer accepts it or asks for changes; for a final assessment, accepting completes the course.
-import { useState } from 'react';
-import { SUBMISSION_LABEL, SUBMISSION_LIMITS, type SubmissionRecord } from '../../shared/submissions';
+import { useRef, useState } from 'react';
+import { SUBMISSION_LABEL, SUBMISSION_LIMITS, SUBMISSION_TONE, type SubmissionRecord } from '../../shared/submissions';
 import { Badge, Button, Rich } from '../ui';
 import { Icon } from '../ui/icons';
+import { uploadFeedbackImage } from '../lib/media';
 import { PersonLink } from './PersonProfile';
 
 export type HandIn = SubmissionRecord & {
@@ -17,7 +18,16 @@ export function HandInRow({ x, courseId, onDone, showCourse = false, startOpen =
   const [feedback, setFeedback] = useState(x.feedback ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const review = async (status: 'reviewed' | 'redo') => {
+  const pick = useRef<HTMLInputElement>(null);
+  const [up, setUp] = useState(false);
+  const addImage = async (f: File | undefined) => {
+    if (!f) return;
+    setUp(true); setErr('');
+    try { const line = await uploadFeedbackImage(courseId, f); setFeedback((t) => `${t.trimEnd()}${t.trim() ? '\n\n' : ''}${line}`); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Could not upload the picture'); }
+    finally { setUp(false); if (pick.current) pick.current.value = ''; }
+  };
+  const review = async (status: 'reviewed' | 'redo' | 'rejected') => {
     setBusy(true); setErr('');
     try {
       const r = await fetch(`/api/courses/${encodeURIComponent(courseId)}/submissions/${encodeURIComponent(x.userId)}/${encodeURIComponent(x.lessonId)}`, {
@@ -38,7 +48,7 @@ export function HandInRow({ x, courseId, onDone, showCourse = false, startOpen =
         </span>
         {x.isFinal && <Badge tone="info">Completes the course</Badge>}
         <span className="muted small">{new Date(x.submittedAt).toLocaleDateString()}{x.attempts > 1 ? `, attempt ${x.attempts}` : ''}</span>
-        <Badge tone={x.status === 'reviewed' ? 'ok' : x.status === 'redo' ? 'warn' : undefined}>{x.status === 'reviewed' && x.isFinal ? 'Approved' : SUBMISSION_LABEL[x.status]}</Badge>
+        <Badge tone={SUBMISSION_TONE[x.status]}>{x.status === 'reviewed' && x.isFinal ? 'Approved' : SUBMISSION_LABEL[x.status]}</Badge>
       </button>
       {open && (
         <div className="stack handin-body">
@@ -61,11 +71,14 @@ export function HandInRow({ x, courseId, onDone, showCourse = false, startOpen =
           {x.reviewer && x.status !== 'submitted' && <span className="muted small">Reviewed by {x.reviewer}{x.reviewedAt ? ` on ${new Date(x.reviewedAt).toLocaleDateString()}` : ''}.</span>}
           {x.own ? <p className="muted small">This is your own hand-in. Another reviewer or an admin has to review it.</p> : (
             <>
-              <label className="stack"><span className="small"><b>Feedback</b> <span className="muted">(needed when asking for changes)</span></span>
+              <label className="stack"><span className="small"><b>Feedback</b> <span className="muted">(needed when asking for changes or rejecting)</span></span>
                 <textarea className="bld-text" style={{ minHeight: 72 }} rows={3} value={feedback} maxLength={SUBMISSION_LIMITS.feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="What was good, what to change" /></label>
               <div className="row">
                 <Button size="sm" variant="primary" disabled={busy || x.status === 'reviewed'} onClick={() => void review('reviewed')}><Icon name="check" size={15} />{x.isFinal ? 'Approve and complete the course' : 'Accept'}</Button>
                 <Button size="sm" disabled={busy || !feedback.trim()} title={!feedback.trim() ? 'Write what to change first' : undefined} onClick={() => void review('redo')}>Ask for changes</Button>
+                <Button size="sm" variant="danger" disabled={busy || !feedback.trim()} title={!feedback.trim() ? 'Write why first' : 'The learner cannot hand in again until you reopen it'} onClick={() => void review('rejected')}>Reject</Button>
+                <input ref={pick} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={(e) => void addImage(e.target.files?.[0])} />
+                <Button size="sm" variant="ghost" disabled={busy || up} onClick={() => pick.current?.click()}>{up ? 'Uploading...' : 'Add picture'}</Button>
                 {err && <span className="small warnText" role="alert">{err}</span>}
               </div>
             </>

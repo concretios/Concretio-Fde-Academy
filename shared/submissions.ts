@@ -1,9 +1,11 @@
 // Assignment hand-ins: a learner's answer to an assignment step of a course, and the admin's review of it.
 // One record per person, course and step: handing in again replaces the answer and asks for a new review.
 
-export const SUBMISSION_STATUSES = ['submitted', 'reviewed', 'redo'] as const;
+import { MEDIA_LINE } from './media.js';
+
+export const SUBMISSION_STATUSES = ['submitted', 'reviewed', 'redo', 'rejected'] as const;
 export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
-export const SUBMISSION_LABEL: Record<SubmissionStatus, string> = { submitted: 'Waiting for review', reviewed: 'Reviewed', redo: 'Needs work' };
+export const SUBMISSION_LABEL: Record<SubmissionStatus, string> = { submitted: 'Waiting for review', reviewed: 'Reviewed', redo: 'Needs work', rejected: 'Rejected' };
 
 export interface SubmissionRecord {
   userId: string; courseId: string; lessonId: string;
@@ -33,12 +35,18 @@ export function readSubmission(raw: unknown): { ok: true; text: string; link: st
   return { ok: true, text, link };
 }
 
-/** Checks a review from an admin: reviewed or needs work. Needs work must say what to change. */
-export function readReview(raw: unknown): { ok: true; status: 'reviewed' | 'redo'; feedback: string | null } | { ok: false; error: string } {
+/** Checks a review: reviewed, needs work or rejected. Needs work and a rejection must say why, so the learner knows what happened. */
+export function readReview(raw: unknown): { ok: true; status: 'reviewed' | 'redo' | 'rejected'; feedback: string | null } | { ok: false; error: string } {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  if (o.status !== 'reviewed' && o.status !== 'redo') return { ok: false, error: 'Status must be reviewed or redo' };
+  if (o.status !== 'reviewed' && o.status !== 'redo' && o.status !== 'rejected') return { ok: false, error: 'Status must be reviewed, redo or rejected' };
   const feedback = typeof o.feedback === 'string' ? o.feedback.trim() : '';
+  // Feedback is shown to the learner as rich text: only pictures added with Add picture (media:<id>) are allowed, nothing external or playable.
+  if (feedback.split('\n').some((l) => MEDIA_LINE.test(l.trim()) && !/^!\[[^\]\n]*\]\(media:[\w-]{1,64}\)$/.test(l.trim()))) return { ok: false, error: 'Feedback can include only pictures added with Add picture' };
   if (feedback.length > SUBMISSION_LIMITS.feedback) return { ok: false, error: `Feedback is too long (at most ${SUBMISSION_LIMITS.feedback} characters)` };
   if (o.status === 'redo' && !feedback) return { ok: false, error: 'Say what needs work, so the learner knows what to change' };
+  if (o.status === 'rejected' && !feedback) return { ok: false, error: 'Say why it is rejected, so the learner knows' };
   return { ok: true, status: o.status, feedback: feedback || null };
 }
+
+/** Badge colour of a hand-in: waiting is yellow, needs work blue, rejected red, accepted green. */
+export const SUBMISSION_TONE: Record<SubmissionStatus, 'ok' | 'warn' | 'info' | 'bad'> = { submitted: 'warn', reviewed: 'ok', redo: 'info', rejected: 'bad' };

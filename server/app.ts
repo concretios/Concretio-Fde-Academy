@@ -10,7 +10,8 @@ import { COURSE_ACCESS, COURSE_STATUSES, PROGRAM_SLUGS, accessOf, answersProblem
 import { dueProblem, longDay, stageOf, type DueRecord, type Stage } from '../shared/due.js';
 import { MEDIA_MAX, MEDIA_TYPES, mediaIdsIn, mediaProblem, safeFileName, type MediaRecord } from '../shared/media.js';
 import { FINAL_STEP, readReview, readSubmission, type SubmissionRecord } from '../shared/submissions.js';
-import { mediaSettings, s3Storage, type MediaStorage } from './media.js';
+import { localStorageOnDisk, mediaSettings, s3Storage, type MediaStorage } from './media.js';
+import { createReadStream, writeFileSync } from 'node:fs';
 import { defaultMailer, emailConfigured, layout, type Mailer } from './email.js';
 import { googleConfigured, newPkce, randomToken, realGoogle, type GoogleClient } from './google.js';
 import { buildProfile } from './profile.js';
@@ -241,7 +242,7 @@ function sameOrigin(req: Request, res: Response, next: NextFunction) {
     try { if (new URL(origin).host !== host) return res.status(403).json({ error: 'Cross-origin request blocked' }); }
     catch { return res.status(403).json({ error: 'Bad origin' }); }
   }
-  if ((req.method === 'PUT' || req.method === 'PATCH') && !req.is('application/json')) return res.status(415).json({ error: 'JSON required' });
+  if ((req.method === 'PUT' || req.method === 'PATCH') && !req.path.startsWith('/dev-media/') && !req.is('application/json')) return res.status(415).json({ error: 'JSON required' });
   next();
 }
 
@@ -260,7 +261,8 @@ const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (r
 export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storage?: MediaStorage | null } = {}) {
   const google = opts.google ?? realGoogle;
   const mailer = opts.mailer ?? defaultMailer();
-  const storage = opts.storage !== undefined ? opts.storage : s3Storage();
+  const local = opts.storage === undefined && process.env.LOCAL_MEDIA === '1' && process.env.NODE_ENV !== 'production' && !s3Storage() ? localStorageOnDisk() : null;
+  const storage = opts.storage !== undefined ? opts.storage : s3Storage() ?? local?.storage ?? null;
   // A failing mail service never changes an answer: errors are logged, not thrown. Older callers let it run in the
   // background; the ones that must not lose a message (serverless hosts can freeze after the response) await it.
   const mail = (to: string, subject: string, body: Parameters<typeof layout>[0]): Promise<void> => {
@@ -1069,6 +1071,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     }
     const old = await store.getSubmission(req.userId!, c.id, at.id);
     if (old?.status === 'reviewed') return res.status(409).json({ error: 'This hand-in is already reviewed and accepted.' });
+    if (old?.status === 'rejected') return res.status(409).json({ error: 'This hand-in was rejected. Ask the reviewer or an admin to reopen it.' });
     const now = Date.now();
     const sub = { userId: req.userId!, courseId: c.id, lessonId: at.id, text: r.text, link: r.link, status: 'submitted' as const,
       feedback: old?.feedback ?? null, reviewedBy: old?.reviewedBy ?? null, submittedAt: now, reviewedAt: old?.reviewedAt ?? null, attempts: (old?.attempts ?? 0) + 1 };
@@ -1105,7 +1108,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   }));
 
   // What a reviewer sees of one hand-in: the learner, the task, the answer and the decision so far.
-  const reviewRow = (c: Course, x: SubmissionRecord, people: Map<string, UserRecord>, meId: string) => {
+  const reviewRow = (c: Course, x: SubmissionRecord, people: Map<string, UserRecord>, meId: string, admin: boolean) => {
     const isFinal = x.lessonId === FINAL_STEP;
     const step = isFinal ? null : c.body?.lessons.find((l) => l.id === x.lessonId);
     return {
@@ -1113,7 +1116,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       lessonTitle: isFinal ? c.body?.final?.title ?? 'Final assessment' : step?.title ?? '(step removed)',
       task: isFinal ? c.body?.final?.brief ?? '' : step?.body ?? '', criteria: isFinal ? c.body?.final?.criteria ?? [] : [],
       name: people.get(x.userId)?.name ?? 'Unknown', email: people.get(x.userId)?.email ?? '',
-      reviewer: x.reviewedBy ? people.get(x.reviewedBy)?.name ?? null : null, own: x.userId === meId,
+      reviewer: x.reviewedBy ? people.get(x.reviewedBy)?.name ?? null : null, own: x.userId === meId && !admin,
     };
   };
   // The reviewer's queue: hand-ins of every course this person reviews (an admin: every course), waiting ones first.
@@ -1124,7 +1127,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (!courses.length) return res.json({ reviewer: admin, pending: 0, items: [] });
     const people = new Map((await store.listAll()).map((r) => [r.user.id, r.user]));
     const items = [];
-    for (const c of courses) for (const x of await store.listSubmissions({ courseId: c.id })) items.push(reviewRow(c, x, people, req.userId!));
+    for (const c of courses) for (const x of await store.listSubmissions({ courseId: c.id })) items.push(reviewRow(c, x, people, req.userId!, admin));
     items.sort((a, b) => (a.status === 'submitted' ? 0 : 1) - (b.status === 'submitted' ? 0 : 1) || (a.status === 'submitted' ? Number(b.isFinal) - Number(a.isFinal) : 0) || (a.status === 'submitted' ? a.submittedAt - b.submittedAt : (b.reviewedAt ?? 0) - (a.reviewedAt ?? 0)));
     res.json({ reviewer: true, pending: items.filter((i) => i.status === 'submitted' && !i.own).length, items: items.slice(0, 400) });
   }));
@@ -1134,7 +1137,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const admin = await isAdmin(req);
     const courses = (await store.listCourses()).filter((c) => canReview(c, req, admin));
     let pending = 0;
-    for (const c of courses) pending += (await store.listSubmissions({ courseId: c.id })).filter((x) => x.status === 'submitted' && x.userId !== req.userId).length;
+    for (const c of courses) pending += (await store.listSubmissions({ courseId: c.id })).filter((x) => x.status === 'submitted' && (admin || x.userId !== req.userId)).length;
     res.json({ reviewer: admin || courses.length > 0, pending });
   }));
   // Hand-ins of one course, for the course builder.
@@ -1142,21 +1145,28 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const store = await getStore();
     const c = await store.getCourse(req.params.id!);
     if (!c) return res.status(404).json({ error: 'Course not found' });
-    if (!canReview(c, req, await isAdmin(req))) return res.status(403).json({ error: 'Only the reviewer of this course or an admin can see its hand-ins' });
+    const admin = await isAdmin(req);
+    if (!canReview(c, req, admin)) return res.status(403).json({ error: 'Only the reviewer of this course or an admin can see its hand-ins' });
     const people = new Map((await store.listAll()).map((r) => [r.user.id, r.user]));
-    res.json({ submissions: (await store.listSubmissions({ courseId: c.id })).map((x) => reviewRow(c, x, people, req.userId!)) });
+    res.json({ submissions: (await store.listSubmissions({ courseId: c.id })).map((x) => reviewRow(c, x, people, req.userId!, admin)) });
   }));
-  // The reviewer's decision: reviewed (accepted) or redo (needs work, with what to change).
+  // The reviewer's decision: reviewed (accepted), redo (needs work, with what to change) or rejected (final, with why).
   const decide = wrap(async (req, res) => {
     const store = await getStore();
     const c = await store.getCourse(req.params.id!);
     if (!c) return res.status(404).json({ error: 'Course not found' });
-    if (!canReview(c, req, await isAdmin(req))) return res.status(403).json({ error: 'Only the reviewer of this course or an admin can review hand-ins' });
-    if (req.params.userId === req.userId) return res.status(403).json({ error: 'You cannot review your own hand-in. Another reviewer or an admin has to.' });
+    const admin = await isAdmin(req);
+    if (!canReview(c, req, admin)) return res.status(403).json({ error: 'Only the reviewer of this course or an admin can review hand-ins' });
+    if (req.params.userId === req.userId && !admin) return res.status(403).json({ error: 'You cannot review your own hand-in. Another reviewer or an admin has to.' });
     const old = await store.getSubmission(req.params.userId!, c.id, req.params.lessonId!);
     if (!old) return res.status(404).json({ error: 'Hand-in not found' });
     const r = readReview(req.body);
     if (!r.ok) return res.status(400).json({ error: r.error });
+    // Pictures in feedback must be images uploaded for this course.
+    for (const id of mediaIdsIn(r.feedback ?? '')) {
+      const pic = await store.getMedia(id);
+      if (!pic || pic.courseId !== c.id || pic.kind !== 'image' || pic.status !== 'ready') return res.status(400).json({ error: 'A picture in the feedback was not uploaded for this course. Add it again with Add picture.' });
+    }
     const now = Date.now();
     const next = { ...old, status: r.status, feedback: r.feedback, reviewedBy: req.userId!, reviewedAt: now };
     await store.putSubmission(next);
@@ -1173,11 +1183,20 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       await store.saveProgress(old.userId, data);
       complete = r.status === 'reviewed' && completion(c, data.courses[c.id]).complete;
     }
+    else if (r.status !== 'redo') {
+      // A rejection takes the step back out of the learner's progress (so it cannot count towards a certificate); accepting it later puts it back.
+      const rec = await store.getProgress(old.userId);
+      const data = rec?.data ?? sanitize(null);
+      const prev = data.courses[c.id] ?? { lessons: {}, quiz: null };
+      const had = !!prev.lessons[old.lessonId];
+      if (r.status === 'rejected' && had) { const { [old.lessonId]: _gone, ...rest } = prev.lessons; data.courses[c.id] = { ...prev, lessons: rest }; await store.saveProgress(old.userId, data); }
+      else if (r.status === 'reviewed' && !had) { data.courses[c.id] = { ...prev, lessons: { ...prev.lessons, [old.lessonId]: now } }; await store.saveProgress(old.userId, data); }
+    }
     const link = isFinal ? `#/courses/${c.slug}/final` : `#/courses/${c.slug}/lesson/${old.lessonId}`;
     await notify([{ userId: old.userId, link: complete ? `#/courses/${c.slug}/certificate` : link,
       text: complete ? `${req.me!.name} approved your final assessment. ${c.title} is complete: you can get your certificate.`
-        : r.status === 'reviewed' ? `${req.me!.name} approved "${title}" in ${c.title}.` : `${req.me!.name} asked for changes to "${title}" in ${c.title}.` }]);
-    await logActivity(req.userId!, `Reviewed a hand-in for "${title}" in ${c.title}: ${r.status === 'reviewed' ? 'accepted' : 'needs work'}.`);
+        : r.status === 'reviewed' ? `${req.me!.name} approved "${title}" in ${c.title}.` : r.status === 'rejected' ? `${req.me!.name} rejected "${title}" in ${c.title}.` : `${req.me!.name} asked for changes to "${title}" in ${c.title}.` }]);
+    await logActivity(req.userId!, `Reviewed a hand-in for "${title}" in ${c.title}: ${r.status === 'reviewed' ? 'accepted' : r.status === 'rejected' ? 'rejected' : 'needs work'}.`);
     res.json({ submission: { ...next, reviewer: req.me!.name } });
   });
   app.put('/api/courses/:id/submissions/:userId/:lessonId', requireUser, decide);
@@ -1586,9 +1605,30 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // The browser uploads straight to the bucket with a signed link, then says it is done; the server checks what
   // arrived. Reading goes through /api/media/<id>, which checks the person may open the course, then sends them on
   // to a signed link that lasts an hour. Video seeking works because the browser reads the bucket directly.
+  // Developer storage on disk (LOCAL_MEDIA=1, no bucket): the upload and read links point here.
+  if (local) {
+    // Like a signed link: a file can be written only for a pending upload this person started, and read only by someone who may open its course.
+    app.put('/api/dev-media/*', requireUser, express.raw({ type: () => true, limit: '60mb' }), wrap(async (req, res) => {
+      const key = String(req.params[0] ?? '');
+      const p = local.pathOf(key);
+      const m = (await (await getStore()).listMedia()).find((x) => x.key === key);
+      if (!p || !m || m.status !== 'pending' || m.by !== req.userId || !Buffer.isBuffer(req.body)) return res.status(403).json({ error: 'No upload was started for this file' });
+      await local.ensureDir(p); writeFileSync(p, req.body); res.status(200).end();
+    }));
+    app.get('/api/dev-media/*', requireUser, wrap(async (req, res) => {
+      const key = String(req.params[0] ?? '');
+      const p = local.pathOf(key);
+      const store = await getStore();
+      const m = (await store.listMedia()).find((x) => x.key === key);
+      const c = m ? await store.getCourse(m.courseId) : null;
+      if (!p || !m || m.status !== 'ready' || !c || !mayOpen(c, await isAdmin(req), await assignedTo(req.userId!))) return res.status(404).end();
+      res.type(m.type);
+      createReadStream(p).on('error', () => res.status(404).end()).pipe(res);
+    }));
+  }
   const NO_STORAGE = 'File storage is not set up yet. An admin adds the Neon Object Storage settings (see the README) and restarts the server.';
   const mediaView = (m: MediaRecord, used?: Set<string>) => ({ id: m.id, name: m.name, type: m.type, size: m.size, kind: m.kind, status: m.status, at: m.at, ...(used ? { used: used.has(m.id) } : {}) });
-  const usedIn = (c: Course) => new Set([...(c.body?.lessons ?? []).flatMap((l) => mediaIdsIn(l.body)), ...(c.cover ? [c.cover] : [])]);
+  const usedIn = (c: Course) => new Set([...(c.body?.lessons ?? []).flatMap((l) => mediaIdsIn(l.body)), ...mediaIdsIn(c.body?.final?.brief ?? ''), ...(c.cover ? [c.cover] : [])]);
 
   app.get('/api/admin/media/status', requireUser, requireRole('admin'), (_req, res) => {
     res.json({ enabled: !!storage, missing: storage ? [] : mediaSettings().missing, max: MEDIA_MAX });
@@ -1617,11 +1657,30 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     res.status(201).json({ media: mediaView(m), uploadUrl: await storage.uploadUrl(m.key, m.type) });
   }));
 
-  app.post('/api/admin/media/:id/complete', requireUser, requireRole('admin'), wrap(async (req, res) => {
+  // A reviewer attaches a picture to their feedback: images only, and only on a course they review (an admin: any).
+  app.post('/api/courses/:id/feedback-image', requireUser, wrap(async (req, res) => {
+    if (!storage) return res.status(503).json({ error: NO_STORAGE });
+    const store = await getStore();
+    const c = await store.getCourse(req.params.id);
+    if (!c) return res.status(404).json({ error: 'Course not found' });
+    if (!canReview(c, req, await isAdmin(req))) return res.status(403).json({ error: 'Only the reviewer of this course or an admin can attach pictures to feedback' });
+    const { name, type, size } = req.body ?? {};
+    const p = mediaProblem(name, type, size) ?? (MEDIA_TYPES[type] === 'image' ? null : 'Feedback can include pictures only (PNG, JPEG, GIF or WebP)');
+    if (p) return res.status(400).json({ error: p });
+    if (limited(`media:${req.userId}`, 60, 60_000)) return res.status(429).json({ error: 'Too many uploads at once. Wait a minute and try again.' });
+    const id = randomUUID();
+    const m: MediaRecord = { id, courseId: c.id, key: `courses/${c.id}/${id}/${safeFileName(name)}`, name: name.trim(), type, size, kind: 'image', status: 'pending', by: req.me!.id, at: Date.now() };
+    await store.putMedia(m);
+    res.status(201).json({ media: mediaView(m), uploadUrl: await storage.uploadUrl(m.key, m.type) });
+  }));
+
+  // Admins complete any upload; a reviewer completes only their own feedback picture.
+  app.post('/api/admin/media/:id/complete', requireUser, wrap(async (req, res) => {
     if (!storage) return res.status(503).json({ error: NO_STORAGE });
     const store = await getStore();
     const m = await store.getMedia(req.params.id);
     if (!m) return res.status(404).json({ error: 'Upload not found' });
+    if (m.by !== req.userId && !(await isAdmin(req))) return res.status(403).json({ error: 'Only an admin or the person who uploaded this file can finish the upload' });
     if (m.status === 'ready') return res.json({ media: mediaView(m) });
     const got = await storage.size(m.key);
     if (got === null) return res.status(400).json({ error: 'The file did not arrive in storage. Try the upload again.' });
@@ -1644,6 +1703,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (c && c.cover === m.id) return res.status(409).json({ error: 'This picture is the course cover. Remove or replace the cover first, then delete it.' });
     if (c && usedIn(c).has(m.id)) {
       const n = (c.body?.lessons ?? []).findIndex((l) => mediaIdsIn(l.body).includes(m.id));
+      if (n < 0) return res.status(409).json({ error: 'The final assessment still shows this file. Take it out of the brief and save, then delete it.' });
       return res.status(409).json({ error: `Lesson ${n + 1} still shows this file. Take it out of the lesson text and save, then delete it.` });
     }
     if (storage) await storage.remove(m.key);

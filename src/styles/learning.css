@@ -89,7 +89,7 @@
 .lf-lmain > .insight, .lf-lmain > .callout, .lf-lmain > .card { margin: 0; }
 .lf-objectives ul { margin: var(--space-2) 0 0; padding-left: 20px; }
 .lf-lbody > .block:first-child { margin-top: 0; }
-.lf-lbody .rich p, .lf-lbody .rich ul, .lf-lbody .rich ol, .lf-lbody > p { max-width: 72ch; }
+.lf-lbody .rich p, .lf-lbody .rich ul, .lf-lbody .rich ol, .lf-lbody > p { max-width: none; } /* fill the column; the reading width was leaving the right side empty */
 .lf-h2 { font-size: 1.1875rem; }
 .lf-quiz { display: grid; gap: var(--space-2); scroll-margin-top: var(--space-4); }
 .lf-quiz > p { margin: 0 0 var(--space-2); }
@@ -247,3 +247,22 @@
 .cf-sort .ss-trigger { min-height: 40px; border-radius: var(--radius); }
 .cf-menu .iconbtn { width: 32px; height: 32px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); background: var(--surface); }
 .cf-menu .iconbtn:hover, .cf-menu .iconbtn[aria-expanded='true'] { border-color: var(--accent-ink); background: var(--accent-soft); }
+
+/* ---------- Rich text: quotes, rules, checklists, big headings (Markdown in lessons, assignments and final briefs) ---------- */
+.rich-quote { margin: 1.1rem 0; padding: .85rem 1.15rem; border-left: 4px solid var(--accent); border-radius: 0 10px 10px 0; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.rich-quote > .rich > :first-child { margin-top: 0; }
+.rich-quote > .rich > :last-child { margin-bottom: 0; }
+.rich-quote .rich-h { margin: .2rem 0 .5rem; font-size: 1rem; }
+.rich-quote p, .rich-quote ul, .rich-quote ol { max-width: none; }
+.rich-hr { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+/* # and ## headings are section titles: a rule under them, like a document */
+.rich h3.rich-h.l1, .rich h3.rich-h.l2 { padding-bottom: .4rem; border-bottom: 1px solid var(--border); }
+.rich h3.rich-h.l1 { font-size: 1.4rem; margin-top: 0; }
+.rich li.rich-task { list-style: none; position: relative; }
+.rich-check { position: absolute; left: -1.4rem; top: .3em; width: 15px; height: 15px; border: 1.5px solid var(--border-strong); border-radius: 4px; background: var(--surface); }
+.rich-check.on { background: var(--accent); border-color: var(--accent); }
+.rich-check.on::after { content: ''; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid var(--accent-text); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+
+/* Final assessment criteria: the input and its remove button share one line */
+.bld-crit { flex-wrap: nowrap; }
+.bld-crit > input { flex: 1 1 auto; width: auto; min-width: 0; }

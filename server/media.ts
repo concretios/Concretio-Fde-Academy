@@ -8,6 +8,8 @@
 //   AWS_SECRET_ACCESS_KEY the credential secret (starts nsk_live_)
 //   MEDIA_BUCKET          the bucket name, for example academy-media
 // With any of them missing, uploads are switched off and the editor says so.
+import { mkdir, rm, stat } from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
@@ -64,4 +66,21 @@ export function s3Storage(): MediaStorage | null {
     },
     async remove(key) { await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key })); },
   };
+}
+
+/**
+ * Files on this machine's disk, for a developer without a bucket: start the server with LOCAL_MEDIA=1. The "signed
+ * links" are plain paths on this server (see /api/dev-media in app.ts). Never used unless asked for.
+ */
+export function localStorageOnDisk(dir = resolve('.data', 'media')) {
+  const root = resolve(dir);
+  /** The file path for a key, or null when the key would leave the folder. */
+  const pathOf = (key: string) => { const p = resolve(join(root, key)); return p.startsWith(root + sep) ? p : null; };
+  const storage: MediaStorage = {
+    uploadUrl: async (key) => `/api/dev-media/${key}`,
+    readUrl: async (key) => `/api/dev-media/${key}`,
+    async size(key) { const p = pathOf(key); try { return p ? (await stat(p)).size : null; } catch { return null; } },
+    async remove(key) { const p = pathOf(key); if (p) await rm(p, { force: true }); },
+  };
+  return { storage, pathOf, ensureDir: (p: string) => mkdir(dirname(p), { recursive: true }) };
 }

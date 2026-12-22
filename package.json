@@ -20,6 +20,7 @@
     "seed:demo": "tsx scripts/seed-demo.ts",
     "seed:fde-courses": "tsx scripts/seed-fde-courses.ts",
     "test:ui-helpers": "tsx scripts/check-hash-query.ts",
+    "test:rich": "tsx scripts/check-rich.ts",
     "test:contrast": "tsx scripts/check-contrast.ts",
     "test:cert-templates": "tsx scripts/check-cert-templates.ts",
     "test:leaderboard": "tsx scripts/check-leaderboard.ts",

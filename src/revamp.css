@@ -1,0 +1,27 @@
+/* =====================================================================================================
+   Page motion and wide-screen width. Loaded last, after the main sheets.
+   - Route changes cross-fade through the View Transitions API (src/lib/router.ts feature-detects it and skips it
+     for reduced motion), so the sidebar stays put while the page slides in.
+   - On very wide screens the content keeps a readable width instead of stretching edge to edge.
+   ===================================================================================================== */
+:root { --ease-in: cubic-bezier(.4, 0, 1, 1); }
+
+@supports (view-transition-name: none) {
+  .main { view-transition-name: page; }
+  .sidebar { view-transition-name: sidebar; }
+  .page-enter { animation: none; } /* the transition does this job */
+  ::view-transition-group(root) { animation: none; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  ::view-transition-old(page) { animation: vt-out 140ms var(--ease-in) both; }
+  ::view-transition-new(page) { animation: vt-in 300ms var(--ease) both; }
+  ::view-transition-group(sidebar) { animation-duration: 0s; }
+}
+@keyframes vt-out { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* Wide screens: the content column stops at 1400px and sits in the middle. The bell follows the content edge. */
+.main > .page-enter, .main > .coursebar { max-width: 1400px; margin-inline: auto; }
+.notif-desk { right: calc(clamp(16px, 3vw, 48px) + max(0px, (100% - 2 * clamp(16px, 3vw, 48px) - 1400px) / 2)); }
