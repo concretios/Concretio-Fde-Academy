@@ -104,7 +104,7 @@ export async function buildExport(kind: ExportKind, store: Store, scope: Scope, 
     if (!c.body?.final) return 'No final assessment';
     if (cp?.finalApproved) return 'Approved';
     const s = inScopeSubs.find((x) => x.userId === userId && x.courseId === c.id && x.lessonId === FINAL_STEP);
-    return !s ? 'Not handed in' : s.status === 'reviewed' ? 'Approved' : s.status === 'redo' ? 'Needs changes' : 'Waiting for review';
+    return !s ? 'Not handed in' : s.status === 'reviewed' ? 'Approved' : s.status === 'redo' ? 'Needs changes' : s.status === 'rejected' ? 'Rejected' : 'Waiting for review';
   };
   const status = (done: boolean, started: boolean) => (done ? 'Completed' : started ? 'In progress' : 'Not started');
   const dueStatus = (due: string, done: boolean) => (done ? 'Done' : daysLeft(due, today) < 0 ? 'Overdue' : daysLeft(due, today) <= 7 ? 'Due within a week' : 'On track');
@@ -173,7 +173,7 @@ export async function buildExport(kind: ExportKind, store: Store, scope: Scope, 
       const fin = s.lessonId === FINAL_STEP;
       const step = fin ? c.body?.final?.title ?? 'Final assessment' : c.body?.lessons.find((l) => l.id === s.lessonId)?.title ?? '(step removed)';
       rows.push([c.title, step, fin ? 'Final assessment' : 'Assignment', u?.name ?? 'Removed user', u?.email ?? '', u ? mgr(u) : '',
-        s.status === 'reviewed' ? 'Approved' : s.status === 'redo' ? 'Needs changes' : 'Waiting for review', s.attempts, stamp(s.submittedAt),
+        s.status === 'reviewed' ? 'Approved' : s.status === 'redo' ? 'Needs changes' : s.status === 'rejected' ? 'Rejected' : 'Waiting for review', s.attempts, stamp(s.submittedAt),
         s.reviewedBy ? name(s.reviewedBy) : '', reviewerOf(c), stamp(s.reviewedAt), s.status === 'submitted' ? Math.max(0, Math.floor((Date.now() - s.submittedAt) / 86_400_000)) : '', s.feedback ?? '']);
     }
     return { filename: file('reviews'), rows };
