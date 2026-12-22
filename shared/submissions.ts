@@ -1,6 +1,8 @@
 // Assignment hand-ins: a learner's answer to an assignment step of a course, and the admin's review of it.
 // One record per person, course and step: handing in again replaces the answer and asks for a new review.
 
+import { MEDIA_LINE } from './media.js';
+
 export const SUBMISSION_STATUSES = ['submitted', 'reviewed', 'redo', 'rejected'] as const;
 export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
 export const SUBMISSION_LABEL: Record<SubmissionStatus, string> = { submitted: 'Waiting for review', reviewed: 'Reviewed', redo: 'Needs work', rejected: 'Rejected' };
@@ -38,6 +40,8 @@ export function readReview(raw: unknown): { ok: true; status: 'reviewed' | 'redo
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   if (o.status !== 'reviewed' && o.status !== 'redo' && o.status !== 'rejected') return { ok: false, error: 'Status must be reviewed, redo or rejected' };
   const feedback = typeof o.feedback === 'string' ? o.feedback.trim() : '';
+  // Feedback is shown to the learner as rich text: only pictures added with Add picture (media:<id>) are allowed, nothing external or playable.
+  if (feedback.split('\n').some((l) => MEDIA_LINE.test(l.trim()) && !/^!\[[^\]\n]*\]\(media:[\w-]{1,64}\)$/.test(l.trim()))) return { ok: false, error: 'Feedback can include only pictures added with Add picture' };
   if (feedback.length > SUBMISSION_LIMITS.feedback) return { ok: false, error: `Feedback is too long (at most ${SUBMISSION_LIMITS.feedback} characters)` };
   if (o.status === 'redo' && !feedback) return { ok: false, error: 'Say what needs work, so the learner knows what to change' };
   if (o.status === 'rejected' && !feedback) return { ok: false, error: 'Say why it is rejected, so the learner knows' };

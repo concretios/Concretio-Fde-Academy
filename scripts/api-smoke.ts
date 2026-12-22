@@ -466,9 +466,12 @@ try {
   check('accepting is saved', (await boss.call('PUT', revUrl, { status: 'reviewed', feedback: 'Good.' })).j?.submission?.status === 'reviewed');
   check('an accepted hand-in cannot be changed', (await pw.call('POST', subUrl(), { text: 'changed' })).s === 409);
   check('rejecting needs a reason', (await boss.call('PUT', revUrl, { status: 'rejected', feedback: '' })).s === 400);
+  check('feedback cannot embed external media or a picture of another course', (await boss.call('PUT', revUrl, { status: 'redo', feedback: '!video[x](https://evil.example/v.mp4)' })).s === 400 && (await boss.call('PUT', revUrl, { status: 'redo', feedback: '![x](media:not-a-real-id)' })).s === 400);
   check('a rejection is saved', (await boss.call('PUT', revUrl, { status: 'rejected', feedback: 'Not the brief.' })).j?.submission?.status === 'rejected');
+  check('a rejected step no longer counts as done', !(await pw.call('GET', '/api/progress')).j?.data?.courses?.[cq?.id]?.lessons?.task);
   check('a rejected hand-in cannot be handed in again', (await pw.call('POST', subUrl(), { text: 'again' })).s === 409);
   check('the reviewer can reopen a rejection by accepting', (await boss.call('PUT', revUrl, { status: 'reviewed', feedback: 'On second look, fine.' })).j?.submission?.status === 'reviewed');
+  check('accepting after a rejection counts the step again', !!(await pw.call('GET', '/api/progress')).j?.data?.courses?.[cq?.id]?.lessons?.task);
   await boss.call('POST', subUrl(), { text: 'The admin own work.' });
   const ownRow = ((await boss.call('GET', `/api/admin/courses/${cq?.id}/submissions`)).j?.submissions ?? []).find((x: { own: boolean }) => x.own === false && x.userId !== pwId);
   check('an admin can accept and ask for changes on their own hand-in', !!ownRow && (await boss.call('PUT', `/api/admin/courses/${cq?.id}/submissions/${ownRow.userId}/task`, { status: 'redo', feedback: 'Self check.' })).s === 200, JSON.stringify(ownRow));

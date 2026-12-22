@@ -1162,6 +1162,11 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     if (!old) return res.status(404).json({ error: 'Hand-in not found' });
     const r = readReview(req.body);
     if (!r.ok) return res.status(400).json({ error: r.error });
+    // Pictures in feedback must be images uploaded for this course.
+    for (const id of mediaIdsIn(r.feedback ?? '')) {
+      const pic = await store.getMedia(id);
+      if (!pic || pic.courseId !== c.id || pic.kind !== 'image' || pic.status !== 'ready') return res.status(400).json({ error: 'A picture in the feedback was not uploaded for this course. Add it again with Add picture.' });
+    }
     const now = Date.now();
     const next = { ...old, status: r.status, feedback: r.feedback, reviewedBy: req.userId!, reviewedAt: now };
     await store.putSubmission(next);
@@ -1177,6 +1182,15 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       data.courses[c.id] = r.status === 'reviewed' ? { ...rest, finalApproved: now } : rest;
       await store.saveProgress(old.userId, data);
       complete = r.status === 'reviewed' && completion(c, data.courses[c.id]).complete;
+    }
+    else if (r.status !== 'redo') {
+      // A rejection takes the step back out of the learner's progress (so it cannot count towards a certificate); accepting it later puts it back.
+      const rec = await store.getProgress(old.userId);
+      const data = rec?.data ?? sanitize(null);
+      const prev = data.courses[c.id] ?? { lessons: {}, quiz: null };
+      const had = !!prev.lessons[old.lessonId];
+      if (r.status === 'rejected' && had) { const { [old.lessonId]: _gone, ...rest } = prev.lessons; data.courses[c.id] = { ...prev, lessons: rest }; await store.saveProgress(old.userId, data); }
+      else if (r.status === 'reviewed' && !had) { data.courses[c.id] = { ...prev, lessons: { ...prev.lessons, [old.lessonId]: now } }; await store.saveProgress(old.userId, data); }
     }
     const link = isFinal ? `#/courses/${c.slug}/final` : `#/courses/${c.slug}/lesson/${old.lessonId}`;
     await notify([{ userId: old.userId, link: complete ? `#/courses/${c.slug}/certificate` : link,
