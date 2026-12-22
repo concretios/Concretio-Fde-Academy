@@ -620,6 +620,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
     const incoming = keepServerQuizzes(sanitize(req.body?.data), existing?.data ?? null);
     await keepServerHandIns(store, incoming, existing?.data ?? null, req.userId!);
     const merged = existing ? mergeProgress(existing.data, incoming) : incoming;
+    // The hand-in record decides: a rejected step stays out of the saved progress even if a racing save carried it back in.
+    for (const x of await store.listSubmissions({ userId: req.userId! })) if (x.status === 'rejected' && x.lessonId !== FINAL_STEP) delete merged.courses[x.courseId]?.lessons[x.lessonId];
     const updatedAt = await store.saveProgress(req.userId!, merged);
     res.json({ data: merged, updatedAt });
   }));

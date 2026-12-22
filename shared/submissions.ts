@@ -38,10 +38,10 @@ export function readReview(raw: unknown): { ok: true; status: 'reviewed' | 'redo
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   if (o.status !== 'reviewed' && o.status !== 'redo' && o.status !== 'rejected') return { ok: false, error: 'Status must be reviewed, redo or rejected' };
   const feedback = typeof o.feedback === 'string' ? o.feedback.trim() : '';
+  if (feedback.length > SUBMISSION_LIMITS.feedback) return { ok: false, error: `Feedback is too long (at most ${SUBMISSION_LIMITS.feedback} characters)` };
   // Feedback is shown as rich text, and the renderer also reads quoted lines again. So refuse any playable or external embed anywhere in
   // the text: only plain pictures added with Add picture, ![name](media:<id>), are allowed.
   if (/!(?:video|audio|file|pdf)\[/.test(feedback) || /!\[[^\]\n]*\]\((?!media:[\w-]{1,64}\))/.test(feedback)) return { ok: false, error: 'Feedback can include only pictures added with Add picture' };
-  if (feedback.length > SUBMISSION_LIMITS.feedback) return { ok: false, error: `Feedback is too long (at most ${SUBMISSION_LIMITS.feedback} characters)` };
   if (o.status === 'redo' && !feedback) return { ok: false, error: 'Say what needs work, so the learner knows what to change' };
   if (o.status === 'rejected' && !feedback) return { ok: false, error: 'Say why it is rejected, so the learner knows' };
   return { ok: true, status: o.status, feedback: feedback || null };
