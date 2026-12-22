@@ -1080,7 +1080,7 @@ function CoverPicker({ course, enabled, onChange }: { course: Course; enabled: b
           {pct !== null && <span className="bld-cover-up" role="status">Uploading {pct}%</span>}
         </div>
         <div className="stack bld-cover-side">
-          <p className="muted small">Shown on the course card. A wide picture works best, about 1200 by 600 pixels, up to 10 MB.</p>
+          <p className="muted small">Shown on the course card and as the banner on the course page. Use 1600 by 400 pixels (4 to 1, slim). It then shows whole everywhere; any other shape is cropped on cards. PNG, JPEG or WebP, up to 10 MB.</p>
           {!enabled ? <p className="muted small">File storage is not set up yet, so a cover cannot be uploaded.</p> : (
             <div className="row">
               <input ref={input} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={(e) => void pick(e.target.files?.[0])} />

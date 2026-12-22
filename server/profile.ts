@@ -58,7 +58,7 @@ export async function buildProfile(store: Store, targetId: string, viewer: { id:
     }));
     const mine = subs.filter((s) => s.courseId === c.id);
     const fin = mine.find((s) => s.lessonId === FINAL_STEP);
-    const finalState = !c.body?.final ? null : cp?.finalApproved || fin?.status === 'reviewed' ? 'Approved' : !fin ? 'Not handed in' : fin.status === 'redo' ? 'Needs changes' : 'Waiting for review';
+    const finalState = !c.body?.final ? null : cp?.finalApproved || fin?.status === 'reviewed' ? 'Approved' : !fin ? 'Not handed in' : fin.status === 'redo' ? 'Needs changes' : fin.status === 'rejected' ? 'Rejected' : 'Waiting for review';
     const stamps = [...Object.values(cp?.lessons ?? {}), cp?.quiz?.at ?? 0, ...Object.values(cp?.quizzes ?? {}).map((q) => q.at), cp?.finalApproved ?? 0].filter((x) => x > 1);
     const last = stamps.length ? Math.max(...stamps) : 0;
     const cert = certOf.get(c.id);

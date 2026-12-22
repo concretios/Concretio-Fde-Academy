@@ -16,7 +16,7 @@ import { CoverImg } from '../ui/CoverImg';
 import { CourseCertificate, type MyCertificate } from './Certificates';
 import { YouTubePlayer } from '../components/YouTubePlayer';
 import { completion } from '../../shared/certificates';
-import { SUBMISSION_LABEL, SUBMISSION_LIMITS, type SubmissionRecord } from '../../shared/submissions';
+import { SUBMISSION_LABEL, SUBMISSION_LIMITS, SUBMISSION_TONE, type SubmissionRecord } from '../../shared/submissions';
 
 export { coursePct };
 export type { CourseCard };
@@ -497,7 +497,7 @@ function AssignmentBox({ c, l, final = false, locked = null }: { c: Course; l: {
   if (mine.state === 'loading') return <div className="card" role="status" aria-label="Loading your hand-in"><Skeleton lines={3} /></div>;
   if (mine.state === 'error') return <LoadError error={mine.error} onRetry={mine.reload} />;
   const open = c.status === 'published' && !locked;
-  const showForm = open && (!sub || editing) && sub?.status !== 'reviewed';
+  const showForm = open && (!sub || editing) && sub?.status !== 'reviewed' && sub?.status !== 'rejected';
   const who = c.reviewerName ? c.reviewerName : 'A reviewer';
 
   const send = async () => {
@@ -514,13 +514,20 @@ function AssignmentBox({ c, l, final = false, locked = null }: { c: Course; l: {
 
   return (
     <section className="card stack asg" aria-labelledby={`asg-${l.id}`}>
-      <div className="row"><h2 id={`asg-${l.id}`} className="grow">Your hand-in</h2>{sub && <Badge tone={sub.status === 'reviewed' ? 'ok' : sub.status === 'redo' ? 'warn' : undefined}>{final && sub.status === 'reviewed' ? 'Approved' : SUBMISSION_LABEL[sub.status]}</Badge>}</div>
+      <div className="row"><h2 id={`asg-${l.id}`} className="grow">Your hand-in</h2>{sub && <Badge tone={SUBMISSION_TONE[sub.status]}>{final && sub.status === 'reviewed' ? 'Approved' : SUBMISSION_LABEL[sub.status]}</Badge>}</div>
       {final && sub?.status === 'reviewed' && <p className="asg-feedback reviewed"><b>Approved.</b> This course is complete.</p>}
       {locked && !sub && <p className="muted">{locked}</p>}
+      {sub?.status === 'submitted' && (
+        <div className="asg-waiting" role="status">
+          <span className="asg-pulse" aria-hidden="true" />
+          <div><b>Waiting for {c.reviewerName ?? 'a reviewer'} to review</b><p>Handed in {new Date(sub.submittedAt).toLocaleString()}. You get a notification when there is a decision. Until then you can still change your answer.</p></div>
+        </div>
+      )}
+      {sub?.status === 'rejected' && <p className="asg-feedback rejected"><b>Rejected.</b> You cannot hand this in again unless the reviewer or an admin reopens it.</p>}
       {sub?.feedback && (
         <div className={`asg-feedback ${sub.status}`}>
-          <b>{sub.status === 'redo' ? 'What to change' : 'Feedback'}{sub.reviewer ? ` from ${sub.reviewer}` : ''}</b>
-          <p>{sub.feedback}</p>
+          <b>{sub.status === 'redo' ? 'What to change' : sub.status === 'rejected' ? 'Why it was rejected' : 'Feedback'}{sub.reviewer ? ` from ${sub.reviewer}` : ''}</b>
+          <Rich md={sub.feedback} />
         </div>
       )}
       {sub && !showForm && (
@@ -528,7 +535,7 @@ function AssignmentBox({ c, l, final = false, locked = null }: { c: Course; l: {
           {sub.text && <p className="asg-text">{sub.text}</p>}
           {sub.link && <a href={sub.link} target="_blank" rel="noreferrer">{sub.link}</a>}
           <span className="muted small">Handed in {new Date(sub.submittedAt).toLocaleString()}{sub.attempts > 1 ? `, attempt ${sub.attempts}` : ''}.</span>
-          {open && sub.status !== 'reviewed' && <div><Button variant={sub.status === 'redo' ? 'primary' : undefined} onClick={() => setEditing(true)}>{sub.status === 'redo' ? 'Hand in again' : 'Change my answer'}</Button></div>}
+          {open && sub.status !== 'reviewed' && sub.status !== 'rejected' && <div><Button variant={sub.status === 'redo' ? 'primary' : undefined} onClick={() => setEditing(true)}>{sub.status === 'redo' ? 'Hand in again' : 'Change my answer'}</Button></div>}
         </div>
       )}
       {c.status !== 'published' && !sub && <p className="muted">This course is {c.status}, so hand-ins are closed.</p>}
