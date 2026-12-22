@@ -1,0 +1,21 @@
+name: Production add certification steps
+# One-off, manual. Brings the Anthropic certification steps of the Claude AI FDE course up to date in the PRODUCTION database.
+# It runs scripts/add-certifications.ts inside the production app, so the database address never leaves Fly.
+# The app is fixed to production on purpose. Run it with apply = false first (a dry run that only prints what would change),
+# then with apply = true. Wake the app first by opening the site, because Fly stops idle machines.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Save the change (false = dry run only)'
+        type: boolean
+        default: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - run: flyctl ssh console -a concretio-academy-pmxkba -C "npx tsx scripts/add-certifications.ts ${{ inputs.apply && '--apply' || '' }}"
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_PRODUCTION }}
