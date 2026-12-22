@@ -28,6 +28,7 @@ const people: Record<string, { sub: string; email: string; emailVerified: boolea
   lea: { sub: 'g-lea', email: 'lea@concret.io', emailVerified: true, name: 'Lea Learner' },
   boss: { sub: 'g-boss', email: 'boss@concret.io', emailVerified: true, name: 'Boss' },
   riya: { sub: 'g-riya', email: 'riya@concret.io', emailVerified: true, name: 'Riya Reviewer' },
+  ola: { sub: 'g-ola', email: 'ola@concret.io', emailVerified: true, name: 'Ola Optional' },
   old: { sub: 'g-old', email: 'old@concret.io', emailVerified: true, name: 'Old Timer' },
   oldImpostor: { sub: 'g-impostor', email: 'old@concret.io', emailVerified: true, name: 'Someone Else' },
   outsider: { sub: 'g-out', email: 'x@gmail.com', emailVerified: true, name: 'Outsider' },
@@ -543,6 +544,27 @@ try {
   check('review: the reviewer also decides on an assignment step', (await riya.call('PUT', `/api/courses/${rc?.id}/submissions/${hwRow?.userId}/hw`, { status: 'reviewed', feedback: 'Good.' })).j?.submission?.status === 'reviewed');
   const rv = await boss.call('PATCH', `/api/admin/courses/${rc?.id}/reviewer`, { reviewerId: null });
   check('review: an admin can remove the reviewer', rv.j?.reviewerName === null && rv.j?.course?.reviewerId === null);
+
+  // ---- an optional step never holds a course back, even when its hand-in is rejected ----
+  {
+    const oc = (await boss.call('POST', '/api/admin/courses', { title: 'Optional step course', summary: 'One required lesson and an optional assignment.',
+      body: { lessons: [{ id: 'req', title: 'The required lesson', body: 'Read it.' }, { id: 'opt', title: 'Optional assignment', body: 'Hand in if you like.', kind: 'assignment', optional: true }], quiz: [], passMark: 70 } })).j?.course;
+    check('optional: the course keeps the optional flag', oc?.body?.lessons?.[1]?.optional === true && oc?.body?.lessons?.[0]?.optional === undefined, JSON.stringify(oc?.body?.lessons));
+    await boss.call('PATCH', `/api/admin/courses/${oc?.id}/status`, { status: 'published' });
+    const card = ((await boss.call('GET', '/api/courses')).j?.courses ?? []).find((x: { slug: string }) => x.slug === 'optional-step-course');
+    check('optional: the catalog counts only the required step and lists the optional one', card?.lessons === 1 && JSON.stringify(card?.optional) === '["opt"]', JSON.stringify(card));
+    const ola = new Client(); await ola.google('ola');
+    const oUrl = '/api/courses/optional-step-course/lessons/opt/submission';
+    const oHand = await ola.call('POST', oUrl, { text: 'Please match me to Developer: Foundations.' });
+    check('optional: a learner hands in the optional assignment', oHand.s === 200, JSON.stringify(oHand));
+    await settle();
+    const olaId: string = (await ola.call('GET', '/api/auth/me')).j?.user?.id;
+    check('optional: the admin rejects it', (await boss.call('PUT', `/api/admin/courses/${oc?.id}/submissions/${olaId}/opt`, { status: 'rejected', feedback: 'Not now.' })).j?.submission?.status === 'rejected');
+    const od = (await ola.call('GET', '/api/progress')).j?.data;
+    await ola.call('PUT', '/api/progress', { data: { ...od, courses: { ...od.courses, [oc?.id]: { lessons: { req: Date.now() }, quiz: null } } } });
+    const oCert = await ola.call('POST', '/api/courses/optional-step-course/certificate', {});
+    check('optional: finishing the required step earns the certificate, rejected optional hand-in or not', oCert.s === 201, JSON.stringify(oCert.j));
+  }
 
   // ---- IN3-T557: certificates with a public verify page ----
   const claim = (c: Client, slug = 'expense-policy') => c.call('POST', `/api/courses/${slug}/certificate`, {});

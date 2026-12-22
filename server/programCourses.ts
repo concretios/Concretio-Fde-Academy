@@ -20,6 +20,7 @@ import * as m6 from '../src/content/modules/m6.js';
 import * as m7 from '../src/content/modules/m7.js';
 import * as m8 from '../src/content/modules/m8.js';
 import * as m9 from '../src/content/modules/m9.js';
+import { withCertifications } from './certifications.js';
 import type { Assignment, Block, Concept, Exercise, Lesson, Module, Question } from '../src/content/types.js';
 
 export const CLAUDE_SLUG = PROGRAM_SLUGS.claude;
@@ -121,6 +122,7 @@ export function claudeFdeCourse(): ProgramCourse {
     });
     for (const a of m.assignments) lessons.push({ id: a.id, title: `Assignment: ${a.title}`, body: assignmentBody(a), kind: 'assignment', section });
   }
+  const withCerts = withCertifications(lessons).lessons;
   const tasks = claudeFinal.practical;
   const brief = [
     'Hand in the three practical tasks below, in one answer. For each task give a short written account of what you did and a link a reviewer can open (a repository, a document or a recording).',
@@ -131,7 +133,7 @@ export function claudeFdeCourse(): ProgramCourse {
     title: 'Claude AI FDE Program',
     summary: 'AI assisted engineering with Claude Code, in nine modules: from your first prompt to an end to end client case. Lessons, quizzes, assignments, a final quiz and a reviewed final assessment.',
     body: {
-      lessons, passMark: claudeFinal.passMark,
+      lessons: withCerts, passMark: claudeFinal.passMark,
       quiz: claudeFinal.questions.map((q) => question(q, 'f-')),
       final: {
         title: 'Practical tasks',

@@ -884,7 +884,7 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
   // Catalog card: never the lesson text or the quiz, just enough to list the course.
   const card = (c: Course, author?: string | null) => ({
     id: c.id, slug: c.slug, title: c.title, summary: c.summary, status: c.status, access: accessOf(c),
-    lessons: c.body?.lessons.length ?? null, questions: c.body?.quiz.length ?? null, final: !!c.body?.final,
+    lessons: c.body ? c.body.lessons.filter((l) => !l.optional).length : null, optional: c.body?.lessons.filter((l) => l.optional).map((l) => l.id) ?? [], questions: c.body?.quiz.length ?? null, final: !!c.body?.final,
     quizzes: c.body?.lessons.filter((l) => kindOf(l) === 'quiz').length ?? 0, assignments: c.body?.lessons.filter((l) => kindOf(l) === 'assignment').length ?? 0,
     updatedAt: c.updatedAt, publishedAt: c.publishedAt,
     cover: c.cover ? `/api/media/${c.cover}` : null, ...(author !== undefined ? { author } : {}),
@@ -1976,7 +1976,8 @@ export function createApp(opts: { google?: GoogleClient; mailer?: Mailer; storag
       const left = [done.lessonsDone < done.lessonsTotal && `${done.lessonsTotal - done.lessonsDone} lesson${done.lessonsTotal - done.lessonsDone === 1 ? '' : 's'} to finish`, done.quizNeeded && !done.quizPassed && 'the quiz to pass', done.finalNeeded && !done.finalApproved && 'the final assessment to be approved by the reviewer'].filter(Boolean).join(' and ');
       return res.status(400).json({ error: `Not complete yet: ${left}.`, completion: done });
     }
-    const rejectedHandIn = (await store.listSubmissions({ userId: req.userId! })).some((x) => x.courseId === c.id && x.status === 'rejected' && (x.lessonId === FINAL_STEP || c.body!.lessons.some((l) => l.id === x.lessonId && kindOf(l) === 'assignment')));
+    // A rejected hand-in of an optional step (for example a certification request) does not hold the certificate back: the step is not part of the course.
+    const rejectedHandIn = (await store.listSubmissions({ userId: req.userId! })).some((x) => x.courseId === c.id && x.status === 'rejected' && (x.lessonId === FINAL_STEP || c.body!.lessons.some((l) => l.id === x.lessonId && kindOf(l) === 'assignment' && !l.optional)));
     if (rejectedHandIn) return res.status(400).json({ error: 'A hand-in of this course was rejected. The reviewer or an admin has to reopen it first.' });
     if (limited(`cert:${req.userId}`, 10, 60_000)) return res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.' });
     const me = req.me!;

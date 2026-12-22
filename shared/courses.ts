@@ -17,6 +17,8 @@ export interface CourseLesson {
   id: string; title: string; body: string /* Markdown style text: paragraphs, lists, code, links. For a quiz, its intro; for an assignment, the task */
   video?: string /* optional YouTube link, kept as https://youtu.be/<id>[?t=<seconds>] */
   kind?: LessonKind;
+  /** An optional step does not count towards finishing the course: the final quiz, the final assessment and the certificate do not wait for it. */
+  optional?: boolean;
   /** Optional chapter heading. Steps next to each other with the same section are listed under one heading. */
   section?: string
   questions?: CourseQuestion[] /* quiz only */
@@ -251,7 +253,7 @@ export function validateCourseInput(input: unknown, makeId: () => string): Resul
     if (section.length > LIMITS.section) return { ok: false, error: `Lesson ${i + 1}: the section name must be at most ${LIMITS.section} characters` };
     const rawModule = str(o.moduleId);
     if (rawModule && !/^[\w-]{1,40}$/.test(rawModule)) return { ok: false, error: `Lesson ${i + 1}: the shared module id is not valid` };
-    const extra = { ...(section ? { section } : {}), ...(video ? { video } : {}), ...(rawModule ? { moduleId: rawModule, ...(o.partial === true ? { partial: true as const } : {}) } : {}) };
+    const extra = { ...(o.optional === true ? { optional: true as const } : {}), ...(section ? { section } : {}), ...(video ? { video } : {}), ...(rawModule ? { moduleId: rawModule, ...(o.partial === true ? { partial: true as const } : {}) } : {}) };
     if (kind === 'quiz') {
       const qs = readQuestions(Array.isArray(o.questions) ? o.questions : [], `Quiz "${t}"`, false);
       if (!qs.ok) return qs;

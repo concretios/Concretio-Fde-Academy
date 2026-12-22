@@ -776,8 +776,11 @@ function LessonEditor({ l, i, n, open, onOpen, onChange, onMove, onRemove, cours
           <small className="muted">Choosing another section moves this step to the end of it.</small>
         </div>
       )}
+      {open && (
+        <label className="row small bld-optional"><input type="checkbox" checked={!!l.optional} onChange={(e) => onChange({ optional: e.target.checked ? true : undefined })} /> Optional: learners can finish the course without this step</label>
+      )}
       {!open && k === 'quiz' && <p className="muted small bld-snip">Quiz, {qs.length} question{qs.length === 1 ? '' : 's'}, pass with {l.passMark ?? 70}%.{qMissing > 0 && <> <span className="warnText">{qMissing} without a right answer.</span></>}</p>}
-      {!open && k !== 'quiz' && (l.body.trim() || l.video) && <p className="muted small bld-snip">{k === 'assignment' ? 'Assignment. ' : ''}{l.video ? 'Has a video. ' : ''}{l.body.trim().slice(0, 140)}{l.body.trim().length > 140 ? '...' : ''}</p>}
+      {!open && k !== 'quiz' && (l.body.trim() || l.video) && <p className="muted small bld-snip">{l.optional ? 'Optional. ' : ''}{k === 'assignment' ? 'Assignment. ' : ''}{l.video ? 'Has a video. ' : ''}{l.body.trim().slice(0, 140)}{l.body.trim().length > 140 ? '...' : ''}</p>}
       {open && k === 'quiz' && (
         <div className="stack bld-body">
           <label className="stack"><span className="small"><b>Intro</b> <span className="muted">(optional) shown above the questions</span></span>

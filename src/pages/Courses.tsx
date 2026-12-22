@@ -124,7 +124,7 @@ export function CatalogPage() {
   if (pick && !n) {
     const pct = mine(pick);
     const cp = p.courses[pick.id];
-    const lessonsDone = cp ? Object.keys(cp.lessons).length : 0;
+    const lessonsDone = cp ? Object.keys(cp.lessons).filter((id) => !pick.optional?.includes(id)).length : 0;
     const total = pick.lessons ?? 0;
     hero = {
       title: shortTitle(pick.title), href: href('courses', pick.slug), pct, cover: pick.cover,
@@ -218,10 +218,11 @@ function CourseHome({ c }: { c: Course }) {
   const admin = roleOf(useAuth().user) === 'admin';
   const cp = p.courses[c.id];
   const body = c.body!;
-  const ids = body.lessons.map((l) => l.id);
+  const ids = body.lessons.filter((l) => !l.optional).map((l) => l.id);
   const pct = coursePct({ lessons: ids.length, questions: body.quiz.length, final: !!body.final }, cp, ids);
   const stepDone = (l: CourseLesson) => (kindOf(l) === 'quiz' ? !!cp?.quizzes?.[l.id]?.passed : !!cp?.lessons[l.id]);
-  const next = body.lessons.find((l) => !stepDone(l));
+  // The step to do next skips optional ones, so a learner who has done everything required is sent on to the quiz, the final assessment or the certificate.
+  const next = body.lessons.find((l) => !l.optional && !stepDone(l));
   const comp = completion(c, cp);
   // With every lesson done, the final quiz is the next step (the same case as the "Take the quiz" action).
   const quizNext = !next && body.quiz.length > 0 && !cp?.quiz?.passed && c.status === 'published';
@@ -260,7 +261,7 @@ function CourseHome({ c }: { c: Course }) {
             const k = kindOf(l);
             const qr = k === 'quiz' ? cp?.quizzes?.[l.id] : undefined;
             const note = k === 'quiz' ? (qr ? `Best ${qr.best} of ${qr.total}${qr.passed ? ', passed' : ''}` : `Quiz, ${l.questions?.length ?? 0} question${l.questions?.length === 1 ? '' : 's'}`)
-              : k === 'assignment' ? (done ? 'Handed in' : 'Assignment') : done ? 'Done' : '';
+              : k === 'assignment' ? (done ? 'Handed in' : l.optional ? 'Optional assignment' : 'Assignment') : done ? 'Done' : l.optional ? 'Optional' : '';
             const now = next?.id === l.id;
             return (
               <li key={l.id} className={`lc-ll${k !== 'lesson' ? ` ll-${k}` : ''}${done ? ' done' : ''}${now ? ' now' : ''}`}>
@@ -312,7 +313,7 @@ function LessonView({ c, lessonId }: { c: Course; lessonId: string }) {
   const done = k === 'quiz' ? !!cp?.quizzes?.[l.id]?.passed : !!cp?.lessons[l.id];
   const prev = lessons[i - 1], next = lessons[i + 1];
   const quiz = c.body!.quiz.length > 0;
-  const kicker = k === 'quiz' ? 'Quiz' : k === 'assignment' ? 'Assignment' : `Lesson ${i + 1}`;
+  const kicker = `${l.optional ? 'Optional ' : ''}${k === 'quiz' ? 'quiz' : k === 'assignment' ? 'assignment' : `lesson ${i + 1}`}`.replace(/^./, (ch) => ch.toUpperCase());
   return (
     <div className="stack">
       <PageHead kicker={kicker} title={l.title} trail={courseTrail(c, true)} actions={editorLink(c, roleOf(auth.user) === 'admin')} />
