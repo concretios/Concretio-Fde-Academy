@@ -43,9 +43,3 @@ export async function uploadMedia(courseId: string, file: File, onProgress: (pct
   const done = await json('POST', `/api/admin/media/${(start.media as StoredMedia).id}/complete`);
   return done.media as StoredMedia;
 }
-
-/** A picture a reviewer adds to their feedback. Returns the Markdown line that shows it. */
-export async function uploadFeedbackImage(courseId: string, file: File): Promise<string> {
-  const m = await uploadMedia(courseId, file, () => undefined, undefined, `/api/courses/${encodeURIComponent(courseId)}/feedback-image`);
-  return mediaMarkup(m);
-}

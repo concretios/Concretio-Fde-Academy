@@ -212,7 +212,8 @@ function shortUrl(u: string) {
 /** A table row in lesson text: | a | b |. A literal <br> in a cell is a line break there. */
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
 const TABLE_RULE = /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*:?-{0,}:?\s*\|?\s*$/;
-const cellsOf = (row: string) => row.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+/** Split on a pipe that is not escaped (\|) and not inside a `code span`; an escaped pipe is shown as a plain pipe. */
+const cellsOf = (row: string) => row.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|(?=(?:[^`]*`[^`]*`)*[^`]*$)/).map((c) => c.replace(/\\\|/g, '|').trim());
 function Cell({ s }: { s: string }) {
   const parts = s.split(/<br\s*\/?>/i);
   return <>{parts.map((x, i) => <Fragment key={i}>{i > 0 && <br />}<Inline s={x.trim()} /></Fragment>)}</>;

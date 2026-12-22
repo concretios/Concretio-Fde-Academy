@@ -476,9 +476,6 @@ try {
   await boss.call('POST', subUrl(), { text: 'The admin own work.' });
   const ownRow = ((await boss.call('GET', `/api/admin/courses/${cq?.id}/submissions`)).j?.submissions ?? []).find((x: { own: boolean }) => x.own === false && x.userId !== pwId);
   check('an admin can accept and ask for changes on their own hand-in', !!ownRow && (await boss.call('PUT', `/api/admin/courses/${cq?.id}/submissions/${ownRow.userId}/task`, { status: 'redo', feedback: 'Self check.' })).s === 200, JSON.stringify(ownRow));
-  const fb = await boss.call('POST', `/api/courses/${cq?.id}/feedback-image`, { name: 'a.png', type: 'image/png', size: 10 });
-  const fbUrl = `/api/courses/${cq?.id}/feedback-image`;
-  check('a reviewer can add a picture to feedback; a learner and a non-image cannot', fb.s === 201 && (await pw.call('POST', fbUrl, { name: 'a.png', type: 'image/png', size: 10 })).s === 403 && (await boss.call('POST', fbUrl, { name: 'a.pdf', type: 'application/pdf', size: 10 })).s === 400, JSON.stringify(fb));
 
   // ---- A course reviewer and a final assessment: approval is what completes the course ----
   const riya = new Client(); await riya.google('riya');
